@@ -28,3 +28,4 @@ Thumbs.db
 # Config (user-specific)
 .nextframe/
 novels/
+.env
