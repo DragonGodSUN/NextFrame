@@ -1,0 +1,116 @@
+/* ── Reset ── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Theme: Dark ── */
+:root,
+[data-theme='dark'] {
+  --nf-bg: #0d0d1a;
+  --nf-bg-gradient: linear-gradient(180deg, #0d0d1a 0%, #12122a 100%);
+  --nf-surface: #181830;
+  --nf-surface-alt: #141428;
+  --nf-surface-hover: #222248;
+  --nf-border: #252550;
+  --nf-border-hover: #353570;
+  --nf-text: #e0dff0;
+  --nf-text-muted: #9898b8;
+  --nf-text-faint: #606080;
+  --nf-text-heading: #f0e0e8;
+  --nf-accent: #7c9ff5;
+  --nf-accent-glow: rgba(124, 159, 245, 0.15);
+  --nf-accent-green: #6bd98e;
+  --nf-accent-red: #f07080;
+  --nf-accent-yellow: #f0c060;
+  --nf-overlay: rgba(0, 0, 0, 0.55);
+  --nf-modal-shadow: 0 0 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.03);
+  --nf-input-bg: #141428;
+  --nf-glass: rgba(24, 24, 48, 0.85);
+  --nf-glass-border: rgba(255, 255, 255, 0.06);
+  --nf-kbd-bg: #222248;
+  --nf-kbd-border: #353570;
+  --nf-kbd-text: #7c9ff5;
+  --nf-toast-bg: #222248;
+  --nf-warn-bg: rgba(240, 112, 128, 0.08);
+  --nf-warn-border: rgba(240, 112, 128, 0.15);
+  --nf-info-bg: rgba(124, 159, 245, 0.06);
+  --nf-info-border: rgba(124, 159, 245, 0.12);
+}
+
+/* ── Theme: Light ── */
+[data-theme='light'] {
+  --nf-bg: #f4f4f8;
+  --nf-bg-gradient: linear-gradient(180deg, #f4f4f8 0%, #ececf4 100%);
+  --nf-surface: #ffffff;
+  --nf-surface-alt: #f0f0f6;
+  --nf-surface-hover: #e8e8f0;
+  --nf-border: #d8d8e8;
+  --nf-border-hover: #c0c0d8;
+  --nf-text: #383850;
+  --nf-text-muted: #686888;
+  --nf-text-faint: #9898b0;
+  --nf-text-heading: #b03050;
+  --nf-accent: #4068e0;
+  --nf-accent-glow: rgba(64, 104, 224, 0.1);
+  --nf-accent-green: #30a050;
+  --nf-accent-red: #d03048;
+  --nf-accent-yellow: #c08020;
+  --nf-overlay: rgba(0, 0, 0, 0.2);
+  --nf-modal-shadow: 0 0 60px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);
+  --nf-input-bg: #f0f0f6;
+  --nf-glass: rgba(255, 255, 255, 0.9);
+  --nf-glass-border: rgba(0, 0, 0, 0.06);
+  --nf-kbd-bg: #e8e8f0;
+  --nf-kbd-border: #c0c0d8;
+  --nf-kbd-text: #4068e0;
+  --nf-toast-bg: #ffffff;
+  --nf-warn-bg: rgba(208, 48, 72, 0.06);
+  --nf-warn-border: rgba(208, 48, 72, 0.12);
+  --nf-info-bg: rgba(64, 104, 224, 0.05);
+  --nf-info-border: rgba(64, 104, 224, 0.1);
+}
+
+/* ── Apply theme ── */
+body {
+  background: var(--nf-bg);
+  color: var(--nf-text);
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--nf-border-hover); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--nf-text-faint); }
+
+/* ── Focus ── */
+:focus-visible {
+  outline: 2px solid var(--nf-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Base button ── */
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* ── Shared transitions ── */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}

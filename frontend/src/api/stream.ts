@@ -1,0 +1,95 @@
+/**
+ * Consume an SSE stream from the backend.
+ *
+ * Calls onToken for each text delta, onDone when streaming completes.
+ * Returns an abort function to cancel the stream.
+ */
+export function streamFromBackend(
+  url: string,
+  body: unknown,
+  callbacks: {
+    onToken: (text: string, accumulated: string) => void;
+    onDone: (fullText: string) => void;
+    onError: (error: string) => void;
+    onSaved?: (filepath: string, filename: string) => void;
+  },
+): () => void {
+  const controller = new AbortController();
+
+  (async () => {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => resp.statusText);
+        callbacks.onError(`HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+        return;
+      }
+
+      const reader = resp.body?.getReader();
+      if (!reader) {
+        callbacks.onError('Response body is not readable');
+        return;
+      }
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let fullText = '';
+      let doneCalled = false;
+
+      const processLine = (line: string) => {
+        if (!line.startsWith('data: ')) return;
+        try {
+          const data = JSON.parse(line.slice(6));
+          if (data.text) {
+            fullText = data.accumulated || fullText + data.text;
+            callbacks.onToken(data.text, fullText);
+          } else if (data.done) {
+            fullText = data.full_text || fullText;
+            callbacks.onDone(fullText);
+            doneCalled = true;
+          } else if (data.saved) {
+            callbacks.onSaved?.(data.saved, data.filename || '');
+          } else if (data.error) {
+            callbacks.onError(data.error);
+          }
+        } catch { /* skip */ }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          // Flush remaining buffer
+          if (buffer) {
+            for (const line of buffer.split('\n')) {
+              processLine(line);
+            }
+          }
+          // Fallback: ensure onDone is called at least once
+          if (!doneCalled) {
+            callbacks.onDone(fullText);
+          }
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          processLine(line);
+        }
+      }
+    } catch (err: any) {
+      if (err.name === 'AbortError') return;
+      callbacks.onError(err.message || 'Stream connection failed');
+    }
+  })();
+
+  return () => controller.abort();
+}

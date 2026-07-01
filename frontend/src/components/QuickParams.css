@@ -1,0 +1,98 @@
+/* ── Overlay (transparent, click-through to dismiss) ── */
+.nf-params-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+}
+
+/* ── Panel (slide from right) ── */
+.nf-params {
+  position: absolute;
+  top: 48px;
+  right: 16px;
+  background: var(--nf-surface);
+  border: 1px solid var(--nf-border);
+  border-radius: 12px;
+  padding: 0;
+  width: 280px;
+  box-shadow: var(--nf-modal-shadow);
+  animation: nf-params-in 0.18s ease-out;
+}
+@keyframes nf-params-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.nf-params-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--nf-border);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nf-params-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--nf-text);
+}
+.nf-params-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nf-params-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--nf-accent);
+}
+.nf-params-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--nf-text-heading);
+  min-width: 48px;
+  text-align: right;
+  font-family: 'JetBrains Mono', monospace;
+}
+.nf-params-desc {
+  font-size: 10px;
+  color: var(--nf-text-faint);
+}
+
+.nf-params-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  border-top: 1px solid var(--nf-border);
+}
+.nf-params-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--nf-accent-green);
+  cursor: pointer;
+}
+
+.nf-params-footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--nf-border);
+  text-align: center;
+}
+.nf-params-mode-badge {
+  font-size: 11px;
+  color: var(--nf-text-faint);
+  background: var(--nf-surface-alt);
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+.nf-params-token-hint {
+  font-size: 10px;
+  color: var(--nf-text-faint);
+  font-weight: 400;
+}

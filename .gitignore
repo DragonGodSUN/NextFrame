@@ -1,0 +1,30 @@
+# Python
+server/__pycache__/
+server/.venv/
+server/*.pyc
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+obsidian-plugin/node_modules/
+shared/node_modules/
+
+# Build
+obsidian-plugin/*
+shared/dist/
+obsidian-plugin/main.js
+obsidian-plugin/main.js.map
+
+# IDE
+.vscode/
+.reasonix/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Config (user-specific)
+.nextframe/
+novels/

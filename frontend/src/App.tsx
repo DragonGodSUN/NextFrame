@@ -1,0 +1,472 @@
+import { useState, useCallback, useEffect, useRef } from 'react';
+import type { FileInfo } from '@nextframe/shared';
+import { useApp, useDispatch } from './context/AppContext';
+import { getClient } from './api/client';
+import { useAutoSave } from './hooks/useAutoSave';
+import { useSessionStats } from './hooks/useSessionStats';
+import { loadProjectConfig, touchProject, getRecentProjects } from './api/projectStore';
+import { saveHintRemote } from './api/hintStore';
+import { ConfirmModal } from './components/ConfirmModal';
+import { SettingsPanel } from './components/SettingsPanel';
+import { StatusBar } from './components/StatusBar';
+import { FileSidebar } from './components/FileSidebar';
+import { HintCard } from './components/HintCard';
+import { HistoryPanel } from './components/HistoryPanel';
+import { ProjectScreen } from './components/ProjectScreen';
+import { QuickParams } from './components/QuickParams';
+import { Toast } from './components/Toast';
+import './App.css';
+
+function App() {
+  const { settings, generating, focusMode } = useApp();
+  const dispatch = useDispatch();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editorText, setEditorText] = useAutoSave();
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const { elapsedStr } = useSessionStats();
+  const [fontSize, setFontSize] = useState(16);
+
+  // ── Mode ──
+  type EditorMode = 'draft' | 'hint';
+  const [mode, setMode] = useState<EditorMode>('hint');
+
+  // ── Hint state ──
+  const [hintText, setHintText] = useState('');
+  const [hintLoading, setHintLoading] = useState(false);
+
+  // ── History panel ──
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  // ── Quick params panel ──
+  const [paramsOpen, setParamsOpen] = useState(false);
+
+  // ── File state ──
+  const [currentFile, setCurrentFile] = useState<FileInfo | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  // ── Project config loading ──
+  // When folderPath changes, load that project's saved config
+  useEffect(() => {
+    if (!settings.folderPath) return;
+    const cfg = loadProjectConfig(settings.folderPath);
+    touchProject(settings.folderPath);
+    // Only update if different from current
+    if (
+      cfg.draftWordCount !== settings.draftWordCount ||
+      cfg.hintTokens !== settings.hintTokens ||
+      cfg.temperature !== settings.temperature ||
+      cfg.showConfirm !== settings.showConfirm
+    ) {
+      dispatch({
+        type: 'SETTINGS_UPDATE',
+        payload: {
+          draftWordCount: cfg.draftWordCount,
+          hintTokens: cfg.hintTokens,
+          temperature: cfg.temperature,
+          showConfirm: cfg.showConfirm,
+        },
+      });
+    }
+  }, [settings.folderPath]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-load most recent project on first mount (if no folder set)
+  useEffect(() => {
+    if (settings.folderPath) return;
+    const recent = getRecentProjects();
+    if (recent.length > 0 && recent[0].folderPath) {
+      dispatch({
+        type: 'SETTINGS_UPDATE',
+        payload: { folderPath: recent[0].folderPath },
+      });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load file list when folder changes
+  useEffect(() => {
+    setCurrentFile(null);
+    setEditorText('');
+    setDirty(false);
+  }, [settings.folderPath]);
+
+  // ── File operations ──
+
+  const handleFileSelect = useCallback(async (file: FileInfo) => {
+    // Save current file if dirty
+    if (dirty && currentFile) {
+      await saveFile(currentFile.path, editorText);
+    }
+    try {
+      const client = getClient(settings.backendUrl);
+      const resp = await client.readFile(file.path);
+      setEditorText(resp.content);
+      setCurrentFile(file);
+      setDirty(false);
+    } catch (err: any) {
+      dispatch({ type: 'SET_TOAST', payload: `读取文件失败：${err?.message}` });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+    }
+  }, [dirty, currentFile, editorText, settings.backendUrl, dispatch, setEditorText]);
+
+  const handleNewFile = useCallback(async () => {
+    if (!settings.folderPath) return;
+    // Save current first
+    if (dirty && currentFile) {
+      await saveFile(currentFile.path, editorText);
+    }
+    try {
+      const client = getClient(settings.backendUrl);
+      const resp = await client.createFile(settings.folderPath, '新章节');
+      // Reload the file list
+      (window as any).__nf_reload_files?.();
+      // Switch to the new file
+      setCurrentFile({
+        name: resp.name,
+        stem: resp.stem,
+        path: resp.path,
+        index: 0,
+        char_count: 0,
+        size_bytes: 0,
+        modified: resp.modified,
+      });
+      setEditorText('');
+      setDirty(false);
+      dispatch({ type: 'SET_TOAST', payload: `✅ 已创建：${resp.name}` });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+    } catch (err: any) {
+      dispatch({ type: 'SET_TOAST', payload: `创建文件失败：${err?.message}` });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+    }
+  }, [settings.folderPath, dirty, currentFile, editorText, settings.backendUrl, dispatch, setEditorText]);
+
+  const saveFile = async (filePath: string, content: string) => {
+    try {
+      const client = getClient(settings.backendUrl);
+      await client.saveFile(filePath, content);
+      setDirty(false);
+      return true;
+    } catch (err: any) {
+      dispatch({ type: 'SET_TOAST', payload: `保存失败：${err?.message}` });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+      return false;
+    }
+  };
+
+  // ── Ctrl+S / Ctrl+H ──
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        if (currentFile && dirty) {
+          saveFile(currentFile.path, editorText).then((ok) => {
+            if (ok) {
+              (window as any).__nf_reload_files?.();
+              dispatch({ type: 'SET_TOAST', payload: `💾 已保存：${currentFile.name}` });
+              setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 1500);
+            }
+          });
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
+        e.preventDefault();
+        setHistoryOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentFile, dirty, editorText, settings.backendUrl, dispatch]);
+
+  // ── Track dirty ──
+  const handleEditorChange = useCallback((value: string) => {
+    setEditorText(value);
+    if (currentFile && !dirty) setDirty(true);
+  }, [currentFile, dirty, setEditorText]);
+
+  // ── F2 handler ──
+  const lastF2 = useRef(0);
+  const handleF2 = useCallback(async () => {
+    if (generating || hintLoading) return;
+    // Debounce: 200ms cooldown
+    if (Date.now() - lastF2.current < 200) return;
+    lastF2.current = Date.now();
+
+    // ── Hint mode: lightweight, no folder needed ──
+    if (mode === 'hint') {
+      const ta = editorRef.current;
+      const start = ta?.selectionStart ?? 0;
+      const end = ta?.selectionEnd ?? editorText.length;
+      const hasSelection = start !== end;
+
+      // 单句模式: 有选中 → 仅用选中文本作为上下文
+      // 全文模式: 无选中 → 用光标之前的文本
+      const context = hasSelection
+        ? editorText.slice(start, end).trim()
+        : editorText.slice(0, end).trim() || ' ';
+
+      setHintLoading(true);
+
+      try {
+        const client = getClient(settings.backendUrl);
+        const resp = await client.hint(context, settings.temperature, settings.hintTokens);
+        const text = resp.hint_text?.trim();
+        if (text) {
+          setHintText(text);
+          setHintLoading(false);
+          if (settings.folderPath) {
+            saveHintRemote(settings.backendUrl, settings.folderPath,
+              context.slice(-200), text, 'hint', settings.temperature);
+          }
+        } else {
+          setHintLoading(false);
+          setHintText('（模型未返回内容）');
+        }
+      } catch (err: any) {
+        setHintLoading(false);
+        dispatch({ type: 'SET_TOAST', payload: `提示生成失败：${err?.message ?? '未知错误'}` });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+      }
+      return;
+    }
+
+    // ── Draft mode: folder-based, full context ──
+    if (!settings.folderPath) {
+      dispatch({ type: 'SET_TOAST', payload: '⚠️ 请先在设置中指定项目文件夹。' });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+      return;
+    }
+
+    // Save before generating
+    if (dirty && currentFile) {
+      await saveFile(currentFile.path, editorText);
+    }
+
+    try {
+      dispatch({ type: 'SET_TOAST', payload: '🔍 正在扫描项目文件夹…' });
+      const client = getClient(settings.backendUrl);
+      const scanResult = await client.scan(settings.folderPath);
+      dispatch({ type: 'SCAN_RESULT', payload: scanResult });
+      dispatch({ type: 'SET_TOAST', payload: null });
+
+      if (!settings.showConfirm) {
+        dispatch({ type: 'GENERATING_START' });
+        dispatch({ type: 'SET_TOAST', payload: '⏳ 正在生成续写草稿…' });
+        try {
+          const resp = await client.generate(
+            settings.folderPath,
+            settings.draftWordCount,
+            settings.temperature,
+          );
+          dispatch({ type: 'GENERATING_END' });
+          dispatch({ type: 'SET_TOAST', payload: `✅ 草稿已保存至：${resp.file_path}` });
+          setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        } catch (err: any) {
+          dispatch({ type: 'GENERATING_END' });
+          dispatch({ type: 'SET_TOAST', payload: `❌ 生成失败：${err?.message ?? '未知错误'}` });
+          setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
+        }
+      } else {
+        dispatch({ type: 'CONFIRM_OPEN' });
+      }
+    } catch (err: any) {
+      dispatch({ type: 'SET_TOAST', payload: `❌ 扫描失败：${err?.message ?? '请确认后端服务已启动'}` });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
+    }
+  }, [settings, generating, dispatch, dirty, currentFile, editorText, mode, hintLoading]);
+
+  // ── Global F2 ──
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2' && document.activeElement?.tagName !== 'INPUT') {
+        e.preventDefault();
+        handleF2();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleF2]);
+
+  // ── Focus mode: Esc to exit ──
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dispatch({ type: 'FOCUS_TOGGLE' });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusMode, dispatch]);
+
+  // ── Hint keyboard: Esc dismiss ──
+  useEffect(() => {
+    if (!hintText) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        console.log('[HINT] Esc dismissed');
+        setHintText('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hintText]);
+
+  const handleHintDismiss = useCallback(() => {
+    console.log('[HINT] Button dismissed');
+    setHintText('');
+  }, []);
+
+  // Track hintText changes for debugging
+  useEffect(() => {
+    console.log('[HINT] hintText changed:', hintText ? `${hintText.slice(0, 30)}...` : '(empty)');
+  }, [hintText]);
+
+  // ── Counts ──
+  const charCount = editorText.replace(/\s/g, '').length;
+
+  // ── Font size control ──
+  const increaseFont = () => setFontSize((s) => Math.min(s + 2, 28));
+  const decreaseFont = () => setFontSize((s) => Math.max(s - 2, 10));
+
+  return (
+    <div className="nf-app">
+      {/* Toolbar */}
+      {!focusMode && (
+        <div className="nf-toolbar">
+          <div className="nf-toolbar-left">
+            <span className="nf-toolbar-title">📝 下一帧</span>
+            {settings.folderPath && (
+              <button
+                className="nf-mode-btn"
+                onClick={() => dispatch({ type: 'SETTINGS_UPDATE', payload: { folderPath: '' } })}
+                title="切换项目"
+                style={{ fontSize: 12, padding: '3px 8px' }}
+              >
+                🏠 项目
+              </button>
+            )}
+            <div className="nf-mode-switch">
+              <button
+                className={`nf-mode-btn ${mode === 'hint' ? 'active' : ''}`}
+                onClick={() => setMode('hint')}
+                title="短句模式：F2 快速获取续写提示"
+              >
+                💡 提示
+              </button>
+              <button
+                className={`nf-mode-btn ${mode === 'draft' ? 'active' : ''}`}
+                onClick={() => setMode('draft')}
+                title="草稿模式：F2 生成完整续写草稿"
+              >
+                📄 草稿
+              </button>
+            </div>
+            <button
+              className="nf-mode-btn nf-params-btn"
+              onClick={() => setHistoryOpen(true)}
+              title="历史记录"
+            >
+              📋
+            </button>
+            <button
+              className="nf-mode-btn nf-params-btn"
+              onClick={() => setParamsOpen((v) => !v)}
+              title="调节参数"
+            >
+              🎚️
+            </button>
+            <span className="nf-toolbar-hint">
+              按 <kbd>F2</kbd> {mode === 'hint' ? '续写（选中则单句）' : '生成草稿'} · <kbd>Ctrl+S</kbd>
+            </span>
+          </div>
+          <div className="nf-toolbar-right">
+            {currentFile && (
+              <span className="nf-toolbar-file" title={currentFile.path}>
+                📄 {currentFile.name}{dirty ? ' ●' : ''}
+              </span>
+            )}
+            <span className="nf-toolbar-stat">⏱ {elapsedStr}</span>
+            <span className="nf-toolbar-stat">{charCount.toLocaleString()} 字</span>
+          </div>
+        </div>
+      )}
+
+      {focusMode && (
+        <div className="nf-focus-bar">
+          <span className="nf-focus-hint">专注模式 · Esc 退出</span>
+          <span className="nf-focus-count">
+            {currentFile && `${currentFile.name} · `}{charCount.toLocaleString()} 字
+          </span>
+        </div>
+      )}
+
+      {/* Main area: sidebar + editor */}
+      <div className="nf-main">
+        {!settings.folderPath ? (
+          <ProjectScreen onProjectOpen={() => {}} />
+        ) : (
+          <div className="nf-workspace">
+            {!focusMode && (
+              <FileSidebar
+                currentFilePath={currentFile?.path ?? null}
+                onFileSelect={handleFileSelect}
+                onNewFile={handleNewFile}
+              />
+            )}
+            <div className="nf-editor">
+              <div className={`nf-editor-tools ${focusMode ? 'nf-editor-tools-focus' : ''}`}>
+                <button className="nf-editor-tool-btn" onClick={decreaseFont} title="缩小字号">A⁻</button>
+                <span className="nf-editor-tool-label">{fontSize}px</span>
+                <button className="nf-editor-tool-btn" onClick={increaseFont} title="放大字号">A⁺</button>
+                <span className="nf-editor-tool-sep" />
+                {currentFile && (
+                  <button
+                    className="nf-editor-tool-btn"
+                    onClick={() => saveFile(currentFile.path, editorText).then((ok) => {
+                      if (ok) (window as any).__nf_reload_files?.();
+                    })}
+                    title="保存 (Ctrl+S)"
+                  >
+                    💾
+                  </button>
+                )}
+                <button
+                  className="nf-editor-tool-btn"
+                  onClick={() => dispatch({ type: 'FOCUS_TOGGLE' })}
+                  title={focusMode ? '退出专注模式' : '专注模式'}
+                >
+                  {focusMode ? '⊠' : '⊡'}
+                </button>
+              </div>
+              {/* Hint card */}
+              {(hintText || hintLoading) && (
+                <HintCard
+                  text={hintText}
+                  loading={hintLoading}
+                  onDismiss={handleHintDismiss}
+                />
+              )}
+              <textarea
+                ref={editorRef}
+                className="nf-editor-textarea"
+                style={{ fontSize: `${fontSize}px` }}
+                value={editorText}
+                onChange={(e) => handleEditorChange(e.target.value)}
+                placeholder={currentFile ? '开始写作…' : '选择左侧文件开始写作，或按 ＋ 新建文件'}
+                spellCheck={false}
+                autoFocus
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!focusMode && <StatusBar onSettingsOpen={() => setSettingsOpen(true)} />}
+
+      <ConfirmModal />
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
+      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <Toast />
+    </div>
+  );
+}
+
+export default App;

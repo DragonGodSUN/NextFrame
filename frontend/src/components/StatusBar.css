@@ -1,0 +1,74 @@
+.nf-statusbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  background: var(--nf-glass);
+  border-top: 1px solid var(--nf-glass-border);
+  backdrop-filter: blur(12px);
+  font-size: 10px;
+  color: var(--nf-text-muted);
+  flex-shrink: 0;
+  z-index: 10;
+}
+.nf-statusbar-left,
+.nf-statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nf-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+.nf-status-checking { background: var(--nf-accent-yellow); box-shadow: 0 0 6px var(--nf-accent-yellow); }
+.nf-status-ok { background: var(--nf-accent-green); box-shadow: 0 0 6px var(--nf-accent-green); }
+.nf-status-err { background: var(--nf-accent-red); box-shadow: 0 0 6px var(--nf-accent-red); }
+
+.nf-status-text {
+  color: var(--nf-text-faint);
+  font-size: 10px;
+}
+
+.nf-status-generating {
+  color: var(--nf-accent);
+  font-weight: 600;
+  animation: nf-pulse 1.5s ease-in-out infinite;
+}
+@keyframes nf-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.nf-status-btn {
+  background: none;
+  border: none;
+  color: var(--nf-text-faint);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+.nf-status-btn:hover {
+  color: var(--nf-text);
+  background: var(--nf-surface-hover);
+}
+.nf-status-btn.active {
+  color: var(--nf-accent-yellow);
+}
+.nf-status-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nf-status-version {
+  color: var(--nf-border);
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+}

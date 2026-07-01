@@ -1,0 +1,15 @@
+{
+  "name": "@nextframe/shared",
+  "version": "1.8.0",
+  "description": "Shared types and API client for NextFrame writing assistant",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  },
+  "files": ["dist"]
+}

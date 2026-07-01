@@ -1,0 +1,211 @@
+/* ── Overlay ── */
+.nf-settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--nf-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  backdrop-filter: blur(2px);
+}
+
+/* ── Panel ── */
+.nf-settings {
+  background: var(--nf-surface);
+  border: 1px solid var(--nf-border);
+  border-radius: 14px;
+  padding: 0;
+  max-width: 480px;
+  width: 92vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--nf-modal-shadow);
+  color: var(--nf-text);
+  font-size: 14px;
+}
+.nf-settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--nf-border);
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.nf-settings-close {
+  background: none;
+  border: none;
+  color: var(--nf-text-faint);
+  cursor: pointer;
+  font-size: 18px;
+  padding: 4px;
+}
+.nf-settings-close:hover { color: var(--nf-text); }
+
+.nf-settings-body {
+  padding: 16px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+/* ── Section ── */
+.nf-setting-section {
+  margin-bottom: 4px;
+}
+.nf-setting-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--nf-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 14px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--nf-border);
+}
+
+/* ── Setting items ── */
+.nf-setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--nf-text);
+  margin-bottom: 14px;
+}
+.nf-setting-label strong { color: var(--nf-text-heading); }
+.nf-setting-input {
+  background: var(--nf-input-bg);
+  border: 1px solid var(--nf-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--nf-text);
+  font-size: 13px;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+.nf-setting-input:focus {
+  outline: none;
+  border-color: var(--nf-accent);
+}
+.nf-setting-desc {
+  font-size: 11px;
+  color: var(--nf-text-faint);
+}
+.nf-setting-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.nf-setting-input-key {
+  flex: 1;
+}
+.nf-setting-input-btn {
+  background: var(--nf-surface-hover);
+  border: 1px solid var(--nf-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.nf-setting-input-btn:hover {
+  background: var(--nf-border-hover);
+}
+.nf-setting-label input[type="range"] {
+  accent-color: var(--nf-accent);
+  width: 100%;
+}
+
+/* ── Toggle ── */
+.nf-setting-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+.nf-setting-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--nf-accent-green);
+  cursor: pointer;
+}
+
+.nf-setting-test-row {
+  margin-bottom: 8px;
+}
+.nf-setting-test-row .nf-btn {
+  width: 100%;
+}
+
+/* ── Recent projects ── */
+.nf-recent-projects {
+  margin-bottom: 6px;
+}
+.nf-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.1s;
+  margin: 2px 0;
+}
+.nf-recent-item:hover {
+  background: var(--nf-surface-hover);
+}
+.nf-recent-item.active {
+  background: var(--nf-accent);
+  color: var(--nf-bg);
+}
+.nf-recent-item.active .nf-recent-meta,
+.nf-recent-item.active .nf-setting-desc {
+  color: var(--nf-bg);
+  opacity: 0.7;
+}
+.nf-recent-path {
+  flex: 1;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'JetBrains Mono', monospace;
+}
+.nf-recent-meta {
+  font-size: 10px;
+  color: var(--nf-text-faint);
+  flex-shrink: 0;
+}
+.nf-recent-remove {
+  background: none;
+  border: none;
+  color: var(--nf-text-faint);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.nf-recent-item:hover .nf-recent-remove { opacity: 1; }
+.nf-recent-remove:hover {
+  background: var(--nf-accent-red);
+  color: white;
+}
+
+/* ── Footer ── */
+.nf-settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--nf-border);
+  flex-shrink: 0;
+}

@@ -1,0 +1,151 @@
+"""Streaming generation endpoints — SSE proxy for LLM output."""
+
+import json
+import httpx
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+
+from models.generate import GenerateRequest, HintRequest
+from services.config_service import load_config
+from services.scan_service import scan_folder
+from services.generate_service import (
+    _build_context,
+    _generate_filename,
+    _resolve_filepath,
+    MAX_CONTEXT_TOKENS,
+    TIMEOUT_SECONDS,
+)
+
+router = APIRouter(prefix="/api", tags=["stream"])
+
+
+async def _stream_llm(
+    llm_api_url: str,
+    llm_api_key: str,
+    llm_model: str,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int,
+    temperature: float,
+    timeout: int = TIMEOUT_SECONDS,
+):
+    """Generator that yields SSE events from LLM streaming response."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as client:
+        async with client.stream(
+            "POST",
+            llm_api_url,
+            headers={
+                "Authorization": f"Bearer {llm_api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": llm_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "stream": True,
+                "stop": [],
+            },
+        ) as resp:
+            if resp.status_code != 200:
+                body = await resp.aread()
+                raise RuntimeError(f"LLM API error (HTTP {resp.status_code}): {body[:500]}")
+            
+            full_text = ""
+            async for line in resp.aiter_lines():
+                if line.startswith("data: "):
+                    data_str = line[6:]
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data_str)
+                        delta = chunk["choices"][0].get("delta", {})
+                        text = delta.get("content", "")
+                        if text:
+                            full_text += text
+                            yield f"data: {json.dumps({'text': text, 'accumulated': full_text})}\n\n"
+                    except (json.JSONDecodeError, KeyError, IndexError):
+                        continue
+            
+            # Final event with full text
+            yield f"data: {json.dumps({'done': True, 'full_text': full_text})}\n\n"
+
+
+@router.post("/generate/stream")
+async def generate_stream(request: GenerateRequest):
+    cfg = load_config()
+    if not cfg.llm_api_key:
+        raise HTTPException(status_code=500, detail="LLM API key not configured")
+
+    chapters, _tw, total_tokens = scan_folder(request.folder_path)
+    if total_tokens > MAX_CONTEXT_TOKENS:
+        raise HTTPException(status_code=400, detail=f"Context too large: {total_tokens} tokens")
+
+    context = _build_context(chapters)
+    accumulated = []
+
+    async def event_stream():
+        try:
+            async for event in _stream_llm(
+                llm_api_url=cfg.llm_api_url,
+                llm_api_key=cfg.llm_api_key,
+                llm_model=cfg.llm_model,
+                system_prompt=f"续写{request.draft_word_count}字。直接输出正文。",
+                user_prompt=context,
+                max_tokens=8192,
+                temperature=request.temperature,
+            ):
+                # Track accumulated text from done event via proper JSON parsing
+                if event.startswith("data: "):
+                    try:
+                        data = json.loads(event[6:].strip())
+                        if data.get("done"):
+                            accumulated.append(data.get("full_text", ""))
+                    except Exception:
+                        pass
+                yield event
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+        # Save to file after streaming completes
+        text = accumulated[0] if accumulated else ""
+        if text:
+            filename = _generate_filename(chapters)
+            filepath = _resolve_filepath(request.folder_path, filename)
+            filepath.write_text(text, encoding="utf-8")
+            yield f"data: {json.dumps({'saved': str(filepath), 'filename': filepath.name})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/hint/stream")
+async def hint_stream(request: HintRequest):
+    cfg = load_config()
+    if not cfg.llm_api_key:
+        raise HTTPException(status_code=500, detail="LLM API key not configured")
+
+    if not request.context.strip():
+        raise HTTPException(status_code=400, detail="No context provided")
+
+    context_trimmed = request.context[-4000:] if len(request.context) > 4000 else request.context
+
+    async def event_stream():
+        try:
+            async for event in _stream_llm(
+                llm_api_url=cfg.llm_api_url,
+                llm_api_key=cfg.llm_api_key,
+                llm_model=cfg.llm_model,
+                system_prompt="根据前文续写一个自然段落。直接输出正文。",
+                user_prompt=context_trimmed,
+                max_tokens=request.max_tokens,
+                temperature=request.temperature,
+                timeout=15,
+            ):
+                yield event
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

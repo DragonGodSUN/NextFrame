@@ -1,0 +1,151 @@
+/** Type definitions matching the NextFrame backend API (v1.8). */
+
+// ── Configuration ──
+
+export interface ConfigData {
+  draft_word_count: number;
+  temperature: number;
+  show_confirm: boolean;
+  backend_port: number;
+  llm_api_url: string;
+  llm_api_key: string;
+  llm_model: string;
+}
+
+export interface ConfigResponse {
+  config: ConfigData;
+  status: string;
+}
+
+// ── Folder Scan ──
+
+export interface ChapterInfo {
+  index: number;
+  name: string;
+  path: string;
+  word_count: number;
+  token_count: number;
+}
+
+export interface ScanRequest {
+  folder_path: string;
+}
+
+export interface ScanResponse {
+  status: 'ok' | 'exceeded';
+  chapters: ChapterInfo[];
+  total_words: number;
+  total_tokens: number;
+  chapter_count: number;
+  exceeded: boolean;
+  limit: number;
+}
+
+// ── Draft Generation ──
+
+export interface GenerateRequest {
+  folder_path: string;
+  draft_word_count: number;
+  temperature: number;
+}
+
+export interface GenerateResponse {
+  status: 'ok' | 'error';
+  file_path: string;
+  file_name: string;
+  draft_content: string;
+  tokens_used: number;
+  error_code: string;
+  error_message: string;
+}
+
+// ── API Error ──
+
+export interface ApiErrorDetail {
+  status: number;
+  message: string;
+}
+
+// ── File CRUD ──
+
+export interface FileInfo {
+  name: string;
+  stem: string;
+  path: string;
+  index: number;
+  char_count: number;
+  size_bytes: number;
+  modified: string;
+}
+
+export interface FileReadResponse {
+  status: string;
+  name: string;
+  stem: string;
+  path: string;
+  content: string;
+  char_count: number;
+  size_bytes: number;
+  modified: string;
+}
+
+export interface FileListResponse {
+  status: string;
+  files: FileInfo[];
+  count: number;
+}
+
+export interface FileSaveRequest {
+  file_path: string;
+  content: string;
+}
+
+export interface FileCreateRequest {
+  folder_path: string;
+  filename: string;
+}
+
+export interface FileSaveResponse {
+  status: string;
+  name: string;
+  stem: string;
+  path: string;
+  char_count: number;
+  size_bytes: number;
+  modified: string;
+}
+
+// ── Hint ──
+
+export interface HintRequest {
+  context: string;
+  temperature: number;
+  max_tokens: number;
+}
+
+export interface HintResponse {
+  status: 'ok' | 'error';
+  hint_text: string;
+  tokens_used: number;
+}
+
+export enum ApiErrorCode {
+  TIMEOUT = 'TIMEOUT',
+  NETWORK = 'NETWORK',
+  NOT_FOUND = 'NOT_FOUND',
+  BAD_REQUEST = 'BAD_REQUEST',
+  SERVER_ERROR = 'SERVER_ERROR',
+  RATE_LIMITED = 'RATE_LIMITED',
+  EXCEEDED = 'EXCEEDED',
+}
+
+export class NextFrameApiError extends Error {
+  constructor(
+    public code: ApiErrorCode,
+    message: string,
+    public statusCode?: number,
+  ) {
+    super(message);
+    this.name = 'NextFrameApiError';
+  }
+}

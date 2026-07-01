@@ -1,0 +1,140 @@
+import { createContext, useContext, useReducer, type ReactNode } from 'react';
+import type { ScanResponse } from '@nextframe/shared';
+import { loadBackendUrl } from '../api/projectStore';
+
+// ── Theme persistence ──
+const THEME_KEY = 'nextframe-theme';
+function loadTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {}
+  return 'light';
+}
+function saveTheme(theme: Theme) {
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+}
+
+// ── Types ──
+
+export interface AppSettings {
+  backendUrl: string;
+  draftWordCount: number;
+  temperature: number;
+  showConfirm: boolean;
+  folderPath: string;
+  hintTokens: number;
+}
+
+export type Theme = 'dark' | 'light';
+
+export interface AppState {
+  settings: AppSettings;
+  /** Current theme */
+  theme: Theme;
+  /** Whether focus mode is active (hides chrome) */
+  focusMode: boolean;
+  /** Current scan result (cached). null if not scanned yet. */
+  scanResult: ScanResponse | null;
+  /** Whether the confirmation modal is visible */
+  confirmOpen: boolean;
+  /** Whether generation is in progress */
+  generating: boolean;
+  /** Last error message, null if ok */
+  lastError: string | null;
+  /** Toast message, cleared after display */
+  toast: string | null;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  backendUrl: loadBackendUrl(),
+  draftWordCount: 3000,
+  temperature: 1.2,
+  showConfirm: true,
+  folderPath: '',
+  hintTokens: 100,
+};
+
+const initialState: AppState = {
+  settings: { ...DEFAULT_SETTINGS },
+  theme: loadTheme(),
+  focusMode: false,
+  scanResult: null,
+  confirmOpen: false,
+  generating: false,
+  lastError: null,
+  toast: null,
+};
+
+// ── Actions ──
+
+type Action =
+  | { type: 'SETTINGS_UPDATE'; payload: Partial<AppSettings> }
+  | { type: 'SETTINGS_REPLACE'; payload: AppSettings }
+  | { type: 'SCAN_RESULT'; payload: ScanResponse }
+  | { type: 'CONFIRM_OPEN' }
+  | { type: 'CONFIRM_CLOSE' }
+  | { type: 'GENERATING_START' }
+  | { type: 'GENERATING_END' }
+  | { type: 'SET_ERROR'; payload: string | null }
+  | { type: 'SET_TOAST'; payload: string | null }
+  | { type: 'THEME_TOGGLE' }
+  | { type: 'FOCUS_TOGGLE' };
+
+function reducer(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case 'SETTINGS_UPDATE':
+      return { ...state, settings: { ...state.settings, ...action.payload } };
+    case 'SETTINGS_REPLACE':
+      return { ...state, settings: action.payload };
+    case 'SCAN_RESULT':
+      return { ...state, scanResult: action.payload };
+    case 'CONFIRM_OPEN':
+      return { ...state, confirmOpen: true };
+    case 'CONFIRM_CLOSE':
+      return { ...state, confirmOpen: false };
+    case 'GENERATING_START':
+      return { ...state, generating: true, lastError: null };
+    case 'GENERATING_END':
+      return { ...state, generating: false };
+    case 'SET_ERROR':
+      return { ...state, lastError: action.payload };
+    case 'SET_TOAST':
+      return { ...state, toast: action.payload };
+    case 'THEME_TOGGLE': {
+      const next = state.theme === 'dark' ? 'light' : 'dark';
+      saveTheme(next);
+      return { ...state, theme: next };
+    }
+    case 'FOCUS_TOGGLE':
+      return { ...state, focusMode: !state.focusMode };
+  }
+}
+
+// ── Context ──
+
+const AppCtx = createContext<AppState>(initialState);
+const DispatchCtx = createContext<React.Dispatch<Action>>(() => {});
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  return (
+    <AppCtx.Provider value={state}>
+      <DispatchCtx.Provider value={dispatch}>{children}</DispatchCtx.Provider>
+    </AppCtx.Provider>
+  );
+}
+
+export function useApp() {
+  return useContext(AppCtx);
+}
+
+export function useDispatch() {
+  return useContext(DispatchCtx);
+}
+
+/** Sync theme to <html data-theme> for CSS variable switching. */
+export function useTheme() {
+  const { theme } = useApp();
+  return theme;
+}

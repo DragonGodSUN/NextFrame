@@ -1,0 +1,18 @@
+{
+  "name": "nextframe",
+  "version": "1.8.0",
+  "private": true,
+  "description": "下一帧 — 极简写作辅助工具",
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green --restart-tries 2 \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd server && .venv\\Scripts\\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001 --reload",
+    "dev:frontend": "cd frontend && npx vite --port 5173 --open",
+    "build": "cd frontend && npx vite build",
+    "start": "concurrently -n backend,frontend -c blue,green \"npm run start:backend\" \"npm run start:frontend\"",
+    "start:backend": "cd server && .venv\\Scripts\\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001",
+    "start:frontend": "cd frontend && npx vite preview --port 5173 --open"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}

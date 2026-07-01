@@ -1,0 +1,61 @@
+.nf-project-screen {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 40px;
+}
+.nf-project-card {
+  max-width: 420px; width: 100%;
+}
+.nf-project-title {
+  font-size: 28px; font-weight: 800; color: var(--nf-text-heading);
+  text-align: center; letter-spacing: -1px; margin-bottom: 4px;
+}
+.nf-project-sub {
+  font-size: 13px; color: var(--nf-text-faint); text-align: center;
+  margin-bottom: 28px;
+}
+
+/* ── Actions ── */
+.nf-project-actions {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px;
+}
+.nf-project-actions .nf-btn {
+  width: 100%; text-align: center; padding: 12px;
+}
+
+/* ── Create ── */
+.nf-project-create {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px; background: var(--nf-surface); border-radius: 12px;
+  border: 1px solid var(--nf-border); margin-bottom: 20px;
+}
+.nf-project-create .nf-setting-input {
+  font-size: 12px; padding: 8px 10px;
+}
+.nf-project-section-title {
+  font-size: 11px; font-weight: 700; color: var(--nf-text-muted);
+  text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;
+}
+
+/* ── Recent ── */
+.nf-project-recent { display: flex; flex-direction: column; gap: 2px; }
+.nf-project-recent-item {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  border-radius: 8px; cursor: pointer; transition: background 0.1s;
+}
+.nf-project-recent-item:hover { background: var(--nf-surface-hover); }
+.nf-project-recent-name {
+  font-size: 13px; font-weight: 600; color: var(--nf-text);
+  white-space: nowrap;
+}
+.nf-project-recent-path {
+  flex: 1; font-size: 10px; color: var(--nf-text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: 'JetBrains Mono', monospace;
+}
+.nf-project-recent-remove {
+  background: none; border: none; color: var(--nf-text-faint);
+  cursor: pointer; font-size: 10px; opacity: 0; padding: 2px 4px;
+  transition: opacity 0.15s;
+}
+.nf-project-recent-item:hover .nf-project-recent-remove { opacity: 1; }
+.nf-project-recent-remove:hover { color: var(--nf-accent-red); }
