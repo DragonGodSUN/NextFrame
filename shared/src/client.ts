@@ -42,6 +42,11 @@ export class NextFrameClient {
     return this.get<ConfigResponse>('/api/config');
   }
 
+  /** Get config with unmasked API key (for reveal eye toggle). */
+  async getConfigReveal(): Promise<ConfigResponse> {
+    return this.get<ConfigResponse>('/api/config?reveal_key=true');
+  }
+
   async updateConfig(config: ConfigData): Promise<ConfigResponse> {
     return this.put<ConfigResponse>('/api/config', config);
   }
@@ -92,8 +97,8 @@ export class NextFrameClient {
 
   // ── Hint ──
 
-  async hint(context: string, temperature = 1.2, maxTokens = 50): Promise<HintResponse> {
-    const body: HintRequest = { context, temperature, max_tokens: maxTokens };
+  async hint(context: string, temperature = 1.2, hintWordCount = 100): Promise<HintResponse> {
+    const body: HintRequest = { context, temperature, hint_word_count: hintWordCount };
     return this.post<HintResponse>('/api/hint', body);
   }
 

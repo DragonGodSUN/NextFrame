@@ -9,7 +9,8 @@ export function streamFromBackend(
   body: unknown,
   callbacks: {
     onToken: (text: string, accumulated: string) => void;
-    onDone: (fullText: string) => void;
+    onReasoning?: (reasoning: string, accumulated: string) => void;
+    onDone: (fullText: string, reasoningText?: string) => void;
     onError: (error: string) => void;
     onSaved?: (filepath: string, filename: string) => void;
   },
@@ -40,6 +41,7 @@ export function streamFromBackend(
       const decoder = new TextDecoder();
       let buffer = '';
       let fullText = '';
+      let fullReasoning = '';
       let doneCalled = false;
 
       const processLine = (line: string) => {
@@ -49,9 +51,15 @@ export function streamFromBackend(
           if (data.text) {
             fullText = data.accumulated || fullText + data.text;
             callbacks.onToken(data.text, fullText);
-          } else if (data.done) {
+          }
+          if (data.reasoning) {
+            fullReasoning = data.reasoning_accumulated || fullReasoning + data.reasoning;
+            callbacks.onReasoning?.(data.reasoning, fullReasoning);
+          }
+          if (data.done) {
             fullText = data.full_text || fullText;
-            callbacks.onDone(fullText);
+            const reasoningText = data.reasoning_text || fullReasoning;
+            callbacks.onDone(fullText, reasoningText || undefined);
             doneCalled = true;
           } else if (data.saved) {
             callbacks.onSaved?.(data.saved, data.filename || '');

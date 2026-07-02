@@ -10,6 +10,12 @@ export interface ConfigData {
   llm_api_url: string;
   llm_api_key: string;
   llm_model: string;
+  token_ratio: number;
+  auto_complete_url: boolean;
+  thinking_enabled: boolean;
+  reasoning_effort: string;
+  llm_max_tokens: number;
+  llm_draft_max_tokens: number;
 }
 
 export interface ConfigResponse {
@@ -120,12 +126,13 @@ export interface FileSaveResponse {
 export interface HintRequest {
   context: string;
   temperature: number;
-  max_tokens: number;
+  hint_word_count: number;
 }
 
 export interface HintResponse {
   status: 'ok' | 'error';
   hint_text: string;
+  reasoning_text: string;
   tokens_used: number;
 }
 

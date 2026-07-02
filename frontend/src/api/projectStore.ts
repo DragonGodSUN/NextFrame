@@ -17,7 +17,7 @@
 
 export interface ProjectConfig {
   draftWordCount: number;
-  hintTokens: number;
+  hintWordCount: number;
   temperature: number;
   showConfirm: boolean;
   lastOpened: number; // Date.now()
@@ -59,11 +59,23 @@ export function saveBackendUrl(url: string) {
 /** Load project config for a given folder path. Returns defaults if not found. */
 export function loadProjectConfig(folderPath: string): ProjectConfig {
   const store = loadStore();
-  const existing = store.projects[folderPath];
-  if (existing) return { ...existing };
+  const existing = store.projects[folderPath] as any;
+  if (existing) {
+    // Migrate old hintTokens → hintWordCount
+    if (existing.hintTokens !== undefined && existing.hintWordCount === undefined) {
+      existing.hintWordCount = existing.hintTokens;
+    }
+    return {
+      draftWordCount: existing.draftWordCount ?? 3000,
+      hintWordCount: existing.hintWordCount ?? 100,
+      temperature: existing.temperature ?? 1.2,
+      showConfirm: existing.showConfirm ?? true,
+      lastOpened: existing.lastOpened ?? 0,
+    };
+  }
   return {
     draftWordCount: 3000,
-    hintTokens: 100,
+    hintWordCount: 100,
     temperature: 1.2,
     showConfirm: true,
     lastOpened: 0,
@@ -88,7 +100,7 @@ export function touchProject(folderPath: string) {
   } else {
     store.projects[folderPath] = {
       draftWordCount: 3000,
-      hintTokens: 100,
+      hintWordCount: 100,
       temperature: 1.2,
       showConfirm: true,
       lastOpened: Date.now(),

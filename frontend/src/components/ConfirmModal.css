@@ -200,3 +200,31 @@
   line-height: 1.6;
 }
 .nf-exceeded-hint { font-size: 13px; color: var(--nf-text-muted); margin: 8px 0; }
+
+.nf-info-ignored {
+  font-size: 10px; color: var(--nf-text-faint);
+  margin-left: 6px; font-style: italic;
+}
+
+/* ── Streaming reasoning box ── */
+.nf-streaming-reasoning {
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--nf-bg);
+  border-radius: 4px;
+  border-left: 3px solid var(--nf-accent);
+  max-height: 150px;
+  overflow-y: auto;
+}
+.nf-streaming-reasoning-label {
+  font-size: 10px; font-weight: 600;
+  color: var(--nf-accent); margin-bottom: 3px;
+}
+.nf-streaming-reasoning-text {
+  font-size: 11px; line-height: 1.5;
+  color: var(--nf-text-faint);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.nf-reasoning-para { margin: 0 0 4px; line-height: 1.5; }
+.nf-reasoning-para:last-child { margin-bottom: 0; }

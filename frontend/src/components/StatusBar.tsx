@@ -5,9 +5,10 @@ import './StatusBar.css';
 
 interface Props {
   onSettingsOpen: () => void;
+  onMonitorOpen: () => void;
 }
 
-export function StatusBar({ onSettingsOpen }: Props) {
+export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
   const { settings, generating, theme } = useApp();
   const dispatch = useDispatch();
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
@@ -76,7 +77,9 @@ export function StatusBar({ onSettingsOpen }: Props) {
           {restarting ? '重启中…' : backendOk === null ? '检查中…' : backendOk ? '后端已连接' : '后端未连接'}
         </span>
         {generating && (
-          <span className="nf-status-generating">⏳ 生成中…</span>
+          <button className="nf-status-generating" onClick={onMonitorOpen} title="查看生成进度">
+            ⏳ 生成中…
+          </button>
         )}
       </div>
 

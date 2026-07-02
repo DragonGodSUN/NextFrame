@@ -6,10 +6,12 @@ import { useAutoSave } from './hooks/useAutoSave';
 import { useSessionStats } from './hooks/useSessionStats';
 import { loadProjectConfig, touchProject, getRecentProjects } from './api/projectStore';
 import { saveHintRemote } from './api/hintStore';
+import { streamFromBackend } from './api/stream';
 import { ConfirmModal } from './components/ConfirmModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { FileSidebar } from './components/FileSidebar';
+import { DraftMonitor } from './components/DraftMonitor';
 import { HintCard } from './components/HintCard';
 import { HistoryPanel } from './components/HistoryPanel';
 import { ProjectScreen } from './components/ProjectScreen';
@@ -21,6 +23,7 @@ function App() {
   const { settings, generating, focusMode } = useApp();
   const dispatch = useDispatch();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [monitorOpen, setMonitorOpen] = useState(false);
   const [editorText, setEditorText] = useAutoSave();
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const { elapsedStr } = useSessionStats();
@@ -32,6 +35,7 @@ function App() {
 
   // ── Hint state ──
   const [hintText, setHintText] = useState('');
+  const [hintReasoning, setHintReasoning] = useState('');
   const [hintLoading, setHintLoading] = useState(false);
 
   // ── History panel ──
@@ -53,7 +57,7 @@ function App() {
     // Only update if different from current
     if (
       cfg.draftWordCount !== settings.draftWordCount ||
-      cfg.hintTokens !== settings.hintTokens ||
+      cfg.hintWordCount !== settings.hintWordCount ||
       cfg.temperature !== settings.temperature ||
       cfg.showConfirm !== settings.showConfirm
     ) {
@@ -61,7 +65,7 @@ function App() {
         type: 'SETTINGS_UPDATE',
         payload: {
           draftWordCount: cfg.draftWordCount,
-          hintTokens: cfg.hintTokens,
+          hintWordCount: cfg.hintWordCount,
           temperature: cfg.temperature,
           showConfirm: cfg.showConfirm,
         },
@@ -203,21 +207,62 @@ function App() {
         : editorText.slice(0, end).trim() || ' ';
 
       setHintLoading(true);
+      setHintText('');
+      setHintReasoning('');
 
+      if (settings.hintStreaming) {
+        // ── Streaming hint ──
+        streamFromBackend(
+          `${settings.backendUrl}/api/hint/stream`,
+          { context, temperature: settings.temperature, hint_word_count: settings.hintWordCount },
+          {
+            onToken: (_delta, accumulated) => {
+              setHintText(accumulated);
+              setHintLoading(false);
+            },
+            onReasoning: (_delta, accumulated) => {
+              setHintReasoning(accumulated);
+              setHintLoading(false);
+            },
+            onDone: (fullText, reasoningText) => {
+              setHintLoading(false);
+              if (fullText) {
+                if (settings.folderPath) {
+                  saveHintRemote(settings.backendUrl, settings.folderPath,
+                    context.slice(-200), fullText, 'hint', settings.temperature, reasoningText || '');
+                }
+              } else if (!reasoningText) {
+                setHintText('（模型未返回内容）');
+              }
+            },
+            onError: (msg) => {
+              setHintLoading(false);
+              setHintText('（生成失败：' + msg.slice(0, 30) + '）');
+            },
+          },
+        );
+        return;
+      }
       try {
         const client = getClient(settings.backendUrl);
-        const resp = await client.hint(context, settings.temperature, settings.hintTokens);
+        const resp = await client.hint(context, settings.temperature, settings.hintWordCount);
         const text = resp.hint_text?.trim();
+        const reasoning = resp.reasoning_text?.trim() || '';
         if (text) {
           setHintText(text);
+          setHintReasoning(reasoning);
           setHintLoading(false);
           if (settings.folderPath) {
             saveHintRemote(settings.backendUrl, settings.folderPath,
-              context.slice(-200), text, 'hint', settings.temperature);
+              context.slice(-200), text, 'hint', settings.temperature, reasoning);
           }
+        } else if (reasoning) {
+          setHintReasoning(reasoning);
+          setHintLoading(false);
         } else {
           setHintLoading(false);
           setHintText('（模型未返回内容）');
+          setHintReasoning('');
         }
       } catch (err: any) {
         setHintLoading(false);
@@ -296,12 +341,13 @@ function App() {
 
   // ── Hint keyboard: Esc dismiss ──
   useEffect(() => {
-    if (!hintText) return;
+    if (!hintText && !hintReasoning) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         console.log('[HINT] Esc dismissed');
         setHintText('');
+        setHintReasoning('');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -311,6 +357,7 @@ function App() {
   const handleHintDismiss = useCallback(() => {
     console.log('[HINT] Button dismissed');
     setHintText('');
+    setHintReasoning('');
   }, []);
 
   // Track hintText changes for debugging
@@ -436,9 +483,10 @@ function App() {
                 </button>
               </div>
               {/* Hint card */}
-              {(hintText || hintLoading) && (
+              {(hintText || hintReasoning || hintLoading) && (
                 <HintCard
                   text={hintText}
+                  reasoning={hintReasoning}
                   loading={hintLoading}
                   onDismiss={handleHintDismiss}
                 />
@@ -458,12 +506,13 @@ function App() {
         )}
       </div>
 
-      {!focusMode && <StatusBar onSettingsOpen={() => setSettingsOpen(true)} />}
+      {!focusMode && <StatusBar onSettingsOpen={() => setSettingsOpen(true)} onMonitorOpen={() => setMonitorOpen(true)} />}
 
       <ConfirmModal />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
       <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <DraftMonitor open={monitorOpen} onClose={() => setMonitorOpen(false)} />
       <Toast />
     </div>
   );

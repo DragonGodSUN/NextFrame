@@ -83,3 +83,32 @@
   text-align: center; padding: 40px 20px; color: var(--nf-text-faint); font-size: 13px;
 }
 .nf-hist-empty span { font-size: 11px; opacity: 0.6; }
+
+/* ── Reasoning in detail view ── */
+.nf-hist-dreasoning {
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  background: var(--nf-bg);
+  border-radius: 4px;
+  border-left: 3px solid var(--nf-accent);
+}
+.nf-hist-dreasoning-label {
+  font-size: 10px; font-weight: 600;
+  color: var(--nf-accent); margin-bottom: 4px;
+}
+.nf-hist-dreasoning-text {
+  font-size: 11px; line-height: 1.5;
+  color: var(--nf-text-faint);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.nf-hist-export {
+  background: none; border: 1px solid var(--nf-border);
+  border-radius: 4px; padding: 2px 8px; font-size: 11px;
+  cursor: pointer; color: var(--nf-text-secondary);
+  margin-right: 4px;
+}
+.nf-hist-export:hover { background: var(--nf-bg); color: var(--nf-text); }
+
+.nf-reasoning-para { margin: 0 0 4px; line-height: 1.5; }
+.nf-reasoning-para:last-child { margin-bottom: 0; }

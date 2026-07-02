@@ -1,9 +1,13 @@
 """Hint file storage — saves hints as .md files in _提示记录/."""
 
+import io
 import json
+import zipfile
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/hints", tags=["hints"])
@@ -17,6 +21,7 @@ class SaveHintRequest(BaseModel):
     hint_text: str
     mode: str  # 'hint' | 'draft'
     temperature: float
+    reasoning_text: str = ""
 
 
 @router.post("/save")
@@ -36,7 +41,15 @@ async def save_hint(req: SaveHintRequest):
 
 ## 上下文
 {req.context}
-
+"""
+    if req.reasoning_text:
+        # Blockquote for reasoning — visually distinct from content
+        quoted = "\n".join(f"> {line}" for line in req.reasoning_text.split("\n"))
+        content += f"""
+## 推理过程
+{quoted}
+"""
+    content += f"""
 ## 续写
 {req.hint_text}
 """
@@ -87,3 +100,33 @@ async def clear_hints(folder_path: str = Query(...)):
         import shutil
         shutil.rmtree(hint_dir)
     return {"status": "ok"}
+
+
+@router.get("/export")
+async def export_hints(folder_path: str = Query(...)):
+    """Export all hint files as a zip archive (survives clearing)."""
+    root = Path(folder_path).resolve()
+    hint_dir = root / HINT_DIR
+    if not hint_dir.exists() or not any(hint_dir.iterdir()):
+        raise HTTPException(status_code=404, detail="No hints to export")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(hint_dir.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True):
+            zf.write(f, arcname=f.name)
+
+    buf.seek(0)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ascii_name = f"hints_backup_{ts}.zip"
+    utf8_name = quote(f"提示记录_备份_{ts}.zip")
+
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_name}"; '
+                f"filename*=UTF-8''{utf8_name}"
+            ),
+        },
+    )

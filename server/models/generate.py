@@ -23,10 +23,11 @@ class GenerateResponse(BaseModel):
 class HintRequest(BaseModel):
     context: str  # text to continue from
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
-    max_tokens: int = Field(default=50, ge=10, le=200)
+    hint_word_count: int = Field(default=100, ge=20, le=500)
 
 
 class HintResponse(BaseModel):
     status: str  # "ok" | "error"
     hint_text: str = ""
+    reasoning_text: str = ""  # DeepSeek chain-of-thought
     tokens_used: int = 0

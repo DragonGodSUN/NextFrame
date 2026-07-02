@@ -28,8 +28,24 @@ async def _stream_llm(
     max_tokens: int,
     temperature: float,
     timeout: int = TIMEOUT_SECONDS,
+    thinking_enabled: bool = False,
+    reasoning_effort: str = "high",
 ):
     """Generator that yields SSE events from LLM streaming response."""
+    payload: dict = {
+        "model": llm_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": True,
+    }
+    if thinking_enabled:
+        payload["thinking"] = {"type": "enabled"}
+        payload["reasoning_effort"] = reasoning_effort
+
     async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as client:
         async with client.stream(
             "POST",
@@ -38,23 +54,14 @@ async def _stream_llm(
                 "Authorization": f"Bearer {llm_api_key}",
                 "Content-Type": "application/json",
             },
-            json={
-                "model": llm_model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                "max_tokens": max_tokens,
-                "temperature": temperature,
-                "stream": True,
-                "stop": [],
-            },
+            json=payload,
         ) as resp:
             if resp.status_code != 200:
                 body = await resp.aread()
                 raise RuntimeError(f"LLM API error (HTTP {resp.status_code}): {body[:500]}")
             
             full_text = ""
+            full_reasoning = ""
             async for line in resp.aiter_lines():
                 if line.startswith("data: "):
                     data_str = line[6:]
@@ -64,14 +71,28 @@ async def _stream_llm(
                         chunk = json.loads(data_str)
                         delta = chunk["choices"][0].get("delta", {})
                         text = delta.get("content", "")
+                        event_data: dict = {}
                         if text:
                             full_text += text
-                            yield f"data: {json.dumps({'text': text, 'accumulated': full_text})}\n\n"
+                            event_data["text"] = text
+                            event_data["accumulated"] = full_text
+                        # Only capture reasoning when explicitly in thinking mode
+                        if thinking_enabled:
+                            reasoning = delta.get("reasoning_content", "")
+                            if reasoning:
+                                full_reasoning += reasoning
+                                event_data["reasoning"] = reasoning
+                                event_data["reasoning_accumulated"] = full_reasoning
+                        if event_data:
+                            yield f"data: {json.dumps(event_data)}\n\n"
                     except (json.JSONDecodeError, KeyError, IndexError):
                         continue
             
-            # Final event with full text
-            yield f"data: {json.dumps({'done': True, 'full_text': full_text})}\n\n"
+            # Final event with full text + reasoning
+            final: dict = {"done": True, "full_text": full_text}
+            if full_reasoning:
+                final["reasoning_text"] = full_reasoning
+            yield f"data: {json.dumps(final)}\n\n"
 
 
 @router.post("/generate/stream")
@@ -93,12 +114,13 @@ async def generate_stream(request: GenerateRequest):
                 llm_api_url=cfg.llm_api_url,
                 llm_api_key=cfg.llm_api_key,
                 llm_model=cfg.llm_model,
-                system_prompt=f"续写{request.draft_word_count}字。直接输出正文。",
+                system_prompt=f"续写{request.draft_word_count}字左右。保持情节连贯、文风一致。直接输出正文内容。",
                 user_prompt=context,
-                max_tokens=8192,
+                max_tokens=cfg.llm_draft_max_tokens * 3 if cfg.thinking_enabled else cfg.llm_draft_max_tokens,
                 temperature=request.temperature,
+                thinking_enabled=cfg.thinking_enabled,
+                reasoning_effort=cfg.reasoning_effort,
             ):
-                # Track accumulated text from done event via proper JSON parsing
                 if event.startswith("data: "):
                     try:
                         data = json.loads(event[6:].strip())
@@ -134,15 +156,22 @@ async def hint_stream(request: HintRequest):
 
     async def event_stream():
         try:
+            # Convert word count → token budget. In thinking mode double it.
+            wc = request.hint_word_count
+            hint_prompt = f"续写一个自然段落（约{wc}字）。直接输出正文。"
+            if cfg.thinking_enabled:
+                hint_prompt = f"根据前文续写一个自然段落（约{wc}字）。直接输出正文内容。"
             async for event in _stream_llm(
                 llm_api_url=cfg.llm_api_url,
                 llm_api_key=cfg.llm_api_key,
                 llm_model=cfg.llm_model,
-                system_prompt="根据前文续写一个自然段落。直接输出正文。",
+                system_prompt=hint_prompt,
                 user_prompt=context_trimmed,
-                max_tokens=request.max_tokens,
+                max_tokens=cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens,
                 temperature=request.temperature,
-                timeout=15,
+                timeout=None,
+                thinking_enabled=cfg.thinking_enabled,
+                reasoning_effort=cfg.reasoning_effort,
             ):
                 yield event
         except Exception as e:

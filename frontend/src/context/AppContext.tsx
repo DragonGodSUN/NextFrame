@@ -23,7 +23,9 @@ export interface AppSettings {
   temperature: number;
   showConfirm: boolean;
   folderPath: string;
-  hintTokens: number;
+  hintWordCount: number;
+  /** Stream hint output token-by-token instead of waiting for the full response. */
+  hintStreaming: boolean;
 }
 
 export type Theme = 'dark' | 'light';
@@ -40,6 +42,10 @@ export interface AppState {
   confirmOpen: boolean;
   /** Whether generation is in progress */
   generating: boolean;
+  /** Streaming draft progress text */
+  draftProgress: string;
+  /** Streaming draft reasoning progress */
+  draftReasoningProgress: string;
   /** Last error message, null if ok */
   lastError: string | null;
   /** Toast message, cleared after display */
@@ -52,7 +58,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperature: 1.2,
   showConfirm: true,
   folderPath: '',
-  hintTokens: 100,
+  hintWordCount: 100,
+  hintStreaming: true,
 };
 
 const initialState: AppState = {
@@ -62,6 +69,8 @@ const initialState: AppState = {
   scanResult: null,
   confirmOpen: false,
   generating: false,
+  draftProgress: '',
+  draftReasoningProgress: '',
   lastError: null,
   toast: null,
 };
@@ -76,6 +85,7 @@ type Action =
   | { type: 'CONFIRM_CLOSE' }
   | { type: 'GENERATING_START' }
   | { type: 'GENERATING_END' }
+  | { type: 'DRAFT_PROGRESS'; payload: { text: string; reasoning: string } }
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SET_TOAST'; payload: string | null }
   | { type: 'THEME_TOGGLE' }
@@ -94,9 +104,11 @@ function reducer(state: AppState, action: Action): AppState {
     case 'CONFIRM_CLOSE':
       return { ...state, confirmOpen: false };
     case 'GENERATING_START':
-      return { ...state, generating: true, lastError: null };
+      return { ...state, generating: true, draftProgress: '', draftReasoningProgress: '', lastError: null };
     case 'GENERATING_END':
       return { ...state, generating: false };
+    case 'DRAFT_PROGRESS':
+      return { ...state, draftProgress: action.payload.text, draftReasoningProgress: action.payload.reasoning };
     case 'SET_ERROR':
       return { ...state, lastError: action.payload };
     case 'SET_TOAST':

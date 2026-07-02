@@ -55,7 +55,24 @@ async def _call_llm(
     user_prompt: str,
     max_tokens: int,
     temperature: float,
+    thinking_enabled: bool = False,
+    reasoning_effort: str = "high",
 ) -> str:
+    payload: dict = {
+        "model": llm_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": False,
+    }
+    # DeepSeek thinking mode (v4-flash/pro, reasoner)
+    if thinking_enabled:
+        payload["thinking"] = {"type": "enabled"}
+        payload["reasoning_effort"] = reasoning_effort
+
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
         resp = await client.post(
             llm_api_url,
@@ -63,17 +80,7 @@ async def _call_llm(
                 "Authorization": f"Bearer {llm_api_key}",
                 "Content-Type": "application/json",
             },
-            json={
-                "model": llm_model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                "max_tokens": max_tokens,
-                "temperature": temperature,
-                "stream": False,
-                "stop": [],
-            },
+            json=payload,
         )
     if resp.status_code != 200:
         raise RuntimeError(f"LLM API error (HTTP {resp.status_code}): {resp.text[:500]}")
@@ -81,10 +88,16 @@ async def _call_llm(
     choice = data["choices"][0]
     msg = choice["message"]
     content = msg.get("content") or ""
+    # Only log reasoning when thinking mode is explicitly enabled
+    if thinking_enabled:
+        reasoning = msg.get("reasoning_content") or ""
+        if reasoning:
+            import logging
+            logging.info(f"LLM reasoning: {len(reasoning)} chars")
     finish = choice.get("finish_reason", "unknown")
-    if finish == "stop":
+    if finish == "length":
         import logging
-        logging.warning(f"LLM stopped early (finish_reason=stop), output ~{len(content)} chars")
+        logging.warning(f"LLM hit max_tokens limit (finish_reason=length), output ~{len(content)} chars")
     return content
 
 
@@ -95,6 +108,9 @@ async def generate_draft(
     llm_api_url: str = "",
     llm_api_key: str = "",
     llm_model: str = "deepseek-chat",
+    thinking_enabled: bool = False,
+    reasoning_effort: str = "high",
+    llm_max_tokens: int = 2048,
 ) -> dict:
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
@@ -105,28 +121,47 @@ async def generate_draft(
 
     context = _build_context(chapters)
 
-    # DeepSeek: 1 Chinese char ≈ 0.6 token
-    max_out = max(int(draft_word_count * 0.6), 500)
+    # Fixed max_tokens per call (configured in .env).
+    # In thinking mode, reasoning tokens eat the budget — triple it.
+    max_out = llm_max_tokens * 3 if thinking_enabled else llm_max_tokens
+
+    system_prompt = (
+        f"续写{draft_word_count}字左右。保持情节连贯、文风一致。"
+        f"直接输出正文内容。"
+    )
 
     draft = await _call_llm(
         llm_api_url, llm_api_key, llm_model,
-        system_prompt=f"续写{draft_word_count}字。直接输出正文。",
+        system_prompt=system_prompt,
         user_prompt=context,
         max_tokens=max_out,
         temperature=temperature,
+        thinking_enabled=thinking_enabled,
+        reasoning_effort=reasoning_effort,
     )
 
-    # If too short, try up to 2 more continuation passes
-    for _ in range(2):
+    # If short, continue until target word count is reached.
+    # Max 5 continuation passes; each subsequent pass uses the cumulative
+    # draft as context so the model knows how much has been written.
+    target_chars = draft_word_count
+    for i in range(5):
         chars = len(draft.replace("\n", "").replace(" ", ""))
-        if chars >= draft_word_count * 0.6:
+        if chars >= target_chars:
             break
+        remaining = max(target_chars - chars, 0)
+        import logging
+        logging.info(f"Draft continuation pass {i+1}/5: {chars}/{target_chars} chars, {remaining} remaining")
         more = await _call_llm(
             llm_api_url, llm_api_key, llm_model,
-            system_prompt="继续写，不要停，写到自然结束为止。",
+            system_prompt=(
+                f"继续续写，还需约{remaining}字。"
+                f"保持文风一致，写到自然结束为止。"
+            ),
             user_prompt=f"{context}\n\n{draft}\n\n---\n继续：",
             max_tokens=max_out,
             temperature=temperature,
+            thinking_enabled=thinking_enabled,
+            reasoning_effort=reasoning_effort,
         )
         draft = draft + "\n\n" + more
 

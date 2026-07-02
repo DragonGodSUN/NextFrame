@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   listHints, readHint, clearHintsRemote,
-  extractHintText, extractContext, extractMode, parseHintTime,
+  extractHintText, extractContext, extractMode, extractReasoning, splitReasoning, parseHintTime,
   type HintItem,
 } from '../api/hintStore';
 import './HistoryPanel.css';
@@ -70,6 +70,11 @@ export function HistoryPanel({ open, onClose }: Props) {
     setClearStep(0);
   };
 
+  const handleExport = () => {
+    const url = `${settings.backendUrl}/api/hints/export?folder_path=${encodeURIComponent(settings.folderPath)}`;
+    window.open(url, '_blank');
+  };
+
   if (!open) return null;
 
   const fmt = (iso: string) => {
@@ -91,8 +96,11 @@ export function HistoryPanel({ open, onClose }: Props) {
           </div>
           <div className="nf-hist-hactions">
             {tab === 'hints' && hints.length > 0 && !isDetail && (
-              <button className={`nf-hist-clear ${clearStep === 1 ? 'nf-hist-clear-confirm' : ''}`}
-                onClick={handleClear}>{clearStep === 0 ? '清空' : '确认清空'}</button>
+              <>
+                <button className="nf-hist-export" onClick={handleExport} title="导出 ZIP 备份">导出</button>
+                <button className={`nf-hist-clear ${clearStep === 1 ? 'nf-hist-clear-confirm' : ''}`}
+                  onClick={handleClear}>{clearStep === 0 ? '清空' : '确认清空'}</button>
+              </>
             )}
             <button className="nf-hist-close" onClick={onClose}>✕</button>
           </div>
@@ -107,6 +115,16 @@ export function HistoryPanel({ open, onClose }: Props) {
                 {parseHintTime(selectedHint.name, selectedHint.modified)} · {extractMode(selectedHint.content) === 'draft' ? '📄' : '💡'}
               </div>
               <div className="nf-hist-dctx">上下文：{extractContext(hintContent)}</div>
+              {extractReasoning(hintContent) && (
+                <div className="nf-hist-dreasoning">
+                  <div className="nf-hist-dreasoning-label">🧠 推理过程</div>
+                  <div className="nf-hist-dreasoning-text">
+                    {splitReasoning(extractReasoning(hintContent)).map((p, i) => (
+                      <p key={i}>{p}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="nf-hist-dtext">{extractHintText(hintContent)}</div>
             </div>
           )}

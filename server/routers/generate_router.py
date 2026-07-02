@@ -21,6 +21,9 @@ async def generate(request: GenerateRequest):
             llm_api_url=cfg.llm_api_url,
             llm_api_key=cfg.llm_api_key,
             llm_model=cfg.llm_model,
+            thinking_enabled=cfg.thinking_enabled,
+            reasoning_effort=cfg.reasoning_effort,
+            llm_max_tokens=cfg.llm_draft_max_tokens,
         )
         return GenerateResponse(
             status="ok",

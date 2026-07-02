@@ -20,14 +20,44 @@ class ConfigData(BaseModel):
     llm_api_key: str = Field(default="")
     llm_model: str = Field(default="deepseek-chat")
 
+    # ── Token estimation ──
+    # Ratio of tokens per Chinese character (varies by tokenizer):
+    #   DeepSeek ≈ 0.6, OpenAI (cl100k_base) ≈ 0.3–0.4, most others ≈ 0.5–0.7
+    token_ratio: float = Field(default=0.6, ge=0.2, le=2.0)
+
+    # ── URL auto-complete ──
+    auto_complete_url: bool = Field(default=True)
+
+    # ── DeepSeek thinking mode ──
+    # When enabled, the model uses chain-of-thought reasoning before answering.
+    # Applies to deepseek-v4-flash/pro (thinking mode) and deepseek-reasoner.
+    # Temperature / top_p are silently ignored in thinking mode.
+    thinking_enabled: bool = Field(default=False)
+    # Reasoning effort: "low" | "medium" | "high" | "max"
+    # low/medium silently map to high; xhigh maps to max.
+    reasoning_effort: str = Field(default="high")
+
+    # ── Token budget ──
+    # Hint-mode max_tokens per API call. Default 2048.
+    # DeepSeek V4 supports up to 384K output tokens.
+    llm_max_tokens: int = Field(default=2048)
+    # Draft-mode max_tokens per API call. Default 8192.
+    llm_draft_max_tokens: int = Field(default=8192)
+
     @classmethod
     def with_env_key(cls) -> "ConfigData":
-        """Create with API key from environment if not set."""
+        """Create with API key from environment if not set.
+        
+        Checks multiple env vars so non-DeepSeek users can use their
+        provider's standard variable (e.g. OPENAI_API_KEY).
+        """
         cfg = cls()
         if not cfg.llm_api_key:
-            env_key = os.getenv("DEEPSEEK_API_KEY", "")
-            if env_key:
-                cfg.llm_api_key = env_key
+            for var in ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY"):
+                env_key = os.getenv(var, "")
+                if env_key:
+                    cfg.llm_api_key = env_key
+                    break
         return cfg
 
 

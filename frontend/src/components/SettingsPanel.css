@@ -120,6 +120,13 @@
   accent-color: var(--nf-accent);
   width: 100%;
 }
+.nf-setting-slider-value {
+  font-size: 13px;
+  color: var(--nf-text-secondary);
+  min-width: 28px;
+  text-align: center;
+  font-weight: 600;
+}
 
 /* ── Toggle ── */
 .nf-setting-toggle {

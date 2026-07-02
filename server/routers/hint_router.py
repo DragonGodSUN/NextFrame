@@ -16,14 +16,18 @@ async def hint(request: HintRequest):
         result = await generate_hint(
             context=request.context,
             temperature=request.temperature,
-            max_tokens=request.max_tokens,
+            hint_word_count=request.hint_word_count,
             llm_api_url=cfg.llm_api_url,
             llm_api_key=cfg.llm_api_key,
             llm_model=cfg.llm_model,
+            thinking_enabled=cfg.thinking_enabled,
+            reasoning_effort=cfg.reasoning_effort,
+            llm_max_tokens=cfg.llm_max_tokens,
         )
         return HintResponse(
             status="ok",
             hint_text=result["hint_text"],
+            reasoning_text=result.get("reasoning_text", ""),
             tokens_used=result["tokens_used"],
         )
     except ValueError as e:

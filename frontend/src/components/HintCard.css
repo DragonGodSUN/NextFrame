@@ -8,7 +8,7 @@
   box-shadow: 0 1px 8px var(--nf-accent-glow);
   animation: nf-hint-in 0.2s ease-out;
   flex-shrink: 0;
-  max-height: 140px;
+  max-height: 280px;
   overflow-y: auto;
 }
 @keyframes nf-hint-in {
@@ -60,3 +60,39 @@
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* ── Reasoning (DeepSeek thinking mode) ── */
+.nf-hint-reasoning {
+  margin-bottom: 8px;
+}
+.nf-reasoning-toggle {
+  background: none;
+  border: none;
+  color: var(--nf-text-faint);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 0;
+  font-family: inherit;
+}
+.nf-reasoning-toggle:hover {
+  color: var(--nf-text-secondary);
+}
+.nf-reasoning-body {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--nf-bg);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--nf-text-faint);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+  border-left: 2px solid var(--nf-border);
+}
+
+.nf-reasoning-para {
+  margin: 0 0 4px; line-height: 1.5;
+}
+.nf-reasoning-para:last-child { margin-bottom: 0; }

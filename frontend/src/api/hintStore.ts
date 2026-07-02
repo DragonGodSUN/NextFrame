@@ -18,6 +18,7 @@ export async function saveHintRemote(
   hintText: string,
   mode: string,
   temperature: number,
+  reasoningText?: string,
 ) {
   try {
     await fetch(`${backendUrl}/api/hints/save`, {
@@ -29,6 +30,7 @@ export async function saveHintRemote(
         hint_text: hintText,
         mode,
         temperature,
+        reasoning_text: reasoningText || '',
       }),
     });
   } catch { /* silently fail */ }
@@ -72,8 +74,21 @@ export async function clearHintsRemote(backendUrl: string, folderPath: string) {
 
 /** Extract hint text from stored markdown content. */
 export function extractHintText(content: string): string {
-  const m = content.match(/## 续写\n([\s\S]*)/);
+  // Match "## 续写" section — stops at next ## or end
+  const m = content.match(/## 续写\n([\s\S]*?)(?=\n##|\n*$)/);
   return m ? m[1].trim() : content;
+}
+
+/** Extract reasoning from stored markdown content (blockquoted under ## 推理过程). */
+export function extractReasoning(content: string): string {
+  const m = content.match(/## 推理过程\n([\s\S]*?)(?=\n##|\n*$)/);
+  if (!m) return '';
+  // Strip blockquote markers
+  return m[1]
+    .split('\n')
+    .map(line => line.replace(/^>\s?/, ''))
+    .join('\n')
+    .trim();
 }
 
 /** Extract context from stored markdown content. */
@@ -99,4 +114,9 @@ export function parseHintTime(name: string, modified: string): string {
   const d = new Date(modified);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Split reasoning text into paragraphs for rendering. */
+export function splitReasoning(text: string): string[] {
+  return text.split(/\n{2,}/).filter(Boolean);
 }

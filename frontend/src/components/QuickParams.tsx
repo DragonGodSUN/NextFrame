@@ -47,19 +47,19 @@ export function QuickParams({ open, onClose, mode }: Props) {
         {/* Hint length — hint mode only */}
         {mode === 'hint' && (
           <label className="nf-params-label">
-            提示长度（tokens）
+            提示字数
             <div className="nf-params-row">
               <input
                 type="range"
                 min={20}
-                max={200}
+                max={500}
                 step={10}
-                value={settings.hintTokens}
-                onChange={(e) => update({ hintTokens: Number(e.target.value) } as any)}
+                value={settings.hintWordCount}
+                onChange={(e) => update({ hintWordCount: Number(e.target.value) } as any)}
               />
-              <span className="nf-params-value">{settings.hintTokens}</span>
+              <span className="nf-params-value">{settings.hintWordCount}</span>
             </div>
-            <span className="nf-params-desc">20 tokens = 短句 · 200 tokens = 长段</span>
+            <span className="nf-params-desc">模型实际 token 消耗 ≈ {Math.round(settings.hintWordCount / 0.6)} tokens</span>
           </label>
         )}
 
@@ -89,7 +89,7 @@ export function QuickParams({ open, onClose, mode }: Props) {
               checked={settings.showConfirm}
               onChange={(e) => update({ showConfirm: e.target.checked })}
             />
-            <span>生成前显示确认单</span>
+            <span>草稿生成前进行确认</span>
           </label>
         )}
 
