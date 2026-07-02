@@ -119,3 +119,30 @@ def create_file(folder_path: str, filename: str) -> dict:
         "size_bytes": 0,
         "modified": datetime.now().isoformat(),
     }
+
+
+def rename_file(file_path: str, new_name: str) -> dict:
+    """Rename a .md file."""
+    p = Path(file_path).resolve()
+    if not p.exists():
+        raise FileNotFoundError(f"File not found: {file_path}")
+    if p.suffix.lower() != ".md":
+        raise ValueError("Only .md files are supported")
+
+    if not new_name.endswith(".md"):
+        new_name += ".md"
+
+    new_path = p.parent / new_name
+    if new_path.exists():
+        raise FileExistsError(f"File already exists: {new_path}")
+
+    p.rename(new_path)
+    stat = new_path.stat()
+    return {
+        "name": new_path.name,
+        "stem": new_path.stem,
+        "path": str(new_path),
+        "char_count": 0,
+        "size_bytes": stat.st_size,
+        "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+    }

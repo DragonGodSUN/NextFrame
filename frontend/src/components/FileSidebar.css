@@ -121,3 +121,23 @@
   color: var(--nf-text-faint);
   flex-shrink: 0;
 }
+
+.nf-sidebar-rename-btn {
+  display: none; background: none; border: none; cursor: pointer;
+  font-size: 11px; color: var(--nf-text-faint); padding: 0 4px;
+  opacity: 0.5;
+}
+.nf-sidebar-item:hover .nf-sidebar-rename-btn { display: inline; }
+.nf-sidebar-rename-btn:hover { opacity: 1; color: var(--nf-text); }
+.nf-sidebar-rename-input {
+  flex: 1; background: var(--nf-bg); border: 1px solid var(--nf-accent);
+  border-radius: 2px; color: var(--nf-text); font-size: 12px;
+  padding: 1px 4px; outline: none; min-width: 0;
+}
+
+.nf-sidebar-title-btn {
+  background: none; border: none; cursor: pointer;
+  font-size: 13px; font-weight: 600; color: var(--nf-text);
+  padding: 0;
+}
+.nf-sidebar-title-btn:hover { color: var(--nf-accent); }

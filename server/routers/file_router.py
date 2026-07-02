@@ -18,6 +18,11 @@ class CreateRequest(BaseModel):
     filename: str
 
 
+class RenameRequest(BaseModel):
+    file_path: str
+    new_name: str
+
+
 @router.get("")
 async def list_files(folder_path: str = Query(..., description="Project folder path")):
     """List all .md files in the project folder."""
@@ -63,3 +68,16 @@ async def create_file(req: CreateRequest):
         raise HTTPException(status_code=409, detail=str(e))
     except OSError as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/rename")
+async def rename_file(req: RenameRequest):
+    """Rename a .md file."""
+    try:
+        return {"status": "ok", **file_service.rename_file(req.file_path, req.new_name)}
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

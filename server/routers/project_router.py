@@ -24,6 +24,23 @@ async def default_path():
     return {"status": "ok", "path": str(DEFAULT_PROJECTS_DIR)}
 
 
+@router.get("/list")
+async def list_projects():
+    """List all project directories in the default projects folder."""
+    DEFAULT_PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
+    dirs = []
+    for d in sorted(DEFAULT_PROJECTS_DIR.iterdir()):
+        if d.is_dir() and not d.name.startswith('.') and not d.name.startswith('_'):
+            # Check if it has .md files
+            has_md = any(d.glob('*.md'))
+            dirs.append({
+                "name": d.name,
+                "path": str(d),
+                "has_content": has_md,
+            })
+    return {"status": "ok", "projects": dirs, "count": len(dirs)}
+
+
 @router.post("/create")
 async def create_project(req: CreateProjectRequest):
     """Create a new project folder with an initial chapter file."""

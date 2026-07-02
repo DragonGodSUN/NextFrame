@@ -59,3 +59,10 @@
 }
 .nf-project-recent-item:hover .nf-project-recent-remove { opacity: 1; }
 .nf-project-recent-remove:hover { color: var(--nf-accent-red); }
+
+.nf-project-collapse-btn {
+  background: none; border: none; cursor: pointer;
+  font-size: 13px; font-weight: 600; color: var(--nf-text);
+  padding: 4px 0; width: 100%; text-align: left;
+}
+.nf-project-collapse-btn:hover { color: var(--nf-accent); }

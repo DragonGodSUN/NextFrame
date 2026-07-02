@@ -29,5 +29,6 @@ Thumbs.db
 .nextframe/
 novels/
 projects/
+_backups/
 .env
 nextFrame.zip

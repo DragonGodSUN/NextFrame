@@ -96,6 +96,10 @@ export class NextFrameClient {
     return this.post<FileSaveResponse>('/api/files/create', body);
   }
 
+  async renameFile(filePath: string, newName: string): Promise<FileSaveResponse> {
+    return this.post<FileSaveResponse>('/api/files/rename', { file_path: filePath, new_name: newName });
+  }
+
   // ── Hint ──
 
   async hint(context: string, temperature = 1.2, hintWordCount = 100, lang = 'zh-CN'): Promise<HintResponse> {

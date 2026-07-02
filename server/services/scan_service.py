@@ -40,7 +40,7 @@ def scan_folder(folder_path: str) -> tuple[list[ChapterInfo], int, int]:
     md_files: list[Path] = []
     for f in root.glob("*.md"):
         # Skip files inside _续写草稿 or _提示记录
-        if any(d in f.parts for d in ("_续写草稿", "_提示记录")):
+        if any(d in f.parts for d in ("_续写草稿", "_提示记录", "_backups")):
             continue
         md_files.append(f)
 

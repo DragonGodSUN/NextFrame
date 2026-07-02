@@ -84,7 +84,20 @@ function App() {
         type: 'SETTINGS_UPDATE',
         payload: { folderPath: recent[0].folderPath },
       });
+      return;
     }
+    // Fallback: check default projects/ for any project folder
+    fetch(`${settings.backendUrl}/api/projects/list`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.projects?.length > 0) {
+          dispatch({
+            type: 'SETTINGS_UPDATE',
+            payload: { folderPath: d.projects[0].path },
+          });
+        }
+      })
+      .catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load file list when folder changes
@@ -180,6 +193,35 @@ function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentFile, dirty, editorText, settings.backendUrl, dispatch]);
+
+  // ── Auto-save (periodic file save) ──
+  useEffect(() => {
+    if (!settings.autoSaveIntervalMin || settings.autoSaveIntervalMin <= 0) return;
+    const ms = settings.autoSaveIntervalMin * 60_000;
+    const timer = setInterval(() => {
+      if (currentFile && dirty) {
+        saveFile(currentFile.path, editorText).then((ok) => {
+          if (ok) setDirty(false);
+        });
+      }
+    }, ms);
+    return () => clearInterval(timer);
+  }, [settings.autoSaveIntervalMin, currentFile, dirty, editorText]);
+
+  // ── Auto-backup (periodic zip) ──
+  useEffect(() => {
+    if (!settings.backupIntervalMin || settings.backupIntervalMin <= 0 || !settings.folderPath) return;
+    const ms = settings.backupIntervalMin * 60_000;
+    const doBackup = () => {
+      fetch(`${settings.backendUrl}/api/backup/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder_path: settings.folderPath, keep_count: settings.backupCount }),
+      }).catch(() => {});
+    };
+    const timer = setInterval(doBackup, ms);
+    return () => clearInterval(timer);
+  }, [settings.backupIntervalMin, settings.folderPath, settings.backupCount, settings.backendUrl]);
 
   // ── Track dirty ──
   const handleEditorChange = useCallback((value: string) => {
@@ -330,14 +372,14 @@ function App() {
   // ── Global F2 ──
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F2' && document.activeElement?.tagName !== 'INPUT') {
+      if (e.key === settings.shortcutKey && document.activeElement?.tagName !== 'INPUT') {
         e.preventDefault();
         handleF2();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleF2]);
+  }, [handleF2, settings.shortcutKey]);
 
   // ── Focus mode: Esc to exit ──
   useEffect(() => {
@@ -388,29 +430,45 @@ function App() {
       {!focusMode && (
         <div className="nf-toolbar">
           <div className="nf-toolbar-left">
-            <span className="nf-toolbar-title">📝 {t('app.title')}</span>
+            <span className="nf-toolbar-title">📝 NextFrame</span>
             {settings.folderPath && (
-              <button
-                className="nf-mode-btn"
-                onClick={() => dispatch({ type: 'SETTINGS_UPDATE', payload: { folderPath: '' } })}
-                title="切换项目"
-                style={{ fontSize: 12, padding: '3px 8px' }}
-              >
-                🏠 {t('settings.project')}
-              </button>
+              <>
+                <button
+                  className="nf-mode-btn"
+                  onClick={() => dispatch({ type: 'SETTINGS_UPDATE', payload: { folderPath: '' } })}
+                  title="切换项目"
+                  style={{ fontSize: 12, padding: '3px 8px' }}
+                >
+                  🏠 {t('settings.project')}
+                </button>
+                <button
+                  className="nf-mode-btn"
+                  onClick={() => {
+                    fetch(`${settings.backendUrl}/api/system/open-folder`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ path: settings.folderPath }),
+                    });
+                  }}
+                  title={t('historyPanel.openFile')}
+                  style={{ fontSize: 12, padding: '3px 6px', marginLeft: 2 }}
+                >
+                  📂
+                </button>
+              </>
             )}
             <div className="nf-mode-switch">
               <button
                 className={`nf-mode-btn ${mode === 'hint' ? 'active' : ''}`}
                 onClick={() => setMode('hint')}
-                title={t('toolbar.hint') + "：F2 快速获取续写提示"}
+                title={t('toolbar.hint') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Hint')}
               >
                 💡 {t('toolbar.hint')}
               </button>
               <button
                 className={`nf-mode-btn ${mode === 'draft' ? 'active' : ''}`}
                 onClick={() => setMode('draft')}
-                title={t('toolbar.draft') + "：F2 生成完整续写草稿"}
+                title={t('toolbar.draft') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Draft')}
               >
                 📄 {t('toolbar.draft')}
               </button>
@@ -430,7 +488,7 @@ function App() {
               🎚️
             </button>
             <span className="nf-toolbar-hint">
-              {t('toolbar.f2Prefix')} <kbd>F2</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
+              {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
             </span>
           </div>
           <div className="nf-toolbar-right">
@@ -447,7 +505,7 @@ function App() {
 
       {focusMode && (
         <div className="nf-focus-bar">
-          <span className="nf-focus-hint">{t('app.title')} · Esc {t('toolbar.focusOff')}</span>
+          <span className="nf-focus-hint">NextFrame · Esc {t('toolbar.focusOff')}</span>
           <span className="nf-focus-count">
             {currentFile && `${currentFile.name} · `}{charCount.toLocaleString()} 字
           </span>

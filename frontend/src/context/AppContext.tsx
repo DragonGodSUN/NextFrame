@@ -26,6 +26,14 @@ export interface AppSettings {
   hintWordCount: number;
   /** Stream hint output token-by-token instead of waiting for the full response. */
   hintStreaming: boolean;
+  /** Custom shortcut key for generating hints/drafts (default: F2) */
+  shortcutKey: string;
+  /** Auto-save interval in minutes (0 = disabled) */
+  autoSaveIntervalMin: number;
+  /** Auto-backup interval in minutes (0 = disabled) */
+  backupIntervalMin: number;
+  /** Number of backups to keep */
+  backupCount: number;
 }
 
 export type Theme = 'dark' | 'light';
@@ -60,6 +68,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   folderPath: '',
   hintWordCount: 100,
   hintStreaming: true,
+  shortcutKey: 'F2',
+  autoSaveIntervalMin: 10,
+  backupIntervalMin: 30,
+  backupCount: 10,
 };
 
 const initialState: AppState = {

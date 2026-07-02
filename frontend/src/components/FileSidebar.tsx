@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FileInfo } from '@nextframe/shared';
 import { getClient } from '../api/client';
@@ -18,6 +18,9 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(async () => {
     if (!settings.folderPath) return;
@@ -32,17 +35,53 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
     } finally {
       setLoading(false);
     }
-  }, [settings.folderPath, settings.backendUrl, dispatch]);
+  }, [settings.folderPath, settings.backendUrl, dispatch, t]);
 
+  useEffect(() => { loadFiles(); }, [loadFiles]);
+
+  // Poll for file changes every 5 seconds
   useEffect(() => {
-    loadFiles();
-  }, [loadFiles]);
+    if (!settings.folderPath) return;
+    const timer = setInterval(loadFiles, 5000);
+    return () => clearInterval(timer);
+  }, [settings.folderPath, loadFiles]);
 
-  // Expose reload for parent
   useEffect(() => {
     (window as any).__nf_reload_files = loadFiles;
     return () => { delete (window as any).__nf_reload_files; };
   }, [loadFiles]);
+
+  useEffect(() => {
+    if (renaming && renameInputRef.current) {
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+  }, [renaming]);
+
+  const startRename = (f: FileInfo) => {
+    setRenaming(f.path);
+    setRenameValue(f.stem);
+  };
+
+  const confirmRename = async () => {
+    if (!renaming || !renameValue.trim()) { setRenaming(null); return; }
+    try {
+      const newName = renameValue.trim() + '.md';
+      if (newName === renaming.split(/[\\/]/).pop()) { setRenaming(null); return; }
+      await fetch(`${settings.backendUrl}/api/files/rename`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file_path: renaming, new_name: newName }),
+      });
+      await loadFiles();
+    } catch {
+      dispatch({ type: 'SET_TOAST', payload: t('hintCard.error') });
+      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+    }
+    setRenaming(null);
+  };
+
+  const cancelRename = () => setRenaming(null);
 
   if (!settings.folderPath) return null;
   if (collapsed) {
@@ -58,8 +97,11 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
   return (
     <div className="nf-sidebar">
       <div className="nf-sidebar-header">
-        <span className="nf-sidebar-title">📂 文件</span>
+        <button className="nf-sidebar-title-btn" onClick={() => dispatch({ type: 'SETTINGS_UPDATE', payload: { folderPath: '' } })} title="切换项目">
+          📂 文件
+        </button>
         <div className="nf-sidebar-actions">
+          <button className="nf-sidebar-btn" onClick={loadFiles} title="刷新">↻</button>
           <button className="nf-sidebar-btn" onClick={onNewFile} title="新建文件">＋</button>
           <button className="nf-sidebar-btn" onClick={() => setCollapsed(true)} title="收起">◀</button>
         </div>
@@ -76,12 +118,34 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
           <div
             key={f.path}
             className={`nf-sidebar-item ${f.path === currentFilePath ? 'active' : ''}`}
-            onClick={() => onFileSelect(f)}
+            onClick={() => renaming !== f.path && onFileSelect(f)}
             title={f.name}
           >
             <span className="nf-sidebar-item-icon">📄</span>
-            <span className="nf-sidebar-item-name">{f.name}</span>
+            {renaming === f.path ? (
+              <input
+                ref={renameInputRef}
+                className="nf-sidebar-rename-input"
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') confirmRename();
+                  if (e.key === 'Escape') cancelRename();
+                }}
+                onBlur={confirmRename}
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <span className="nf-sidebar-item-name">{f.name}</span>
+            )}
             <span className="nf-sidebar-item-count">{f.char_count.toLocaleString()}</span>
+            {renaming !== f.path && (
+              <button
+                className="nf-sidebar-rename-btn"
+                onClick={(e) => { e.stopPropagation(); startRename(f); }}
+                title="重命名"
+              >✎</button>
+            )}
           </div>
         ))}
       </div>

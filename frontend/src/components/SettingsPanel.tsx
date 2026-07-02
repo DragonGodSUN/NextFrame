@@ -178,7 +178,7 @@ export function SettingsPanel({ open, onClose }: Props) {
     <div className="nf-settings-overlay" onClick={onClose}>
       <div className="nf-settings" onClick={(e) => e.stopPropagation()}>
         <div className="nf-settings-header">
-          <span>⚙️ {t('settings.title')}</span>
+          <span>⚙️ NextFrame {t('settings.settings')}</span>
           <button className="nf-settings-close" onClick={onClose}>✕</button>
         </div>
 
@@ -487,6 +487,24 @@ export function SettingsPanel({ open, onClose }: Props) {
               />
               <span className="nf-setting-desc">{t('settings.backendUrlDesc')}</span>
             </label>
+            <label className="nf-setting-label" style={{ marginTop: 10 }}>
+              <span className="nf-setting-desc">{t('settings.shortcutKey')}</span>
+              <input
+                type="text"
+                className="nf-setting-input"
+                value={local.shortcutKey}
+                onKeyDown={(e) => {
+                  e.preventDefault();
+                  const key = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+                  if (key && key !== 'Tab' && key !== 'Escape') {
+                    update({ shortcutKey: key });
+                  }
+                }}
+                placeholder="F2"
+                readOnly
+                style={{ marginTop: 2, cursor: 'pointer', width: 100 }}
+              />
+            </label>
             <label className="nf-setting-toggle" style={{ marginTop: 10 }}>
               <input
                 type="checkbox"
@@ -495,6 +513,52 @@ export function SettingsPanel({ open, onClose }: Props) {
               />
               <span>{t('settings.hintStreaming')}</span>
             </label>
+
+            {/* ── Backup settings ── */}
+            <div className="nf-setting-subsection" style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--nf-text-primary)' }}>
+                💾 {t('settings.backup')}
+              </div>
+              <div style={{ display: 'flex', gap: 12 }}>
+                <label className="nf-setting-label" style={{ flex: 1 }}>
+                  <span className="nf-setting-desc">{t('settings.autoSaveInterval')}</span>
+                  <input type="number" className="nf-setting-input"
+                    value={local.autoSaveIntervalMin}
+                    onChange={(e) => update({ autoSaveIntervalMin: Number(e.target.value) || 0 })}
+                    min={0} max={120} style={{ marginTop: 2 }} />
+                </label>
+                <label className="nf-setting-label" style={{ flex: 1 }}>
+                  <span className="nf-setting-desc">{t('settings.backupInterval')}</span>
+                  <input type="number" className="nf-setting-input"
+                    value={local.backupIntervalMin}
+                    onChange={(e) => update({ backupIntervalMin: Number(e.target.value) || 0 })}
+                    min={0} max={1440} style={{ marginTop: 2 }} />
+                </label>
+              </div>
+              <label className="nf-setting-label">
+                <span className="nf-setting-desc">{t('settings.backupCount')}</span>
+                <input type="number" className="nf-setting-input"
+                  value={local.backupCount}
+                  onChange={(e) => update({ backupCount: Number(e.target.value) || 10 })}
+                  min={1} max={100} style={{ marginTop: 2, width: 80 }} />
+              </label>
+              <button className="nf-btn nf-btn-primary" style={{ marginTop: 6 }}
+                onClick={async () => {
+                  if (!settings.folderPath) return;
+                  try {
+                    await fetch(`${settings.backendUrl}/api/backup/create`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ folder_path: settings.folderPath, keep_count: local.backupCount }),
+                    });
+                    dispatch({ type: 'SET_TOAST', payload: { key: 'settings.backupDone' } });
+                  } catch {
+                    dispatch({ type: 'SET_TOAST', payload: { key: 'hintCard.error' } });
+                  }
+                  setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+                }}
+              >{t('settings.backupNow')}</button>
+            </div>
           </div>
         </div>
 
