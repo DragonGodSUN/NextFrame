@@ -1,6 +1,6 @@
 {
   "name": "nextframe",
-  "version": "1.8.0",
+  "version": "0.1.9-beta",
   "private": true,
   "description": "下一帧 — 极简写作辅助工具",
   "scripts": {
