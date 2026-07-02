@@ -292,7 +292,7 @@ function App() {
             },
             onError: (msg) => {
               setHintLoading(false);
-              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 30) + '）');
+              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 80) + '）');
             },
           },
         );
@@ -388,7 +388,7 @@ function App() {
             },
             onError: (msg) => {
               setHintLoading(false);
-              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 30) + '）');
+              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 80) + '）');
             },
           },
         );
@@ -427,8 +427,8 @@ function App() {
         }
       } catch (err: any) {
         setHintLoading(false);
-        dispatch({ type: 'SET_TOAST', payload: { key: 'hintCard.error' } });
-        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        const msg = err?.message || err?.detail || '';
+        setHintText('（' + t('hintCard.error') + '：' + (msg.slice(0, 60) || '') + '）');
       }
       return;
     }

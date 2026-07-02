@@ -450,7 +450,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                 onClick={async () => {
                   setLlmLoading(true);
                   try {
-                    const resp = await fetch(`${settings.backendUrl}/api/llm/test`, { method: 'POST' });
+                    const resp = await fetch(`${settings.backendUrl}/api/llm/test?lang=${encodeURIComponent(i18n.language)}`, { method: 'POST' });
                     const data = await resp.json();
                     dispatch({
                       type: 'SET_TOAST',

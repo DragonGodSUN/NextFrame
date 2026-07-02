@@ -16,7 +16,7 @@ from services.generate_service import (
     MAX_CONTEXT_TOKENS,
     TIMEOUT_SECONDS,
 )
-from routers.hint_router import _build_memory_context
+from routers.hint_router import _build_memory_context, _err
 
 router = APIRouter(prefix="/api", tags=["stream"])
 
@@ -203,12 +203,13 @@ async def memory_hint_stream(request: MemoryHintRequest):
             request.current_file_path,
             request.cursor_char_position,
             request.start_chapter,
+            request.lang,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     if not context.strip():
-        raise HTTPException(status_code=400, detail="Context is empty")
+        raise HTTPException(status_code=400, detail=_err(request.lang, "empty_context"))
 
     key = "memory_thinking" if cfg.thinking_enabled else "memory"
     hint_prompt = get_prompt(request.lang, key, words=request.hint_word_count, chapters=chapters_used)

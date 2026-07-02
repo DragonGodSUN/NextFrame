@@ -28,7 +28,13 @@ export function streamFromBackend(
 
       if (!resp.ok) {
         const errText = await resp.text().catch(() => resp.statusText);
-        callbacks.onError(`HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+        // Try to extract clean error message (FastAPI returns JSON for validation errors)
+        let msg = errText;
+        try {
+          const parsed = JSON.parse(errText);
+          msg = parsed.detail || errText;
+        } catch {}
+        callbacks.onError(msg.slice(0, 200));
         return;
       }
 

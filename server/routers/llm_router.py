@@ -1,19 +1,36 @@
-"""LLM connectivity test endpoint."""
+"""LLM connectivity test router."""
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from services.config_service import load_config
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
+# Bilingual test messages
+_TEST_MSGS = {
+    "zh-CN": {
+        "no_key": "API Key 未配置",
+        "success": "连接成功，模型 {model} 正常响应",
+        "http_error": "API 返回 HTTP {code}: {body}",
+        "timeout": "连接超时，请检查 API 地址是否正确",
+    },
+    "en": {
+        "no_key": "API Key not configured",
+        "success": "Connected successfully, model {model} responding normally",
+        "http_error": "API returned HTTP {code}: {body}",
+        "timeout": "Connection timed out, please check the API address",
+    },
+}
+
 
 @router.post("/test")
-async def test_llm():
+async def test_llm(lang: str = Query("zh-CN")):
     """Send a minimal prompt to verify LLM connectivity."""
+    msgs = _TEST_MSGS.get(lang, _TEST_MSGS["zh-CN"])
     cfg = load_config()
     if not cfg.llm_api_key:
-        raise HTTPException(status_code=400, detail="API Key 未配置")
+        raise HTTPException(status_code=400, detail=msgs["no_key"])
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5)) as client:
@@ -39,16 +56,16 @@ async def test_llm():
                 "status": "ok",
                 "model": cfg.llm_model,
                 "reply": reply,
-                "message": f"连接成功，模型 {cfg.llm_model} 正常响应",
+                "message": msgs["success"].format(model=cfg.llm_model),
             }
         else:
             body = resp.text[:300]
             return {
                 "status": "error",
                 "http_code": resp.status_code,
-                "message": f"API 返回 HTTP {resp.status_code}: {body}",
+                "message": msgs["http_error"].format(code=resp.status_code, body=body),
             }
     except httpx.TimeoutException:
-        return {"status": "error", "message": "连接超时，请检查 API 地址是否正确"}
+        return {"status": "error", "message": msgs["timeout"]}
     except Exception as e:
         return {"status": "error", "message": str(e)[:300]}

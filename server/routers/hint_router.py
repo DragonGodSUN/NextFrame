@@ -12,12 +12,35 @@ from services.scan_service import scan_folder
 
 router = APIRouter(prefix="/api/hint", tags=["hint"])
 
+# Error messages keyed by language
+_ERRORS = {
+    "zh-CN": {
+        "no_chapters": "项目文件夹中没有章节文件（文件需以 00001_ 格式命名）",
+        "file_not_in_project": "当前文件不在项目文件夹中",
+        "invalid_chapter_prefix": "当前文件缺少合法章节编号，请将文件重命名为 00001_名称.md 格式",
+        "empty_context": "上下文为空，无法生成续写",
+    },
+    "en": {
+        "no_chapters": "No chapter files found in project folder (files must be named like 00001_)",
+        "file_not_in_project": "Current file is not in the project folder",
+        "invalid_chapter_prefix": "Current file lacks a valid chapter number prefix — rename to 00001_name.md format",
+        "empty_context": "Context is empty, cannot generate continuation",
+    },
+}
+
+
+def _err(lang: str, key: str) -> str:
+    """Get error message in the given language, falling back to zh-CN."""
+    msgs = _ERRORS.get(lang, _ERRORS["zh-CN"])
+    return msgs.get(key, _ERRORS["zh-CN"][key])
+
 
 def _build_memory_context(
     folder_path: str,
     current_file_path: str | None,
     cursor_char_position: int | None,
     start_chapter: int,
+    lang: str = "zh-CN",
 ) -> tuple[str, int]:
     """Build context from preceding chapters for memory-bank mode.
 
@@ -28,7 +51,7 @@ def _build_memory_context(
     """
     chapters, _tw, _tt = scan_folder(folder_path)
     if not chapters:
-        raise ValueError("项目文件夹中没有章节文件")
+        raise ValueError(_err(lang, "no_chapters"))
 
     # Determine current file index
     if current_file_path:
@@ -39,7 +62,10 @@ def _build_memory_context(
                 idx = i
                 break
         if idx is None:
-            raise ValueError(f"当前文件不在项目文件夹中: {current_file_path}")
+            # Check if the file exists on disk — if so, it lacks a valid prefix
+            if current_path.exists():
+                raise ValueError(_err(lang, "invalid_chapter_prefix"))
+            raise ValueError(_err(lang, "file_not_in_project"))
     else:
         idx = len(chapters) - 1  # last chapter
 
@@ -83,9 +109,10 @@ async def memory_hint(request: MemoryHintRequest):
             request.current_file_path,
             request.cursor_char_position,
             request.start_chapter,
+            request.lang,
         )
         if not context.strip():
-            raise ValueError("上下文为空，无法生成续写")
+            raise ValueError(_err(request.lang, "empty_context"))
 
         key = "memory_thinking" if cfg.thinking_enabled else "memory"
         result = await generate_hint(
