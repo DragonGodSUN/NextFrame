@@ -7,8 +7,8 @@ from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
-# Default novels directory — next to the server directory
-DEFAULT_NOVELS_DIR = Path(__file__).resolve().parent.parent.parent / "novels"
+# Default projects directory — next to the server directory
+DEFAULT_PROJECTS_DIR = Path(__file__).resolve().parent.parent.parent / "projects"
 
 
 class CreateProjectRequest(BaseModel):
@@ -20,8 +20,8 @@ class CreateProjectRequest(BaseModel):
 @router.get("/default-path")
 async def default_path():
     """Return the recommended default path for new projects."""
-    DEFAULT_NOVELS_DIR.mkdir(parents=True, exist_ok=True)
-    return {"status": "ok", "path": str(DEFAULT_NOVELS_DIR)}
+    DEFAULT_PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
+    return {"status": "ok", "path": str(DEFAULT_PROJECTS_DIR)}
 
 
 @router.post("/create")

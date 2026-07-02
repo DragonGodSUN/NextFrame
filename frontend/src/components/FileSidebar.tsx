@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FileInfo } from '@nextframe/shared';
 import { getClient } from '../api/client';
 import { useApp, useDispatch } from '../context/AppContext';
@@ -12,6 +13,7 @@ interface Props {
 
 export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props) {
   const { settings } = useApp();
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [collapsed, setCollapsed] = useState(false);
@@ -25,7 +27,7 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
       const resp = await client.listFiles(settings.folderPath);
       setFiles(resp.files);
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `加载文件列表失败：${err?.message}` });
+      dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('hintCard.error') + ': ' + (err?.message || '') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
     } finally {
       setLoading(false);

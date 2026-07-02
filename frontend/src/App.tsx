@@ -108,7 +108,7 @@ function App() {
       setCurrentFile(file);
       setDirty(false);
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `读取文件失败：${err?.message}` });
+      dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('hintCard.error') + ': ' + (err?.message || '') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
     }
   }, [dirty, currentFile, editorText, settings.backendUrl, dispatch, setEditorText]);
@@ -139,7 +139,7 @@ function App() {
       dispatch({ type: 'SET_TOAST', payload: `✅ 已创建：${resp.name}` });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `创建文件失败：${err?.message}` });
+      dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('hintCard.error') + ': ' + (err?.message || '') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
     }
   }, [settings.folderPath, dirty, currentFile, editorText, settings.backendUrl, dispatch, setEditorText]);
@@ -151,7 +151,7 @@ function App() {
       setDirty(false);
       return true;
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `保存失败：${err?.message}` });
+      dispatch({ type: 'SET_TOAST', payload: t('hintCard.error') + '：' + (err?.message ?? '') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
       return false;
     }
@@ -212,6 +212,13 @@ function App() {
       setHintText('');
       setHintReasoning('');
 
+      // Empty content guard — show hint without API call
+      if (context.trim().length < 2) {
+        setHintText(t('hintCard.empty'));
+        setHintLoading(false);
+        return;
+      }
+
       if (settings.hintStreaming) {
         // ── Streaming hint ──
         streamFromBackend(
@@ -234,12 +241,12 @@ function App() {
                     context.slice(-200), fullText, 'hint', settings.temperature, reasoningText || '');
                 }
               } else if (!reasoningText) {
-                setHintText('（模型未返回内容）');
+                setHintText('（' + t('hintCard.noContent') + '）');
               }
             },
             onError: (msg) => {
               setHintLoading(false);
-              setHintText('（生成失败：' + msg.slice(0, 30) + '）');
+              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 30) + '）');
             },
           },
         );
@@ -263,12 +270,12 @@ function App() {
           setHintLoading(false);
         } else {
           setHintLoading(false);
-          setHintText('（模型未返回内容）');
+          setHintText('（' + t('hintCard.noContent') + '）');
           setHintReasoning('');
         }
       } catch (err: any) {
         setHintLoading(false);
-        dispatch({ type: 'SET_TOAST', payload: `提示生成失败：${err?.message ?? '未知错误'}` });
+        dispatch({ type: 'SET_TOAST', payload: { key: 'hintCard.error' } });
         setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
       }
       return;
@@ -276,7 +283,7 @@ function App() {
 
     // ── Draft mode: folder-based, full context ──
     if (!settings.folderPath) {
-      dispatch({ type: 'SET_TOAST', payload: t('toast.noFolder') });
+        dispatch({ type: 'SET_TOAST', payload: { key: 'toast.noFolder' } });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
       return;
     }
@@ -287,7 +294,7 @@ function App() {
     }
 
     try {
-      dispatch({ type: 'SET_TOAST', payload: '🔍 ' + t('toast.scanning') });
+      dispatch({ type: 'SET_TOAST', payload: { key: 'toast.scanning' } });
       const client = getClient(settings.backendUrl);
       const scanResult = await client.scan(settings.folderPath);
       dispatch({ type: 'SCAN_RESULT', payload: scanResult });
@@ -301,20 +308,21 @@ function App() {
             settings.folderPath,
             settings.draftWordCount,
             settings.temperature,
+            i18n.language,
           );
           dispatch({ type: 'GENERATING_END' });
           dispatch({ type: 'SET_TOAST', payload: `✅ 草稿已保存至：${resp.file_path}` });
           setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
         } catch (err: any) {
           dispatch({ type: 'GENERATING_END' });
-          dispatch({ type: 'SET_TOAST', payload: `❌ 生成失败：${err?.message ?? '未知错误'}` });
+          dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('confirmModal.draftFailed') + '：' + (err?.message ?? '') });
           setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
         }
       } else {
         dispatch({ type: 'CONFIRM_OPEN' });
       }
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `❌ 扫描失败：${err?.message ?? '请确认后端服务已启动'}` });
+      dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('hintCard.error') + '：' + (err?.message ?? '') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
     }
   }, [settings, generating, dispatch, dirty, currentFile, editorText, mode, hintLoading]);

@@ -22,7 +22,8 @@ async def generate_hint(
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
     if len(context.strip()) < 2:
-        return {"hint_text": "（请先写一些内容，再按 F2 获取续写提示）", "reasoning_text": "", "tokens_used": 0}
+        empty_msg = get_prompt(lang, "empty_hint")
+        return {"hint_text": empty_msg, "reasoning_text": "", "tokens_used": 0}
 
     context_trimmed = context[-4000:] if len(context) > 4000 else context
 

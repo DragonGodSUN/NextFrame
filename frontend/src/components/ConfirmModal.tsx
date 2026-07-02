@@ -82,11 +82,11 @@ export function ConfirmModal() {
         },
         onError: (msg) => {
           dispatch({ type: 'GENERATING_END' });
-          dispatch({ type: 'SET_TOAST', payload: `❌ 草稿生成失败：${msg.slice(0, 50)}` });
+          dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('confirmModal.draftFailed') + '：' + msg.slice(0, 50) });
           setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
         },
         onSaved: (filepath) => {
-          dispatch({ type: 'SET_TOAST', payload: `✅ 草稿已保存至：${filepath}` });
+          dispatch({ type: 'SET_TOAST', payload: '✅ ' + t('confirmModal.draftSaved') + '：' + filepath });
           setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
         },
       },

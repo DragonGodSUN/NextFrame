@@ -176,7 +176,7 @@ npm run dev:frontend
 
 ### 项目管理
 
-- [x] 新建项目（自动创建 `novels/项目名/`）
+- [x] 新建项目（自动创建 `projects/项目名/`）
 - [x] 打开已有项目（输入路径 / 最近项目列表）
 - [x] 每项目独立配置（字数、温度、提示长度）
 - [x] 配置随项目持久化
@@ -219,7 +219,7 @@ npm run dev:frontend
 │  · Error Boundary    │    /api/drafts           │  ──HTTPS──▶ LLM API  │
 │                      │    /api/hints            │                       │
 │  ──文件系统───────────│    /api/projects         │  ~/.nextframe/        │
-│  novels/ (项目)       │    /api/llm/test        │    config.json        │
+│  projects/ (项目)      │    /api/llm/test        │    config.json        │
 │  localStorage (配置)  │    /api/system          │                       │
 └─────────────────────┘    /api/shutdown          └──────────────────────┘
 ```
@@ -299,7 +299,7 @@ NextFrame/
 │
 ├── obsidian-plugin/            Obsidian 插件 (暂存)
 │
-├── novels/                     默认项目存放目录
+├── projects/                   默认项目存放目录
 ├── start-all.bat               一键启动 (Windows)
 ├── start-all.ps1               一键启动 (PowerShell)
 ├── package.json                根级 npm scripts

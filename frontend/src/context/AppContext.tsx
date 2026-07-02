@@ -48,8 +48,8 @@ export interface AppState {
   draftReasoningProgress: string;
   /** Last error message, null if ok */
   lastError: string | null;
-  /** Toast message, cleared after display */
-  toast: string | null;
+  /** Toast: string for plain text, {key, values} for i18n */
+  toast: string | { key: string; values?: Record<string, string | number> } | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -87,7 +87,7 @@ type Action =
   | { type: 'GENERATING_END' }
   | { type: 'DRAFT_PROGRESS'; payload: { text: string; reasoning: string } }
   | { type: 'SET_ERROR'; payload: string | null }
-  | { type: 'SET_TOAST'; payload: string | null }
+  | { type: 'SET_TOAST'; payload: string | { key: string; values?: Record<string, string | number> } | null }
   | { type: 'THEME_TOGGLE' }
   | { type: 'FOCUS_TOGGLE' };
 

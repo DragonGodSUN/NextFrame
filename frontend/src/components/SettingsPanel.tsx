@@ -214,7 +214,7 @@ export function SettingsPanel({ open, onClose }: Props) {
 
             {recentProjects.length > 0 && (
               <div className="nf-recent-projects">
-                <span className="nf-setting-desc">最近使用：</span>
+                <span className="nf-setting-desc">{t('settings.recentProjects')}：</span>
                 {recentProjects.slice(0, 8).map((p) => (
                   <div
                     key={p.folderPath}
@@ -223,17 +223,42 @@ export function SettingsPanel({ open, onClose }: Props) {
                     title={p.folderPath}
                   >
                     <span className="nf-recent-path">{p.folderPath.split(/[\\/]/).pop() || p.folderPath}</span>
-                    <span className="nf-recent-meta">{p.draftWordCount}字 · t={p.temperature}</span>
+                    <span className="nf-recent-meta">{p.draftWordCount} · t={p.temperature}</span>
                     <button
                       className="nf-recent-remove"
                       onClick={(e) => handleRemoveProject(p.folderPath, e)}
-                      title="移除"
+                      title={t('historyPanel.clear')}
                     >
                       ✕
                     </button>
                   </div>
                 ))}
               </div>
+            )}
+
+            {/* ── Current project settings (shown when a project is open) ── */}
+            {local.folderPath && (
+              <>
+                <label className="nf-setting-label">
+                  {t('settings.draftWordCount')}：<strong>{local.draftWordCount.toLocaleString()}</strong>
+                  <input type="range" min={500} max={10000} step={100}
+                    value={local.draftWordCount}
+                    onChange={(e) => update({ draftWordCount: Number(e.target.value) })} />
+                  <span className="nf-setting-desc">{t('settings.draftWordRange')}</span>
+                </label>
+                <label className="nf-setting-label">
+                  {t('settings.temperature')}：<strong>{local.temperature}</strong>
+                  <input type="range" min={0} max={2.0} step={0.1}
+                    value={local.temperature}
+                    onChange={(e) => update({ temperature: Number(e.target.value) })} />
+                  <span className="nf-setting-desc">0.0 = {t('settings.tempConservative')} ｜ 2.0 = {t('settings.tempWild')}</span>
+                </label>
+                <label className="nf-setting-toggle">
+                  <input type="checkbox" checked={local.showConfirm}
+                    onChange={(e) => update({ showConfirm: e.target.checked })} />
+                  <span>{t('settings.confirmBeforeDraft')}</span>
+                </label>
+              </>
             )}
           </div>
 
@@ -271,7 +296,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                     checked={llm.auto_complete_url}
                     onChange={(e) => updateLlm({ auto_complete_url: e.target.checked })}
                   />
-                  自动补全 /v1/chat/completions
+                  {t('settings.autoCompleteUrl')}
                 </label>
               </div>
             </label>
@@ -302,7 +327,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                         handleHideKey();
                       }
                     }}
-                    title={llm.llm_api_key.includes('****') ? '显示完整 Key' : '隐藏 Key'}
+                    title={llm.llm_api_key.includes('****') ? t('settings.showKey') : t('settings.hideKey')}
                     disabled={revealing}
                   >
                     {revealing ? '⏳' : llm.llm_api_key.includes('****') ? '👁️' : '🙈'}
@@ -322,10 +347,10 @@ export function SettingsPanel({ open, onClose }: Props) {
                 placeholder="gpt-4o"
                 disabled={llmLoading}
               />
-              <span className="nf-setting-desc">如 gpt-4o, deepseek-chat, qwen-plus 等</span>
+              <span className="nf-setting-desc">{t('settings.modelDesc')}</span>
             </label>
             <label className="nf-setting-label">
-              Token 换算比
+              {t('settings.tokenRatio')}
               <div className="nf-setting-input-row">
                 <input
                   type="range"
@@ -338,13 +363,13 @@ export function SettingsPanel({ open, onClose }: Props) {
                 />
                 <span className="nf-setting-slider-value">{llm.token_ratio.toFixed(1)}</span>
               </div>
-              <span className="nf-setting-desc">1 中文字符 ≈ N 个 token（DeepSeek ≈ 0.6，OpenAI ≈ 0.3-0.4）</span>
+              <span className="nf-setting-desc">{t('settings.tokenRatioDesc')}</span>
             </label>
 
             {/* DeepSeek thinking mode */}
             <div className="nf-setting-subsection">
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: 'var(--nf-text-primary)' }}>
-                🧠 DeepSeek 思考模式
+                🧠 {t('settings.thinking')}
               </div>
               <label className="nf-setting-toggle" style={{ marginBottom: 8 }}>
                 <input
@@ -352,22 +377,22 @@ export function SettingsPanel({ open, onClose }: Props) {
                   checked={llm.thinking_enabled}
                   onChange={(e) => updateLlm({ thinking_enabled: e.target.checked })}
                 />
-                <span>启用思维链推理（deepseek-v4-flash/pro 等模型支持）</span>
+                <span>{t('settings.thinkingToggle')}</span>
               </label>
               {llm.thinking_enabled && (
                 <>
                   <label className="nf-setting-label" style={{ marginTop: 4 }}>
-                    <span className="nf-setting-desc">推理深度</span>
+                    <span className="nf-setting-desc">{t('settings.reasoningEffort')}</span>
                     <select
                       className="nf-setting-input"
                       value={llm.reasoning_effort}
                       onChange={(e) => updateLlm({ reasoning_effort: e.target.value })}
                       style={{ marginTop: 4 }}
                     >
-                      <option value="low">low — 最小推理</option>
-                      <option value="medium">medium — 中等推理</option>
-                      <option value="high">high — 深度推理（推荐）</option>
-                      <option value="max">max — 极致推理（较慢）</option>
+                      <option value="low">{t('settings.reasoningLow')}</option>
+                      <option value="medium">{t('settings.reasoningMedium')}</option>
+                      <option value="high">{t('settings.reasoningHigh')}</option>
+                      <option value="max">{t('settings.reasoningMax')}</option>
                     </select>
                   </label>
                   <div style={{
@@ -379,11 +404,11 @@ export function SettingsPanel({ open, onClose }: Props) {
                     <div style={{ fontWeight: 600, marginBottom: 4, color: 'var(--nf-accent)' }}>
                       ⚠️ {t('settings.thinkingWarning')}
                     </div>
-                    <div>• temperature / top_p 参数会被模型忽略</div>
-                    <div>• 推理 token 和正文共享 max_tokens 预算</div>
-                    <div>• 生成速度明显变慢（多一步推理过程）</div>
-                    <div>• 提示卡可查看推理过程（🧠 折叠面板）</div>
-                    <div>• 草稿文件仅保存正文，不含推理内容</div>
+                    <div>• {t('settings.thinkingEffect1')}</div>
+                    <div>• {t('settings.thinkingEffect2')}</div>
+                    <div>• {t('settings.thinkingEffect3')}</div>
+                    <div>• {t('settings.thinkingEffect4')}</div>
+                    <div>• {t('settings.thinkingEffect5')}</div>
                   </div>
                 </>
               )}
@@ -392,11 +417,11 @@ export function SettingsPanel({ open, onClose }: Props) {
             {/* ── Token budget ── */}
             <div className="nf-setting-subsection" style={{ marginTop: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: 'var(--nf-text-primary)' }}>
-                📏 Token 预算
+                📏 {t('settings.tokenBudget')}
               </div>
               <div style={{ display: 'flex', gap: 12 }}>
                 <label className="nf-setting-label" style={{ flex: 1 }}>
-                  <span className="nf-setting-desc">提示 max_tokens</span>
+                  <span className="nf-setting-desc">{t('settings.hintMaxTokens')}</span>
                   <input
                     type="number"
                     className="nf-setting-input"
@@ -406,7 +431,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                   />
                 </label>
                 <label className="nf-setting-label" style={{ flex: 1 }}>
-                  <span className="nf-setting-desc">草稿 max_tokens</span>
+                  <span className="nf-setting-desc">{t('settings.draftMaxTokens')}</span>
                   <input
                     type="number"
                     className="nf-setting-input"
@@ -417,7 +442,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                 </label>
               </div>
               <span className="nf-setting-desc" style={{ marginTop: 4, display: 'block' }}>
-                安全帽：模型自控长度，此值仅防失控。保存后同步到 .env
+                {t('settings.tokenBudgetDesc')}
               </span>
             </div>
 
@@ -434,7 +459,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                       payload: data.status === 'ok' ? `✅ ${data.message}` : `❌ ${data.message}`,
                     });
                   } catch {
-                    dispatch({ type: 'SET_TOAST', payload: '❌ 无法连接后端服务' });
+                    dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('toast.backendFailed') });
                   } finally {
                     setLlmLoading(false);
                     setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
@@ -442,7 +467,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                 }}
                 disabled={llmLoading}
               >
-                {llmLoading ? '测试中…' : '🔌 测试连接'}
+                {llmLoading ? t('settings.testing') : '🔌 ' + t('settings.testConnection')}
               </button>
             </div>
           </div>
@@ -460,7 +485,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                 onChange={(e) => update({ backendUrl: e.target.value })}
                 placeholder="http://127.0.0.1:8001"
               />
-              <span className="nf-setting-desc">NextFrame 后端服务的 URL</span>
+              <span className="nf-setting-desc">{t('settings.backendUrlDesc')}</span>
             </label>
             <label className="nf-setting-toggle" style={{ marginTop: 10 }}>
               <input
@@ -468,58 +493,14 @@ export function SettingsPanel({ open, onClose }: Props) {
                 checked={local.hintStreaming}
                 onChange={(e) => update({ hintStreaming: e.target.checked })}
               />
-              <span>提示使用流式输出（逐字显示）</span>
+              <span>{t('settings.hintStreaming')}</span>
             </label>
           </div>
-
-          {/* ── Current project settings ── */}
-          {local.folderPath && (
-            <div className="nf-setting-section">
-              <div className="nf-setting-section-title">
-                📝 {t('settings.currentProject')} · {local.folderPath.split(/[\\/]/).pop()}
-              </div>
-
-              <label className="nf-setting-label">
-                草稿字数：<strong>{local.draftWordCount.toLocaleString()}</strong> 字
-                <input
-                  type="range"
-                  min={500}
-                  max={10000}
-                  step={100}
-                  value={local.draftWordCount}
-                  onChange={(e) => update({ draftWordCount: Number(e.target.value) })}
-                />
-                <span className="nf-setting-desc">500 — 10,000 字</span>
-              </label>
-
-              <label className="nf-setting-label">
-                温度：<strong>{local.temperature}</strong>
-                <input
-                  type="range"
-                  min={0}
-                  max={2.0}
-                  step={0.1}
-                  value={local.temperature}
-                  onChange={(e) => update({ temperature: Number(e.target.value) })}
-                />
-                <span className="nf-setting-desc">0.0 = 保守 ｜ 2.0 = 狂野</span>
-              </label>
-
-              <label className="nf-setting-toggle">
-                <input
-                  type="checkbox"
-                  checked={local.showConfirm}
-                  onChange={(e) => update({ showConfirm: e.target.checked })}
-                />
-                <span>草稿生成前进行确认</span>
-              </label>
-            </div>
-          )}
         </div>
 
         <div className="nf-settings-footer">
-          <button className="nf-btn nf-btn-cancel" onClick={handleReset}>恢复默认</button>
-          <button className="nf-btn nf-btn-confirm" onClick={handleSave}>保存</button>
+          <button className="nf-btn nf-btn-cancel" onClick={handleReset}>{t('settings.reset')}</button>
+          <button className="nf-btn nf-btn-confirm" onClick={handleSave}>{t('settings.save')}</button>
         </div>
       </div>
     </div>

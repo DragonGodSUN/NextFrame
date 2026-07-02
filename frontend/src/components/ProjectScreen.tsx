@@ -65,11 +65,11 @@ export function ProjectScreen({ onProjectOpen }: Props) {
         setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
         onProjectOpen();
       } else {
-        dispatch({ type: 'SET_TOAST', payload: `❌ 创建失败` });
+        dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('hintCard.error') });
         setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
       }
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: `❌ ${err?.message || '创建失败'}` });
+      dispatch({ type: 'SET_TOAST', payload: '❌ ' + (err?.message || t('hintCard.error')) });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
     } finally {
       setCreating(false);
