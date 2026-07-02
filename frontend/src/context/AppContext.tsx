@@ -34,6 +34,10 @@ export interface AppSettings {
   backupIntervalMin: number;
   /** Number of backups to keep */
   backupCount: number;
+  /** Memory-bank context mode: 'end' (document end) or 'cursor' (cursor position) */
+  memoryContextMode: 'end' | 'cursor';
+  /** Which chapter to start context from (1-based, 1 = from beginning) */
+  memoryStartChapter: number;
 }
 
 export type Theme = 'dark' | 'light';
@@ -72,6 +76,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSaveIntervalMin: 10,
   backupIntervalMin: 30,
   backupCount: 10,
+  memoryContextMode: 'end',
+  memoryStartChapter: 1,
 };
 
 const initialState: AppState = {

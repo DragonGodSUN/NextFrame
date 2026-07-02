@@ -96,3 +96,14 @@
   margin: 0 0 4px; line-height: 1.5;
 }
 .nf-reasoning-para:last-child { margin-bottom: 0; }
+
+/* ── Cache indicator ── */
+.nf-hint-cache {
+  font-size: 10px;
+  color: var(--nf-text-faint);
+  margin-bottom: 4px;
+  padding: 2px 6px;
+  background: var(--nf-bg);
+  border-radius: 3px;
+  display: inline-block;
+}

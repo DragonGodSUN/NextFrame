@@ -1,6 +1,50 @@
 # 下一帧 · 开发进度
 
-**版本**: beta 0.1.9 | **更新日期**: 2026-07-02
+**版本**: beta 0.2.0 | **更新日期**: 2026-07-02
+
+## v0.2.0 更新内容
+
+### 记忆库模式（📚）
+| 功能 | 状态 |
+|------|:--:|
+| 第三模式：前面章节全文上下文 + 小段输出 | ✅ |
+| 上下文范围：从第 N 章到当前章（可配 1-50，默认从第 1 章） | ✅ |
+| 光标位置 / 文档末尾两种上下文终点 | ✅ |
+| 与提示模式共用 hintWordCount | ✅ |
+| 章节数量滑块 + 一键选「全部章节」 | ✅ |
+| 流式 + 非流式双路径 | ✅ |
+
+### DeepSeek 硬盘缓存优化
+| 功能 | 状态 |
+|------|:--:|
+| 解析 prompt_cache_hit_tokens / prompt_cache_miss_tokens | ✅ |
+| HintResponse 新增 cache_hit_tokens / cache_miss_tokens 字段 | ✅ |
+| 前端 HintCard 显示缓存命中率（🗄️ Cache: XX%） | ✅ |
+| 后端日志打印缓存命中情况 | ✅ |
+| 记忆库模式标注「DeepSeek 缓存优化」 | ✅ |
+| SSE 流式路径也捕获缓存 token | ✅ |
+
+### 章节编号规范化
+| 功能 | 状态 |
+|------|:--:|
+| 5 位补全编号识别（00000-99999） | ✅ |
+| 无合法前缀文件排除 + Toast 警告 | ✅ |
+| 重复序号检测 + 按时间排序重命名建议 | ✅ |
+| 中间缺失序号自动填充占位文件 | ✅ |
+| 新建文件自动 00001_ 补全 | ✅ |
+| /api/projects/validate — 诊断 gaps/dups/invalid | ✅ |
+| /api/projects/repair — 填 gaps + 执行重命名 | ✅ |
+| /api/projects/suggest-renames — 重命名建议 | ✅ |
+| /api/scan 附带 invalid_files / has_invalid_files | ✅ |
+
+### 交互修复
+| 功能 | 状态 |
+|------|:--:|
+| 上下文范围切换改为清晰二选一按钮 | ✅ |
+| LLM 自动补全选项对齐修复 | ✅ |
+| QuickParams 嵌套 label 渲染修复 | ✅ |
+
+---
 
 ## v1.9 → beta 0.1.9 更新内容
 
@@ -64,7 +108,7 @@
 
 ## ✅ 已完成
 
-### 后端服务 (23 个 API 端点)
+### 后端服务 (31 个 API 端点)
 
 | 端点 | 方法 | 状态 |
 |------|------|:--:|
@@ -75,10 +119,13 @@
 | `/api/generate/stream` | POST | ✅ |
 | `/api/hint` | POST | ✅ |
 | `/api/hint/stream` | POST | ✅ |
+| `/api/hint/memory` | POST | ✅ |
+| `/api/hint/memory/stream` | POST | ✅ |
 | `/api/files` | GET | ✅ |
 | `/api/files/read` | GET | ✅ |
 | `/api/files/save` | POST | ✅ |
 | `/api/files/create` | POST | ✅ |
+| `/api/files/rename` | POST | ✅ |
 | `/api/drafts` | GET | ✅ |
 | `/api/drafts/read` | GET | ✅ |
 | `/api/hints/save` | POST | ✅ |
@@ -88,17 +135,24 @@
 | `/api/hints/export` | GET | ✅ |
 | `/api/projects/create` | POST | ✅ |
 | `/api/projects/default-path` | GET | ✅ |
+| `/api/projects/list` | GET | ✅ |
+| `/api/projects/validate` | POST | ✅ |
+| `/api/projects/repair` | POST | ✅ |
+| `/api/projects/suggest-renames` | GET | ✅ |
 | `/api/llm/test` | POST | ✅ |
 | `/api/system/open-folder` | POST | ✅ |
 | `/api/shutdown` | POST | ✅ |
+| `/api/backup/create` | POST | ✅ |
 
 ### 前端功能
 
 | 功能 | 状态 |
 |------|:--:|
 | 双模式切换（提示/草稿） | ✅ |
+| 三模式切换（提示/记忆库/草稿） | ✅ |
 | F2 全局快捷键 + 200ms 防抖 | ✅ |
 | 提示模式：光标续写 / 选中续写 | ✅ |
+| 记忆库模式：前面章节全文上下文 + 小段输出 | ✅ |
 | 提示流式输出（可开关） | ✅ |
 | 推理过程展示（折叠面板，段落渲染） | ✅ |
 | 草稿模式：后台生成 + 监视器 | ✅ |
@@ -106,8 +160,8 @@
 | 文件管理：侧栏 + 新建/打开/保存 | ✅ |
 | 项目选择界面 + 最近项目 | ✅ |
 | 历史面板（提示+草稿，推理独立展示） | ✅ |
-| 快捷参数面板（字数直接控制） | ✅ |
-| 完整设置面板（LLM/.env/思考模式） | ✅ |
+| 快捷参数面板（字数/章节数/上下文范围） | ✅ |
+| 完整设置面板（LLM/.env/思考模式/记忆库） | ✅ |
 | 草稿箱 + 打开文件夹 | ✅ |
 | 提示记录 ZIP 导出 | ✅ |
 | LLM 连接测试 | ✅ |
@@ -121,6 +175,8 @@
 | 错误边界 | ✅ |
 | 项目配置持久化 | ✅ |
 | 提示记录文件化存储（含推理） | ✅ |
+| 章节编号规范化（5位补全+验证+修复） | ✅ |
+| DeepSeek 缓存命中显示 | ✅ |
 
 ### LLM 集成
 
@@ -137,6 +193,7 @@
 | reasoning_content 流式 + 保存 | ✅ |
 | max_tokens 提示/草稿分离 | ✅ |
 | .env 配置双向同步 | ✅ |
+| DeepSeek 硬盘缓存命中解析 + 前端显示 | ✅ |
 
 ### 启动器
 
@@ -161,7 +218,8 @@
 | 后端 Python 文件 | 27 个 |
 | 前端 TypeScript/CSS 文件 | 35 个 |
 | 共享类型文件 | 3 个 |
-| 总源文件 | 95+ 个 |
-| 总代码量 | ~310 KB |
-| API 端点 | 23 个 |
+| 总源文件 | 100+ 个 |
+| 总代码量 | ~350 KB |
+| API 端点 | 31 个 |
 | 前端组件 | 16 个 |
+| 编辑模式 | 3 个（💡提示 / 📚记忆库 / 📄草稿） |

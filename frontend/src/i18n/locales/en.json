@@ -5,6 +5,7 @@
   "toolbar": {
     "hint": "Hint",
     "draft": "Draft",
+    "memory": "Memory",
     "history": "History",
     "params": "Params",
     "save": "Save",
@@ -12,6 +13,7 @@
     "focusOff": "Exit Focus",
     "f2Hint": "Hint (select for single sentence)",
     "f2Draft": "Generate Draft",
+    "f2Memory": "Full-text Hint (DeepSeek Cache)",
     "f2Prefix": "Press"
   },
   "statusBar": {
@@ -31,6 +33,7 @@
     "reasoning": "Reasoning…",
     "hideReasoning": "Hide Reasoning ▲",
     "showReasoning": "Show Reasoning ▼",
+    "cache": "Cache Hit",
     "close": "Close",
     "cancel": "Cancel",
     "escHint": "Esc to close · Saved",
@@ -140,7 +143,15 @@
     "draftTokenEstimate": "≈ {{tokens}} tokens",
     "confirmToggle": "Confirm before draft generation",
     "hintMode": "Hint Mode",
-    "draftMode": "Draft Mode"
+    "memoryMode": "Memory Mode",
+    "draftMode": "Draft Mode",
+    "memoryContextEnd": "Document End",
+    "memoryContextCursor": "Cursor Position",
+    "memoryContextLabel": "Context Range",
+    "memoryStartChapter": "Start from Chapter",
+    "memoryFromStart": "From Chapter 1 (all preceding text, best cache hit rate)",
+    "memoryFromChapter": "From Chapter {{n}} (chapters 1-{{n}} unchanged, sustained cache hits)",
+    "memoryCacheNote": "DeepSeek disk cache optimized: prefix unchanged → cache hit, lower latency & cost"
   },
   "historyPanel": {
     "title": "Hint History",
@@ -187,6 +198,8 @@
     "saveSuccess": "Saved",
     "scanning": "Scanning project folder…",
     "noFolder": "Please set a project folder in Settings first.",
+    "noFile": "Please open a file from the sidebar first.",
+    "invalidChapterFiles": "Files missing numeric prefix (need 00001_ format), skipped:",
     "backendFailed": "Cannot connect to backend",
     "connectionOk": "Connection OK",
     "connectionFailed": "Connection Failed"

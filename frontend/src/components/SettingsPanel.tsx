@@ -289,16 +289,14 @@ export function SettingsPanel({ open, onClose }: Props) {
                 placeholder="https://api.openai.com/v1/chat/completions"
                 disabled={llmLoading}
               />
-              <div className="nf-setting-toggle" style={{ marginTop: 6 }}>
-                <label className="nf-setting-label" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', color: 'var(--nf-text-secondary)' }}>
-                  <input
-                    type="checkbox"
-                    checked={llm.auto_complete_url}
-                    onChange={(e) => updateLlm({ auto_complete_url: e.target.checked })}
-                  />
-                  {t('settings.autoCompleteUrl')}
-                </label>
-              </div>
+              <label className="nf-setting-toggle" style={{ marginTop: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={llm.auto_complete_url}
+                  onChange={(e) => updateLlm({ auto_complete_url: e.target.checked })}
+                />
+                <span>{t('settings.autoCompleteUrl')}</span>
+              </label>
             </label>
 
             <label className="nf-setting-label">
@@ -513,6 +511,44 @@ export function SettingsPanel({ open, onClose }: Props) {
               />
               <span>{t('settings.hintStreaming')}</span>
             </label>
+
+            {/* ── Memory-bank settings ── */}
+            <div className="nf-setting-subsection" style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--nf-text-primary)' }}>
+                📚 {t('toolbar.memory')}
+              </div>
+              <label className="nf-setting-label">
+                <span className="nf-setting-desc">{t('quickParams.memoryStartChapter')}</span>
+                <input type="number" className="nf-setting-input"
+                  value={local.memoryStartChapter}
+                  onChange={(e) => update({ memoryStartChapter: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })}
+                  min={1} max={50} style={{ marginTop: 2, width: 60 }} />
+                <span style={{ fontSize: 11, color: 'var(--nf-text-faint)', marginTop: 2, display: 'block' }}>
+                  {local.memoryStartChapter === 1
+                    ? t('quickParams.memoryFromStart')
+                    : t('quickParams.memoryFromChapter', { n: local.memoryStartChapter })}
+                </span>
+              </label>
+              <div style={{ marginTop: 8 }}>
+                <span style={{ fontSize: 12, color: 'var(--nf-text-secondary)', marginBottom: 4, display: 'block' }}>{t('quickParams.memoryContextLabel')}</span>
+                <div style={{ display: 'flex', gap: 0 }}>
+                  <button
+                    className={`nf-mode-btn ${local.memoryContextMode === 'end' ? 'active' : ''}`}
+                    onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'end' }); }}
+                    style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
+                  >
+                    📄 {t('quickParams.memoryContextEnd')}
+                  </button>
+                  <button
+                    className={`nf-mode-btn ${local.memoryContextMode === 'cursor' ? 'active' : ''}`}
+                    onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'cursor' }); }}
+                    style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
+                  >
+                    📍 {t('quickParams.memoryContextCursor')}
+                  </button>
+                </div>
+              </div>
+            </div>
 
             {/* ── Backup settings ── */}
             <div className="nf-setting-subsection" style={{ marginTop: 12 }}>

@@ -4,13 +4,21 @@ from pathlib import Path
 from datetime import datetime
 
 from models.scan import ChapterInfo
-from services.scan_service import _parse_chapter_index
+from services.scan_service import parse_chapter_number, pad_chapter_number
 
 DRAFT_DIR_NAME = "_续写草稿"
 
 
+def _chapter_sort_key(stem: str) -> tuple[int, str]:
+    """Sort key: (chapter_number_or_MAX, stem)."""
+    num, _ = parse_chapter_number(stem + ".md")  # append .md to match pattern
+    if num is None:
+        return (999999, stem)  # push invalid to end
+    return (num, stem)
+
+
 def list_files(folder_path: str) -> list[dict]:
-    """List all .md files in folder, sorted by numeric prefix."""
+    """List all .md files in folder, sorted by chapter number (valid first, then invalid)."""
     root = Path(folder_path).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Folder not found: {folder_path}")
@@ -19,22 +27,23 @@ def list_files(folder_path: str) -> list[dict]:
 
     md_files: list[Path] = []
     for f in root.glob("*.md"):
-        if any(d in f.parts for d in (DRAFT_DIR_NAME, "_提示记录")):
+        if any(d in f.parts for d in (DRAFT_DIR_NAME, "_提示记录", "_backups")):
             continue
         md_files.append(f)
 
-    md_files.sort(key=lambda p: (_parse_chapter_index(p.stem), p.stem))
+    md_files.sort(key=lambda p: _chapter_sort_key(p.stem))
 
     result = []
     for f in md_files:
         stat = f.stat()
         text = f.read_text(encoding="utf-8")
         char_count = len(text.replace("\n", "").replace(" ", ""))
+        num, _ = parse_chapter_number(f.name)
         result.append({
             "name": f.name,
             "stem": f.stem,
             "path": str(f),
-            "index": _parse_chapter_index(f.stem),
+            "index": num if num is not None else 0,
             "char_count": char_count,
             "size_bytes": stat.st_size,
             "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
@@ -86,7 +95,11 @@ def save_file(file_path: str, content: str) -> dict:
 
 
 def create_file(folder_path: str, filename: str) -> dict:
-    """Create a new empty .md file. Auto-appends .md if missing."""
+    """Create a new empty .md file with 5-digit chapter prefix.
+
+    If filename has a number prefix (e.g. '03_新章节'), it's padded to 5 digits.
+    If no prefix, auto-assigns the next available chapter number as 00001_ etc.
+    """
     root = Path(folder_path).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Folder not found: {folder_path}")
@@ -94,18 +107,24 @@ def create_file(folder_path: str, filename: str) -> dict:
     if not filename.endswith(".md"):
         filename += ".md"
 
-    # Generate next index: find max index + 1
-    existing = [f.stem for f in root.glob("*.md")]
-    max_idx = max((_parse_chapter_index(s) for s in existing), default=0)
-    new_idx = max_idx + 1
-
-    # Filename with index prefix
     stem = filename[:-3]  # remove .md
-    # If stem doesn't start with digits, prepend index
-    if not stem[0].isdigit():
-        stem = f"{new_idx:02d}_{stem}"
-    full_name = f"{stem}.md"
 
+    # Check if stem already has a valid chapter number
+    num, display = parse_chapter_number(filename)
+    if num is not None:
+        # Use the given number, padded to 5 digits
+        stem = f"{pad_chapter_number(num)}_{display}"
+    else:
+        # No valid prefix: find next available number
+        existing = set()
+        for f in root.glob("*.md"):
+            n, _ = parse_chapter_number(f.name)
+            if n is not None:
+                existing.add(n)
+        new_idx = max(existing, default=0) + 1
+        stem = f"{pad_chapter_number(new_idx)}_{stem}"
+
+    full_name = f"{stem}.md"
     file_path = root / full_name
     if file_path.exists():
         raise FileExistsError(f"File already exists: {file_path}")

@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from models.generate import GenerateRequest, HintRequest
+from models.generate import GenerateRequest, HintRequest, MemoryHintRequest
 from services.config_service import load_config
 from services.prompt_service import get_prompt
 from services.scan_service import scan_folder
@@ -16,6 +16,7 @@ from services.generate_service import (
     MAX_CONTEXT_TOKENS,
     TIMEOUT_SECONDS,
 )
+from routers.hint_router import _build_memory_context
 
 router = APIRouter(prefix="/api", tags=["stream"])
 
@@ -63,6 +64,8 @@ async def _stream_llm(
             
             full_text = ""
             full_reasoning = ""
+            cache_hit = 0
+            cache_miss = 0
             async for line in resp.aiter_lines():
                 if line.startswith("data: "):
                     data_str = line[6:]
@@ -84,15 +87,23 @@ async def _stream_llm(
                                 full_reasoning += reasoning
                                 event_data["reasoning"] = reasoning
                                 event_data["reasoning_accumulated"] = full_reasoning
+                        # Capture cache usage from any chunk that has it
+                        usage = chunk.get("usage")
+                        if usage:
+                            cache_hit = usage.get("prompt_cache_hit_tokens", cache_hit)
+                            cache_miss = usage.get("prompt_cache_miss_tokens", cache_miss)
                         if event_data:
                             yield f"data: {json.dumps(event_data)}\n\n"
                     except (json.JSONDecodeError, KeyError, IndexError):
                         continue
             
-            # Final event with full text + reasoning
+            # Final event with full text + reasoning + cache
             final: dict = {"done": True, "full_text": full_text}
             if full_reasoning:
                 final["reasoning_text"] = full_reasoning
+            if cache_hit or cache_miss:
+                final["cache_hit_tokens"] = cache_hit
+                final["cache_miss_tokens"] = cache_miss
             yield f"data: {json.dumps(final)}\n\n"
 
 
@@ -167,6 +178,49 @@ async def hint_stream(request: HintRequest):
                 llm_model=cfg.llm_model,
                 system_prompt=hint_prompt,
                 user_prompt=context_trimmed,
+                max_tokens=cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens,
+                temperature=request.temperature,
+                timeout=None,
+                thinking_enabled=cfg.thinking_enabled,
+                reasoning_effort=cfg.reasoning_effort,
+            ):
+                yield event
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/hint/memory/stream")
+async def memory_hint_stream(request: MemoryHintRequest):
+    cfg = load_config()
+    if not cfg.llm_api_key:
+        raise HTTPException(status_code=500, detail="LLM API key not configured")
+
+    try:
+        context, chapters_used = _build_memory_context(
+            request.folder_path,
+            request.current_file_path,
+            request.cursor_char_position,
+            request.start_chapter,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    if not context.strip():
+        raise HTTPException(status_code=400, detail="Context is empty")
+
+    key = "memory_thinking" if cfg.thinking_enabled else "memory"
+    hint_prompt = get_prompt(request.lang, key, words=request.hint_word_count, chapters=chapters_used)
+
+    async def event_stream():
+        try:
+            async for event in _stream_llm(
+                llm_api_url=cfg.llm_api_url,
+                llm_api_key=cfg.llm_api_key,
+                llm_model=cfg.llm_model,
+                system_prompt=hint_prompt,
+                user_prompt=context,
                 max_tokens=cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens,
                 temperature=request.temperature,
                 timeout=None,

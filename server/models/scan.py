@@ -24,6 +24,9 @@ class ScanResponse(BaseModel):
     # Exceeded fields
     exceeded: bool = False
     limit: int = 1_000_000
+    # Validation warnings
+    invalid_files: list[str] = []
+    has_invalid_files: bool = False
 
     class Config:
         # Avoid serialising exceeded fields when not relevant

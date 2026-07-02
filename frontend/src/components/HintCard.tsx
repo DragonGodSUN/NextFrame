@@ -8,12 +8,16 @@ interface Props {
   reasoning?: string;
   loading?: boolean;
   onDismiss: () => void;
+  cacheHitTokens?: number;
+  cacheMissTokens?: number;
 }
 
-export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
+export function HintCard({ text, reasoning, loading, onDismiss, cacheHitTokens, cacheMissTokens }: Props) {
   const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
   const paras = reasoning ? splitReasoning(reasoning) : [];
+  const totalPrompt = (cacheHitTokens ?? 0) + (cacheMissTokens ?? 0);
+  const cacheRate = totalPrompt > 0 ? Math.round((cacheHitTokens ?? 0) / totalPrompt * 100) : 0;
 
   return (
     <div className="nf-hint-card">
@@ -25,6 +29,11 @@ export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
         </span>
         <span className="nf-hint-keys">{t('hintCard.escHint')}</span>
       </div>
+      {totalPrompt > 0 && (
+        <div className="nf-hint-cache" title={`DeepSeek disk cache: ${cacheHitTokens} hit + ${cacheMissTokens} miss tokens`}>
+          🗄️ {t('hintCard.cache')}: {cacheRate}% ({cacheHitTokens}/{totalPrompt} tokens)
+        </div>
+      )}
       <div className="nf-hint-body" tabIndex={-1}>
         {text || (loading ? ' ' : ' ')}
         {loading && !text && <span className="nf-cursor-blink" />}

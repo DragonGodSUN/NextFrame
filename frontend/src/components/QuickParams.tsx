@@ -5,7 +5,7 @@ import './QuickParams.css';
 interface Props {
   open: boolean;
   onClose: () => void;
-  mode: 'hint' | 'draft';
+  mode: 'hint' | 'memory' | 'draft';
 }
 
 export function QuickParams({ open, onClose, mode }: Props) {
@@ -53,6 +53,57 @@ export function QuickParams({ open, onClose, mode }: Props) {
           </label>
         )}
 
+        {mode === 'memory' && (
+          <>
+            <label className="nf-params-label">
+              {t('quickParams.hintWordCount')}
+              <div className="nf-params-row">
+                <input type="range" min={20} max={500} step={10}
+                  value={settings.hintWordCount}
+                  onChange={(e) => update({ hintWordCount: Number(e.target.value) } as any)} />
+                <span className="nf-params-value">{settings.hintWordCount}</span>
+              </div>
+              <span className="nf-params-desc">{t('quickParams.hintTokenEstimate', { tokens: Math.round(settings.hintWordCount / 0.6) })}</span>
+            </label>
+            <div className="nf-params-label">
+              {t('quickParams.memoryStartChapter')}
+              <div className="nf-params-row">
+                <input type="range" min={1} max={50} step={1}
+                  value={settings.memoryStartChapter}
+                  onChange={(e) => update({ memoryStartChapter: Number(e.target.value) } as any)} />
+                <span className="nf-params-value">{settings.memoryStartChapter}</span>
+              </div>
+              <span className="nf-params-desc">
+                {settings.memoryStartChapter === 1
+                  ? t('quickParams.memoryFromStart')
+                  : t('quickParams.memoryFromChapter', { n: settings.memoryStartChapter })}
+              </span>
+            </div>
+            <label className="nf-params-label">
+              <span style={{ marginBottom: 4, display: 'block' }}>{t('quickParams.memoryContextLabel')}</span>
+              <div className="nf-params-row" style={{ gap: 0 }}>
+                <button
+                  className={`nf-mode-btn ${settings.memoryContextMode === 'end' ? 'active' : ''}`}
+                  onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'end' } as any); }}
+                  style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
+                >
+                  📄 {t('quickParams.memoryContextEnd')}
+                </button>
+                <button
+                  className={`nf-mode-btn ${settings.memoryContextMode === 'cursor' ? 'active' : ''}`}
+                  onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'cursor' } as any); }}
+                  style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
+                >
+                  📍 {t('quickParams.memoryContextCursor')}
+                </button>
+              </div>
+            </label>
+            <div className="nf-params-desc" style={{ marginTop: 6 }}>
+              🗄️ {t('quickParams.memoryCacheNote')}
+            </div>
+          </>
+        )}
+
         {mode === 'draft' && (
           <label className="nf-params-label">
             {t('quickParams.draftWordCount')}<br /><span className="nf-params-token-hint">{t('quickParams.draftTokenEstimate', { tokens: Math.round(settings.draftWordCount * 0.6) })}</span>
@@ -75,7 +126,7 @@ export function QuickParams({ open, onClose, mode }: Props) {
 
         <div className="nf-params-footer">
           <span className="nf-params-mode-badge">
-            {mode === 'hint' ? '💡 ' + t('quickParams.hintMode') : '📄 ' + t('quickParams.draftMode')}
+            {mode === 'hint' ? '💡 ' + t('quickParams.hintMode') : mode === 'memory' ? '📚 ' + t('quickParams.memoryMode') : '📄 ' + t('quickParams.draftMode')}
           </span>
         </div>
       </div>

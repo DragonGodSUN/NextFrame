@@ -18,6 +18,9 @@ async def generate_hint(
     reasoning_effort: str = "high",
     llm_max_tokens: int = 2048,
     lang: str = "zh-CN",
+    skip_trim: bool = False,
+    prompt_key: str | None = None,
+    prompt_kwargs: dict | None = None,
 ) -> dict:
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
@@ -25,13 +28,17 @@ async def generate_hint(
         empty_msg = get_prompt(lang, "empty_hint")
         return {"hint_text": empty_msg, "reasoning_text": "", "tokens_used": 0}
 
-    context_trimmed = context[-4000:] if len(context) > 4000 else context
+    context_trimmed = context if skip_trim else (context[-4000:] if len(context) > 4000 else context)
 
     # Fixed max_tokens from config. In thinking mode, reasoning consumes
     # a large portion — multiply to leave room for actual content.
     effective_tokens = llm_max_tokens * 5 if thinking_enabled else llm_max_tokens
-    key = "hint_thinking" if thinking_enabled else "hint"
-    system_content = get_prompt(lang, key, words=hint_word_count)
+    if prompt_key:
+        key = prompt_key
+    else:
+        key = "hint_thinking" if thinking_enabled else "hint"
+    pk = prompt_kwargs or {}
+    system_content = get_prompt(lang, key, words=hint_word_count, **pk)
 
     payload: dict = {
         "model": llm_model,
@@ -86,8 +93,18 @@ async def generate_hint(
         print(f"[HINT] EMPTY! finish_reason={choice.get('finish_reason')}, msg_keys={list(msg.keys())}")
         print(f"[HINT] Raw: {resp.text[:500]}")
 
+    usage = data.get("usage", {})
+    cache_hit = usage.get("prompt_cache_hit_tokens", 0)
+    cache_miss = usage.get("prompt_cache_miss_tokens", 0)
+    if cache_hit or cache_miss:
+        total_prompt = cache_hit + cache_miss
+        rate = cache_hit / total_prompt * 100 if total_prompt > 0 else 0
+        print(f"[HINT] Cache: hit={cache_hit}, miss={cache_miss}, rate={rate:.0f}%")
+
     return {
         "hint_text": hint_text or "（模型未返回内容，请检查 LLM 配置或后端日志）",
         "reasoning_text": reasoning_text,
-        "tokens_used": data.get("usage", {}).get("total_tokens", 0),
+        "tokens_used": usage.get("total_tokens", 0),
+        "cache_hit_tokens": cache_hit,
+        "cache_miss_tokens": cache_miss,
     }

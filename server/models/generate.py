@@ -26,6 +26,18 @@ class HintRequest(BaseModel):
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
     hint_word_count: int = Field(default=100, ge=20, le=500)
     lang: str = Field(default="zh-CN")
+    hint_mode: str = Field(default="cursor")  # "cursor" | "memory"
+
+
+class MemoryHintRequest(BaseModel):
+    """Memory-bank hint: reads preceding chapters from project folder."""
+    folder_path: str
+    current_file_path: str | None = None
+    cursor_char_position: int | None = None  # None = full file (end mode)
+    start_chapter: int = Field(default=1, ge=1, le=50)  # 1-based: which chapter to start context from (1 = from beginning)
+    temperature: float = Field(default=1.2, ge=0.0, le=2.0)
+    hint_word_count: int = Field(default=100, ge=20, le=500)
+    lang: str = Field(default="zh-CN")
 
 
 class HintResponse(BaseModel):
@@ -33,3 +45,5 @@ class HintResponse(BaseModel):
     hint_text: str = ""
     reasoning_text: str = ""  # DeepSeek chain-of-thought
     tokens_used: int = 0
+    cache_hit_tokens: int = 0   # DeepSeek disk cache hit tokens
+    cache_miss_tokens: int = 0  # DeepSeek disk cache miss tokens

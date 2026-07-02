@@ -45,6 +45,8 @@ export interface ScanResponse {
   chapter_count: number;
   exceeded: boolean;
   limit: number;
+  invalid_files: string[];
+  has_invalid_files: boolean;
 }
 
 // ── Draft Generation ──
@@ -129,6 +131,17 @@ export interface HintRequest {
   temperature: number;
   hint_word_count: number;
   lang: string;
+  hint_mode?: string;  // "cursor" | "memory"
+}
+
+export interface MemoryHintRequest {
+  folder_path: string;
+  current_file_path: string | null;
+  cursor_char_position: number | null;
+  start_chapter: number;  // 1-based, which chapter to start context from (1 = from beginning)
+  temperature: number;
+  hint_word_count: number;
+  lang: string;
 }
 
 export interface HintResponse {
@@ -136,6 +149,8 @@ export interface HintResponse {
   hint_text: string;
   reasoning_text: string;
   tokens_used: number;
+  cache_hit_tokens: number;
+  cache_miss_tokens: number;
 }
 
 export enum ApiErrorCode {

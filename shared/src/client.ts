@@ -21,6 +21,7 @@ import type {
   FileCreateRequest,
   HintRequest,
   HintResponse,
+  MemoryHintRequest,
 } from './types';
 import { NextFrameApiError, ApiErrorCode } from './types';
 
@@ -105,6 +106,29 @@ export class NextFrameClient {
   async hint(context: string, temperature = 1.2, hintWordCount = 100, lang = 'zh-CN'): Promise<HintResponse> {
     const body: HintRequest = { context, temperature, hint_word_count: hintWordCount, lang };
     return this.post<HintResponse>('/api/hint', body);
+  }
+
+  // ── Memory Hint ──
+
+  async memoryHint(
+    folderPath: string,
+    currentFilePath: string | null,
+    cursorCharPosition: number | null,
+    startChapter = 1,
+    temperature = 1.2,
+    hintWordCount = 100,
+    lang = 'zh-CN',
+  ): Promise<HintResponse> {
+    const body: MemoryHintRequest = {
+      folder_path: folderPath,
+      current_file_path: currentFilePath,
+      cursor_char_position: cursorCharPosition,
+      start_chapter: startChapter,
+      temperature,
+      hint_word_count: hintWordCount,
+      lang,
+    };
+    return this.post<HintResponse>('/api/hint/memory', body);
   }
 
   // ── Internal HTTP helpers ──

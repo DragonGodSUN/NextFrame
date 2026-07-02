@@ -32,13 +32,15 @@ function App() {
   const [fontSize, setFontSize] = useState(16);
 
   // ── Mode ──
-  type EditorMode = 'draft' | 'hint';
+  type EditorMode = 'draft' | 'hint' | 'memory';
   const [mode, setMode] = useState<EditorMode>('hint');
 
   // ── Hint state ──
   const [hintText, setHintText] = useState('');
   const [hintReasoning, setHintReasoning] = useState('');
   const [hintLoading, setHintLoading] = useState(false);
+  const [cacheHitTokens, setCacheHitTokens] = useState(0);
+  const [cacheMissTokens, setCacheMissTokens] = useState(0);
 
   // ── History panel ──
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -275,8 +277,10 @@ function App() {
               setHintReasoning(accumulated);
               setHintLoading(false);
             },
-            onDone: (fullText, reasoningText) => {
+            onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
               setHintLoading(false);
+              setCacheHitTokens(cacheHit ?? 0);
+              setCacheMissTokens(cacheMiss ?? 0);
               if (fullText) {
                 if (settings.folderPath) {
                   saveHintRemote(settings.backendUrl, settings.folderPath,
@@ -299,6 +303,8 @@ function App() {
         const resp = await client.hint(context, settings.temperature, settings.hintWordCount, i18n.language);
         const text = resp.hint_text?.trim();
         const reasoning = resp.reasoning_text?.trim() || '';
+        setCacheHitTokens(resp.cache_hit_tokens ?? 0);
+        setCacheMissTokens(resp.cache_miss_tokens ?? 0);
         if (text) {
           setHintText(text);
           setHintReasoning(reasoning);
@@ -306,6 +312,110 @@ function App() {
           if (settings.folderPath) {
             saveHintRemote(settings.backendUrl, settings.folderPath,
               context.slice(-200), text, 'hint', settings.temperature, reasoning);
+          }
+        } else if (reasoning) {
+          setHintReasoning(reasoning);
+          setHintLoading(false);
+        } else {
+          setHintLoading(false);
+          setHintText('（' + t('hintCard.noContent') + '）');
+          setHintReasoning('');
+        }
+      } catch (err: any) {
+        setHintLoading(false);
+        dispatch({ type: 'SET_TOAST', payload: { key: 'hintCard.error' } });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+      }
+      return;
+    }
+
+    // ── Memory-bank mode: preceding chapters + current file, small output ──
+    if (mode === 'memory') {
+      if (!settings.folderPath) {
+        dispatch({ type: 'SET_TOAST', payload: { key: 'toast.noFolder' } });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        return;
+      }
+      if (!currentFile) {
+        dispatch({ type: 'SET_TOAST', payload: { key: 'toast.noFile' } });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        return;
+      }
+
+      // Save before building context
+      if (dirty && currentFile) {
+        await saveFile(currentFile.path, editorText);
+      }
+
+      setHintLoading(true);
+      setHintText('');
+      setHintReasoning('');
+
+      const ta = editorRef.current;
+      const cursorPos = settings.memoryContextMode === 'cursor' ? (ta?.selectionEnd ?? editorText.length) : null;
+
+      if (settings.hintStreaming) {
+        streamFromBackend(
+          `${settings.backendUrl}/api/hint/memory/stream`,
+          {
+            folder_path: settings.folderPath,
+            current_file_path: currentFile.path,
+            cursor_char_position: cursorPos,
+            start_chapter: settings.memoryStartChapter,
+            temperature: settings.temperature,
+            hint_word_count: settings.hintWordCount,
+            lang: i18n.language,
+          },
+          {
+            onToken: (_delta, accumulated) => {
+              setHintText(accumulated);
+              setHintLoading(false);
+            },
+            onReasoning: (_delta, accumulated) => {
+              setHintReasoning(accumulated);
+              setHintLoading(false);
+            },
+            onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
+              setHintLoading(false);
+              setCacheHitTokens(cacheHit ?? 0);
+              setCacheMissTokens(cacheMiss ?? 0);
+              if (fullText && settings.folderPath) {
+                saveHintRemote(settings.backendUrl, settings.folderPath,
+                  currentFile.name, fullText, 'memory', settings.temperature, reasoningText || '');
+              } else if (!reasoningText) {
+                setHintText('（' + t('hintCard.noContent') + '）');
+              }
+            },
+            onError: (msg) => {
+              setHintLoading(false);
+              setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 30) + '）');
+            },
+          },
+        );
+        return;
+      }
+      try {
+        const client = getClient(settings.backendUrl);
+        const resp = await client.memoryHint(
+          settings.folderPath,
+          currentFile.path,
+          cursorPos,
+          settings.memoryStartChapter,
+          settings.temperature,
+          settings.hintWordCount,
+          i18n.language,
+        );
+        const text = resp.hint_text?.trim();
+        const reasoning = resp.reasoning_text?.trim() || '';
+        setCacheHitTokens(resp.cache_hit_tokens ?? 0);
+        setCacheMissTokens(resp.cache_miss_tokens ?? 0);
+        if (text) {
+          setHintText(text);
+          setHintReasoning(reasoning);
+          setHintLoading(false);
+          if (settings.folderPath) {
+            saveHintRemote(settings.backendUrl, settings.folderPath,
+              currentFile.name, text, 'memory', settings.temperature, reasoning);
           }
         } else if (reasoning) {
           setHintReasoning(reasoning);
@@ -341,6 +451,19 @@ function App() {
       const scanResult = await client.scan(settings.folderPath);
       dispatch({ type: 'SCAN_RESULT', payload: scanResult });
       dispatch({ type: 'SET_TOAST', payload: null });
+
+      // Warn about invalid files
+      if (scanResult.has_invalid_files && scanResult.invalid_files.length > 0) {
+        const names = scanResult.invalid_files.slice(0, 3).join(', ');
+        const more = scanResult.invalid_files.length > 3
+          ? ` +${scanResult.invalid_files.length - 3}`
+          : '';
+        dispatch({
+          type: 'SET_TOAST',
+          payload: `⚠️ ${t('toast.invalidChapterFiles')}: ${names}${more}`,
+        });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 8000);
+      }
 
       if (!settings.showConfirm) {
         dispatch({ type: 'GENERATING_START' });
@@ -457,13 +580,20 @@ function App() {
                 </button>
               </>
             )}
-            <div className="nf-mode-switch">
+              <div className="nf-mode-switch">
               <button
                 className={`nf-mode-btn ${mode === 'hint' ? 'active' : ''}`}
                 onClick={() => setMode('hint')}
                 title={t('toolbar.hint') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Hint')}
               >
                 💡 {t('toolbar.hint')}
+              </button>
+              <button
+                className={`nf-mode-btn ${mode === 'memory' ? 'active' : ''}`}
+                onClick={() => setMode('memory')}
+                title={t('toolbar.memory') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Memory')}
+              >
+                📚 {t('toolbar.memory')}
               </button>
               <button
                 className={`nf-mode-btn ${mode === 'draft' ? 'active' : ''}`}
@@ -488,7 +618,7 @@ function App() {
               🎚️
             </button>
             <span className="nf-toolbar-hint">
-              {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
+              {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : mode === 'memory' ? t('toolbar.f2Memory') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
             </span>
           </div>
           <div className="nf-toolbar-right">
@@ -557,6 +687,8 @@ function App() {
                   reasoning={hintReasoning}
                   loading={hintLoading}
                   onDismiss={handleHintDismiss}
+                  cacheHitTokens={cacheHitTokens}
+                  cacheMissTokens={cacheMissTokens}
                 />
               )}
               <textarea
