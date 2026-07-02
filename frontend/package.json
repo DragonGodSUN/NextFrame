@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@nextframe/shared": "file:../shared",
+    "i18next": "^26.3.4",
     "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "react-dom": "^19.2.7",
+    "react-i18next": "^17.0.8"
   },
   "devDependencies": {
     "@types/node": "^24.13.2",

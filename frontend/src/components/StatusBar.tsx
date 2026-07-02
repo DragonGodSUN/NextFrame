@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getClient } from '../api/client';
 import { useApp, useDispatch } from '../context/AppContext';
 import './StatusBar.css';
@@ -10,6 +11,7 @@ interface Props {
 
 export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
   const { settings, generating, theme } = useApp();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [backendPid, setBackendPid] = useState<number | null>(null);
@@ -66,6 +68,11 @@ export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
   };
 
   const toggleTheme = () => dispatch({ type: 'THEME_TOGGLE' });
+  const toggleLang = () => {
+    const next = i18n.language === 'zh-CN' ? 'en' : 'zh-CN';
+    i18n.changeLanguage(next);
+    localStorage.setItem('nextframe-lang', next);
+  };
 
   return (
     <div className="nf-statusbar">
@@ -74,11 +81,11 @@ export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
           className={`nf-status-dot ${restarting ? 'nf-status-checking' : backendOk === null ? 'nf-status-checking' : backendOk ? 'nf-status-ok' : 'nf-status-err'}`}
         />
         <span className="nf-status-text">
-          {restarting ? '重启中…' : backendOk === null ? '检查中…' : backendOk ? '后端已连接' : '后端未连接'}
+          {restarting ? t('statusBar.restarting') : backendOk === null ? t('statusBar.checking') : backendOk ? t('statusBar.connected') : t('statusBar.disconnected')}
         </span>
         {generating && (
-          <button className="nf-status-generating" onClick={onMonitorOpen} title="查看生成进度">
-            ⏳ 生成中…
+          <button className="nf-status-generating" onClick={onMonitorOpen} title={t('draftMonitor.title')}>
+            ⏳ {t('statusBar.generating')}
           </button>
         )}
       </div>
@@ -89,7 +96,7 @@ export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
           <button
             className="nf-status-btn"
             onClick={handleRestart}
-            title="重启后端服务"
+            title={t('statusBar.restart')}
             disabled={restarting}
           >
             🔄
@@ -98,11 +105,14 @@ export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
         <button
           className={`nf-status-btn ${theme === 'light' ? 'active' : ''}`}
           onClick={toggleTheme}
-          title={theme === 'dark' ? '切换亮色主题' : '切换暗色主题'}
+          title={theme === 'dark' ? t('statusBar.themeLight') : t('statusBar.themeDark')}
         >
           {theme === 'dark' ? '☀️' : '🌙'}
         </button>
-        <button className="nf-status-btn" onClick={onSettingsOpen} title="设置">
+        <button className="nf-status-btn" onClick={toggleLang} title={i18n.language === 'zh-CN' ? 'Switch to English' : '切换到中文'}>
+          {i18n.language === 'zh-CN' ? 'EN' : '中'}
+        </button>
+        <button className="nf-status-btn" onClick={onSettingsOpen} title={t('statusBar.settings')}>
           ⚙️
         </button>
         <span className="nf-status-version">beta 0.1.9</span>

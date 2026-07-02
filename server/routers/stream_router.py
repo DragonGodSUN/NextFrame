@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from models.generate import GenerateRequest, HintRequest
 from services.config_service import load_config
+from services.prompt_service import get_prompt
 from services.scan_service import scan_folder
 from services.generate_service import (
     _build_context,
@@ -114,7 +115,7 @@ async def generate_stream(request: GenerateRequest):
                 llm_api_url=cfg.llm_api_url,
                 llm_api_key=cfg.llm_api_key,
                 llm_model=cfg.llm_model,
-                system_prompt=f"续写{request.draft_word_count}字左右。保持情节连贯、文风一致。直接输出正文内容。",
+                system_prompt=get_prompt(request.lang, "draft", words=request.draft_word_count),
                 user_prompt=context,
                 max_tokens=cfg.llm_draft_max_tokens * 3 if cfg.thinking_enabled else cfg.llm_draft_max_tokens,
                 temperature=request.temperature,
@@ -158,9 +159,8 @@ async def hint_stream(request: HintRequest):
         try:
             # Convert word count → token budget. In thinking mode double it.
             wc = request.hint_word_count
-            hint_prompt = f"续写一个自然段落（约{wc}字）。直接输出正文。"
-            if cfg.thinking_enabled:
-                hint_prompt = f"根据前文续写一个自然段落（约{wc}字）。直接输出正文内容。"
+            wc = request.hint_word_count
+            hint_prompt = get_prompt(request.lang, "hint_thinking" if cfg.thinking_enabled else "hint", words=wc)
             async for event in _stream_llm(
                 llm_api_url=cfg.llm_api_url,
                 llm_api_key=cfg.llm_api_key,

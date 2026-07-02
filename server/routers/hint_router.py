@@ -23,6 +23,7 @@ async def hint(request: HintRequest):
             thinking_enabled=cfg.thinking_enabled,
             reasoning_effort=cfg.reasoning_effort,
             llm_max_tokens=cfg.llm_max_tokens,
+            lang=request.lang,
         )
         return HintResponse(
             status="ok",

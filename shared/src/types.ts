@@ -53,6 +53,7 @@ export interface GenerateRequest {
   folder_path: string;
   draft_word_count: number;
   temperature: number;
+  lang: string;
 }
 
 export interface GenerateResponse {
@@ -127,6 +128,7 @@ export interface HintRequest {
   context: string;
   temperature: number;
   hint_word_count: number;
+  lang: string;
 }
 
 export interface HintResponse {

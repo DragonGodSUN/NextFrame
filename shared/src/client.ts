@@ -60,11 +60,12 @@ export class NextFrameClient {
 
   // ── Generate ──
 
-  async generate(folderPath: string, draftWordCount = 3000, temperature = 1.2): Promise<GenerateResponse> {
+  async generate(folderPath: string, draftWordCount = 3000, temperature = 1.2, lang = 'zh-CN'): Promise<GenerateResponse> {
     const body: GenerateRequest = {
       folder_path: folderPath,
       draft_word_count: draftWordCount,
       temperature,
+      lang,
     };
     return this.post<GenerateResponse>('/api/generate', body);
   }
@@ -97,8 +98,8 @@ export class NextFrameClient {
 
   // ── Hint ──
 
-  async hint(context: string, temperature = 1.2, hintWordCount = 100): Promise<HintResponse> {
-    const body: HintRequest = { context, temperature, hint_word_count: hintWordCount };
+  async hint(context: string, temperature = 1.2, hintWordCount = 100, lang = 'zh-CN'): Promise<HintResponse> {
+    const body: HintRequest = { context, temperature, hint_word_count: hintWordCount, lang };
     return this.post<HintResponse>('/api/hint', body);
   }
 

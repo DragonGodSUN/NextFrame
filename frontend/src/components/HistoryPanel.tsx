@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext';
 import {
   listHints, readHint, clearHintsRemote,
@@ -21,6 +22,7 @@ type Tab = 'hints' | 'drafts';
 
 export function HistoryPanel({ open, onClose }: Props) {
   const { settings } = useApp();
+  const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('hints');
   const [hints, setHints] = useState<HintItem[]>([]);
   const [drafts, setDrafts] = useState<DraftItem[]>([]);
@@ -90,16 +92,16 @@ export function HistoryPanel({ open, onClose }: Props) {
         <div className="nf-hist-header">
           <div className="nf-hist-tabs">
             <button className={`nf-hist-tab ${tab === 'hints' ? 'active' : ''}`}
-              onClick={() => { setTab('hints'); setSelectedDraft(null); }}>提示</button>
+              onClick={() => { setTab('hints'); setSelectedDraft(null); }}>{t('historyPanel.hints')}</button>
             <button className={`nf-hist-tab ${tab === 'drafts' ? 'active' : ''}`}
-              onClick={() => { setTab('drafts'); setSelectedHint(null); }}>草稿</button>
+              onClick={() => { setTab('drafts'); setSelectedHint(null); }}>{t('historyPanel.drafts')}</button>
           </div>
           <div className="nf-hist-hactions">
             {tab === 'hints' && hints.length > 0 && !isDetail && (
               <>
-                <button className="nf-hist-export" onClick={handleExport} title="导出 ZIP 备份">导出</button>
+                <button className="nf-hist-export" onClick={handleExport} title={t('historyPanel.export')}>{t('historyPanel.export')}</button>
                 <button className={`nf-hist-clear ${clearStep === 1 ? 'nf-hist-clear-confirm' : ''}`}
-                  onClick={handleClear}>{clearStep === 0 ? '清空' : '确认清空'}</button>
+                  onClick={handleClear}>{clearStep === 0 ? t('historyPanel.clear') : t('historyPanel.confirmClear')}</button>
               </>
             )}
             <button className="nf-hist-close" onClick={onClose}>✕</button>
@@ -110,14 +112,14 @@ export function HistoryPanel({ open, onClose }: Props) {
           {/* Hint detail */}
           {tab === 'hints' && selectedHint && (
             <div className="nf-hist-detail">
-              <button className="nf-hist-back" onClick={() => setSelectedHint(null)}>← 返回</button>
+              <button className="nf-hist-back" onClick={() => setSelectedHint(null)}>{t('historyPanel.back')}</button>
               <div className="nf-hist-dmeta">
                 {parseHintTime(selectedHint.name, selectedHint.modified)} · {extractMode(selectedHint.content) === 'draft' ? '📄' : '💡'}
               </div>
-              <div className="nf-hist-dctx">上下文：{extractContext(hintContent)}</div>
+              <div className="nf-hist-dctx">{t('historyPanel.context')}：{extractContext(hintContent)}</div>
               {extractReasoning(hintContent) && (
                 <div className="nf-hist-dreasoning">
-                  <div className="nf-hist-dreasoning-label">🧠 推理过程</div>
+                  <div className="nf-hist-dreasoning-label">🧠 {t('historyPanel.reasoning')}</div>
                   <div className="nf-hist-dreasoning-text">
                     {splitReasoning(extractReasoning(hintContent)).map((p, i) => (
                       <p key={i}>{p}</p>
@@ -132,7 +134,7 @@ export function HistoryPanel({ open, onClose }: Props) {
           {/* Draft detail */}
           {tab === 'drafts' && selectedDraft && (
             <div className="nf-hist-detail">
-              <button className="nf-hist-back" onClick={() => { setSelectedDraft(null); setDraftContent(''); }}>← 返回</button>
+              <button className="nf-hist-back" onClick={() => { setSelectedDraft(null); setDraftContent(''); }}>{t('historyPanel.back')}</button>
               <div className="nf-hist-dname">{selectedDraft.name}</div>
               <div className="nf-hist-dmeta">{fmt(selectedDraft.modified)} · {selectedDraft.char_count.toLocaleString()} 字</div>
               <button className="nf-hist-open" onClick={() => {
@@ -148,7 +150,7 @@ export function HistoryPanel({ open, onClose }: Props) {
           {/* Hint list */}
           {tab === 'hints' && !selectedHint && (
             hints.length === 0 ? (
-              <div className="nf-hist-empty">暂无提示<br /><span>按 F2 获取提示后自动记录到项目</span></div>
+              <div className="nf-hist-empty">{t('historyPanel.empty')}<br /><span>{t('historyPanel.emptyHint')}</span></div>
             ) : hints.map((h) => (
               <div key={h.path} className="nf-hist-item" onClick={() => openHint(h)}>
                 <div className="nf-hist-itime">{parseHintTime(h.name, h.modified)}</div>
@@ -161,7 +163,7 @@ export function HistoryPanel({ open, onClose }: Props) {
           {/* Draft list */}
           {tab === 'drafts' && !selectedDraft && (
             drafts.length === 0 ? (
-              <div className="nf-hist-empty">暂无草稿<br /><span>生成草稿后自动出现在这里</span></div>
+              <div className="nf-hist-empty">{t('historyPanel.empty')}<br /><span>{t('historyPanel.emptyHint')}</span></div>
             ) : drafts.map((d) => (
               <div key={d.path} className="nf-hist-item" onClick={() => openDraft(d)}>
                 <div className="nf-hist-iname">{d.name}</div>

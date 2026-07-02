@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { splitReasoning } from '../api/hintStore';
 import './HintCard.css';
 
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
+  const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
   const paras = reasoning ? splitReasoning(reasoning) : [];
 
@@ -17,11 +19,11 @@ export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
     <div className="nf-hint-card">
       <div className="nf-hint-header">
         <span className="nf-hint-label">
-          {loading && !text ? '⏳ 正在生成提示…'
-            : !text && paras.length > 0 ? '🧠 推理中…'
-            : '💡 续写提示'}
+          {loading && !text ? '⏳ ' + t('hintCard.generating')
+            : !text && paras.length > 0 ? '🧠 ' + t('hintCard.reasoning')
+            : '💡 ' + t('hintCard.hint')}
         </span>
-        <span className="nf-hint-keys">Esc 关闭 · 已存入历史</span>
+        <span className="nf-hint-keys">{t('hintCard.escHint')}</span>
       </div>
       <div className="nf-hint-body" tabIndex={-1}>
         {text || (loading ? ' ' : ' ')}
@@ -33,7 +35,7 @@ export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
             className="nf-reasoning-toggle"
             onClick={() => setShowReasoning((v) => !v)}
           >
-            {showReasoning ? '🧠 隐藏推理过程 ▲' : '🧠 查看推理过程 ▼'}
+            {showReasoning ? '🧠 ' + t('hintCard.hideReasoning') : '🧠 ' + t('hintCard.showReasoning')}
           </button>
           {showReasoning && (
             <div className="nf-reasoning-body">
@@ -46,7 +48,7 @@ export function HintCard({ text, reasoning, loading, onDismiss }: Props) {
       )}
       <div className="nf-hint-actions">
         <button className="nf-btn nf-btn-cancel" onClick={onDismiss}>
-          {loading ? '取消' : '关闭'}
+          {loading ? t('hintCard.cancel') : t('hintCard.close')}
         </button>
       </div>
     </div>

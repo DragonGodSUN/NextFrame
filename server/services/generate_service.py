@@ -7,6 +7,7 @@ import httpx
 
 from models.scan import ChapterInfo
 from services.scan_service import scan_folder
+from services.prompt_service import get_prompt
 
 TIMEOUT_SECONDS = 30
 MAX_CONTEXT_TOKENS = 1_000_000
@@ -111,6 +112,7 @@ async def generate_draft(
     thinking_enabled: bool = False,
     reasoning_effort: str = "high",
     llm_max_tokens: int = 2048,
+    lang: str = "zh-CN",
 ) -> dict:
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
@@ -125,10 +127,7 @@ async def generate_draft(
     # In thinking mode, reasoning tokens eat the budget — triple it.
     max_out = llm_max_tokens * 3 if thinking_enabled else llm_max_tokens
 
-    system_prompt = (
-        f"续写{draft_word_count}字左右。保持情节连贯、文风一致。"
-        f"直接输出正文内容。"
-    )
+    system_prompt = get_prompt(lang, "draft", words=draft_word_count)
 
     draft = await _call_llm(
         llm_api_url, llm_api_key, llm_model,
@@ -153,10 +152,7 @@ async def generate_draft(
         logging.info(f"Draft continuation pass {i+1}/5: {chars}/{target_chars} chars, {remaining} remaining")
         more = await _call_llm(
             llm_api_url, llm_api_key, llm_model,
-            system_prompt=(
-                f"继续续写，还需约{remaining}字。"
-                f"保持文风一致，写到自然结束为止。"
-            ),
+            system_prompt=get_prompt(lang, "draft_continue", remaining=remaining),
             user_prompt=f"{context}\n\n{draft}\n\n---\n继续：",
             max_tokens=max_out,
             temperature=temperature,

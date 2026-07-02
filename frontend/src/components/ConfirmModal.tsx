@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ScanResponse, GenerateResponse } from '@nextframe/shared';
 import { NextFrameApiError } from '@nextframe/shared';
 import { getClient } from '../api/client';
@@ -11,6 +12,7 @@ type ModalState = 'ready' | 'generating' | 'complete' | 'error' | 'exceeded';
 
 export function ConfirmModal() {
   const { settings, scanResult, confirmOpen } = useApp();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const [modalState, setModalState] = useState<ModalState>('ready');
   const [errorMsg, setErrorMsg] = useState('');
@@ -64,6 +66,7 @@ export function ConfirmModal() {
         folder_path: settings.folderPath,
         draft_word_count: settings.draftWordCount,
         temperature: settings.temperature,
+        lang: i18n.language,
       },
       {
         onToken: (_delta, accumulated) => {
@@ -103,23 +106,23 @@ export function ConfirmModal() {
         {/* Header */}
         <div className="nf-modal-header">
           <span className="nf-modal-icon">📝</span>
-          <span className="nf-modal-title">续写草稿 · 工作确认</span>
+          <span className="nf-modal-title">{t('confirmModal.title')}</span>
         </div>
 
         {/* Privacy notice */}
         <div className="nf-privacy-notice">
-          ⚠️ 章节全文将发送至 AI 服务商进行续写。请确认你信任该服务商。
+          ⚠️ {t('confirmModal.privacy')}
         </div>
 
         {/* Exceeded view */}
         {effectiveState === 'exceeded' && (
           <div className="nf-exceeded">
             <div className="nf-exceeded-banner">
-              ⚠️⚠️⚠️ 总 token 数（{scan.total_tokens.toLocaleString()}）超出模型上下文上限（{((scan.limit / 1_000_000)).toFixed(0)}M）
+              ⚠️⚠️⚠️ {t('confirmModal.exceeded', { total: scan.total_tokens.toLocaleString(), limit: ((scan.limit / 1_000_000)).toFixed(0) })}
             </div>
-            <p className="nf-exceeded-hint">请拆分项目文件夹或精简章节后重试。</p>
+            <p className="nf-exceeded-hint">{t('confirmModal.exceededHint')}</p>
             <div className="nf-btn-row">
-              <button className="nf-btn nf-btn-primary" onClick={handleCancel}>我知道了</button>
+              <button className="nf-btn nf-btn-primary" onClick={handleCancel}>{t('confirmModal.gotIt')}</button>
             </div>
           </div>
         )}
@@ -128,11 +131,11 @@ export function ConfirmModal() {
         {effectiveState === 'generating' && (
           <div className="nf-generating">
             <div className="nf-spinner">⏳</div>
-            <p className="nf-generating-text">正在生成续写草稿…</p>
-            <p className="nf-generating-hint">你可以切换窗口继续写作，完成后会收到通知。</p>
+            <p className="nf-generating-text">{t('confirmModal.generating')}</p>
+            <p className="nf-generating-hint">{t('confirmModal.generatingHint')}</p>
             {streamingReasoning && (
               <div className="nf-streaming-reasoning">
-                <div className="nf-streaming-reasoning-label">🧠 推理中…</div>
+                <div className="nf-streaming-reasoning-label">🧠 {t('confirmModal.streamingReasoning')}</div>
                 <div className="nf-streaming-reasoning-text">
                   {splitReasoning(streamingReasoning).map((p, i) => (
                     <p key={i} className="nf-reasoning-para">{p}</p>
@@ -146,7 +149,7 @@ export function ConfirmModal() {
               </div>
             )}
             <div className="nf-btn-row">
-              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>取消生成</button>
+              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>{t('confirmModal.cancelGen')}</button>
             </div>
           </div>
         )}
@@ -155,7 +158,7 @@ export function ConfirmModal() {
         {effectiveState === 'complete' && lastResponse && (
           <div className="nf-complete">
             <div className="nf-complete-icon">✅</div>
-            <p className="nf-complete-text">草稿已生成</p>
+            <p className="nf-complete-text">{t('confirmModal.done')}</p>
             <p className="nf-complete-path">{lastResponse.file_name}</p>
           </div>
         )}
@@ -164,11 +167,11 @@ export function ConfirmModal() {
         {effectiveState === 'error' && (
           <div className="nf-error">
             <div className="nf-error-icon">❌</div>
-            <p className="nf-error-text">生成失败</p>
+            <p className="nf-error-text">{t('confirmModal.error')}</p>
             <div className="nf-error-detail">{errorMsg}</div>
             <div className="nf-btn-row">
-              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>取消</button>
-              <button className="nf-btn nf-btn-primary" onClick={handleRetry}>重试</button>
+              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>{t('confirmModal.cancel')}</button>
+              <button className="nf-btn nf-btn-primary" onClick={handleRetry}>{t('confirmModal.retry')}</button>
             </div>
           </div>
         )}
@@ -176,42 +179,43 @@ export function ConfirmModal() {
         {/* Ready view */}
         {effectiveState === 'ready' && scan && (
           <>
-            {/* Context */}
-            <div className="nf-section-title">─── 上下文 ───</div>
-            <div className="nf-info-row">项目：{scan.chapters[0]?.path.split(/[\\/]/).slice(-2, -1)[0] || settings.folderPath}</div>
+            <div className="nf-section-title">─── {t('confirmModal.context')} ───</div>
+            <div className="nf-info-row">{t('confirmModal.project')}：{scan.chapters[0]?.path.split(/[\\/]/).slice(-2, -1)[0] || settings.folderPath}</div>
             <div className="nf-info-row">
-              章节：共 {scan.chapter_count} 章
+              {t('confirmModal.chapters', { count: scan.chapter_count })}
               {scan.chapters.length > 0 && <>（{scan.chapters[0].name} ~ {scan.chapters[scan.chapters.length - 1].name}）</>}
             </div>
-            <div className="nf-info-row">总词数：约 {scan.total_words.toLocaleString()} ｜ 总 tokens：约 {scan.total_tokens.toLocaleString()}</div>
+            <div className="nf-info-row">{t('confirmModal.totalWords', { words: scan.total_words.toLocaleString(), tokens: scan.total_tokens.toLocaleString() })}</div>
 
             {/* Params */}
-            <div className="nf-section-title">─── 生成参数 ───</div>
-            <div className="nf-info-row">目标字数：{settings.draftWordCount.toLocaleString()} 字</div>
+            <div className="nf-section-title">─── {t('confirmModal.params')} ───</div>
+            <div className="nf-info-row">{t('confirmModal.targetWords', { count: settings.draftWordCount.toLocaleString() })}</div>
             <div className="nf-info-row">
-              温度：{settings.temperature}
-              {thinkingEnabled && <span className="nf-info-ignored">（思考模式下被忽略）</span>}
+              {t('confirmModal.temperature', { value: settings.temperature })}
+              {thinkingEnabled && <span className="nf-info-ignored">{t('confirmModal.temperatureIgnored')}</span>}
             </div>
             <div className="nf-info-row">
-              思考模式：{thinkingEnabled ? <>🧠 已开启 · 推理深度 <strong>{reasoningEffort}</strong></> : '关闭'}
+              {thinkingEnabled
+                ? t('confirmModal.thinkingEnabled', { effort: reasoningEffort })
+                : t('confirmModal.thinkingDisabled')}
             </div>
             <div className="nf-info-row">
               续写锚点：文档末尾{scan.chapters.length > 0 && <>（{scan.chapters[scan.chapters.length - 1].name}结尾）</>}
             </div>
 
             {/* Save location */}
-            <div className="nf-section-title">─── 保存位置 ───</div>
-            <div className="nf-info-row nf-path">📂 {settings.folderPath}/_续写草稿/</div>
+            <div className="nf-section-title">─── {t('confirmModal.saveLocation')} ───</div>
+            <div className="nf-info-row nf-path">📂 {t('confirmModal.savePath', { path: settings.folderPath })}</div>
 
             {/* Warning */}
             <div className="nf-warning">
-              ⚠️ 此操作将消耗 token 并写入文件，请确认上下文无误后再执行。
+              ⚠️ {t('confirmModal.warning')}
             </div>
 
             {/* Buttons */}
             <div className="nf-btn-row">
-              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>取消</button>
-              <button className="nf-btn nf-btn-confirm" onClick={handleGenerate}>✅ 确认生成</button>
+              <button className="nf-btn nf-btn-cancel" onClick={handleCancel}>{t('confirmModal.cancel')}</button>
+              <button className="nf-btn nf-btn-confirm" onClick={handleGenerate}>✅ {t('confirmModal.confirm')}</button>
             </div>
           </>
         )}

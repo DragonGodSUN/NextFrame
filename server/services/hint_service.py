@@ -2,6 +2,8 @@
 
 import httpx
 
+from services.prompt_service import get_prompt
+
 TIMEOUT_SECONDS = 30
 
 
@@ -15,6 +17,7 @@ async def generate_hint(
     thinking_enabled: bool = False,
     reasoning_effort: str = "high",
     llm_max_tokens: int = 2048,
+    lang: str = "zh-CN",
 ) -> dict:
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
@@ -26,9 +29,8 @@ async def generate_hint(
     # Fixed max_tokens from config. In thinking mode, reasoning consumes
     # a large portion — multiply to leave room for actual content.
     effective_tokens = llm_max_tokens * 5 if thinking_enabled else llm_max_tokens
-    system_content = f"续写一个自然段落（约{hint_word_count}字）。直接输出正文。"
-    if thinking_enabled:
-        system_content = f"根据前文续写一个自然段落（约{hint_word_count}字）。直接输出正文内容。"
+    key = "hint_thinking" if thinking_enabled else "hint"
+    system_content = get_prompt(lang, key, words=hint_word_count)
 
     payload: dict = {
         "model": llm_model,

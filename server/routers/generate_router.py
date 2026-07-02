@@ -24,6 +24,7 @@ async def generate(request: GenerateRequest):
             thinking_enabled=cfg.thinking_enabled,
             reasoning_effort=cfg.reasoning_effort,
             llm_max_tokens=cfg.llm_draft_max_tokens,
+            lang=request.lang,
         )
         return GenerateResponse(
             status="ok",

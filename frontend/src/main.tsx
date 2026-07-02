@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, Component, type ReactNode } from 'react'
+import './i18n'; // must be before App import
 import { createRoot } from 'react-dom/client'
 import { AppProvider, useApp } from './context/AppContext'
 import App from './App'

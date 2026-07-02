@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch } from '../context/AppContext';
 import { getRecentProjects, removeProject, loadProjectConfig } from '../api/projectStore';
 import './ProjectScreen.css';
@@ -9,6 +10,7 @@ interface Props {
 
 export function ProjectScreen({ onProjectOpen }: Props) {
   const { settings } = useApp();
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [recent] = useState(() => getRecentProjects());
   const [newName, setNewName] = useState('');
@@ -99,22 +101,22 @@ export function ProjectScreen({ onProjectOpen }: Props) {
   return (
     <div className="nf-project-screen">
       <div className="nf-project-card">
-        <h1 className="nf-project-title">📝 下一帧</h1>
-        <p className="nf-project-sub">极简写作辅助工具</p>
+        <h1 className="nf-project-title">📝 {t('app.title')}</h1>
+        <p className="nf-project-sub">{t('projectScreen.subtitle')}</p>
 
         {/* Quick actions */}
         <div className="nf-project-actions">
           <button className="nf-btn nf-btn-confirm" onClick={handleOpenFolder}>
-            📂 打开已有项目
+            📂 {t('projectScreen.openProject')}
           </button>
         </div>
 
         {/* Create new */}
         <div className="nf-project-create">
-          <div className="nf-project-section-title">新建项目</div>
+          <div className="nf-project-section-title">{t('projectScreen.newProject')}</div>
           <input
             className="nf-setting-input"
-            placeholder="项目名称"
+            placeholder={t('projectScreen.projectName')}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleCreateProject(); }}
@@ -130,14 +132,14 @@ export function ProjectScreen({ onProjectOpen }: Props) {
             onClick={handleCreateProject}
             disabled={creating || !newName.trim()}
           >
-            {creating ? '创建中…' : '创建项目'}
+            {creating ? t('settings.testing') : t('projectScreen.create')}
           </button>
         </div>
 
         {/* Recent */}
         {recent.length > 0 && (
           <div className="nf-project-recent">
-            <div className="nf-project-section-title">最近使用</div>
+            <div className="nf-project-section-title">{t('projectScreen.recentProjects')}</div>
             {recent.slice(0, 6).map((p) => (
               <div
                 key={p.folderPath}

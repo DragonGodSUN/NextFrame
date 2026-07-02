@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
 import {
@@ -44,6 +45,7 @@ const DEFAULT_LLM: LlmConfig = {
 
 export function SettingsPanel({ open, onClose }: Props) {
   const { settings } = useApp();
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [local, setLocal] = useState<AppSettings>({ ...settings });
   const [recentProjects, setRecentProjects] = useState<ReturnType<typeof getRecentProjects>>([]);
@@ -176,17 +178,17 @@ export function SettingsPanel({ open, onClose }: Props) {
     <div className="nf-settings-overlay" onClick={onClose}>
       <div className="nf-settings" onClick={(e) => e.stopPropagation()}>
         <div className="nf-settings-header">
-          <span>⚙️ "下一帧" 设置</span>
+          <span>⚙️ {t('settings.title')}</span>
           <button className="nf-settings-close" onClick={onClose}>✕</button>
         </div>
 
         <div className="nf-settings-body">
           {/* ── Project selector ── */}
           <div className="nf-setting-section">
-            <div className="nf-setting-section-title">📂 项目</div>
+            <div className="nf-setting-section-title">📂 {t('settings.project')}</div>
 
             <label className="nf-setting-label">
-              项目文件夹路径
+              {t('settings.projectPath')}
               <input
                 type="text"
                 className="nf-setting-input"
@@ -237,10 +239,10 @@ export function SettingsPanel({ open, onClose }: Props) {
 
           {/* ── LLM Connection ── */}
           <div className="nf-setting-section">
-            <div className="nf-setting-section-title">🔌 LLM 连接</div>
+            <div className="nf-setting-section-title">🔌 {t('settings.llmConnection')}</div>
 
             <label className="nf-setting-label">
-              API 地址
+              {t('settings.apiUrl')}
               <input
                 type="text"
                 className="nf-setting-input"
@@ -275,7 +277,7 @@ export function SettingsPanel({ open, onClose }: Props) {
             </label>
 
             <label className="nf-setting-label">
-              API Key
+              {t('settings.apiKey')}
               <div className="nf-setting-input-row">
                 <input
                   type={showKey ? 'text' : 'password'}
@@ -307,11 +309,11 @@ export function SettingsPanel({ open, onClose }: Props) {
                   </button>
                 )}
               </div>
-              <span className="nf-setting-desc">API 配置自动同步到项目 .env 文件</span>
+              <span className="nf-setting-desc">{t('settings.apiKeyDesc')}</span>
             </label>
 
             <label className="nf-setting-label">
-              模型名称
+              {t('settings.modelName')}
               <input
                 type="text"
                 className="nf-setting-input"
@@ -375,7 +377,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                     fontSize: 11, lineHeight: 1.6, color: 'var(--nf-text-faint)'
                   }}>
                     <div style={{ fontWeight: 600, marginBottom: 4, color: 'var(--nf-accent)' }}>
-                      ⚠️ 思考模式的影响
+                      ⚠️ {t('settings.thinkingWarning')}
                     </div>
                     <div>• temperature / top_p 参数会被模型忽略</div>
                     <div>• 推理 token 和正文共享 max_tokens 预算</div>
@@ -447,10 +449,10 @@ export function SettingsPanel({ open, onClose }: Props) {
 
           {/* ── General settings ── */}
           <div className="nf-setting-section">
-            <div className="nf-setting-section-title">🔧 通用</div>
+            <div className="nf-setting-section-title">🔧 {t('settings.general')}</div>
 
             <label className="nf-setting-label">
-              后端服务地址
+              {t('settings.backendUrl')}
               <input
                 type="text"
                 className="nf-setting-input"
@@ -474,7 +476,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           {local.folderPath && (
             <div className="nf-setting-section">
               <div className="nf-setting-section-title">
-                📝 当前项目 · {local.folderPath.split(/[\\/]/).pop()}
+                📝 {t('settings.currentProject')} · {local.folderPath.split(/[\\/]/).pop()}
               </div>
 
               <label className="nf-setting-label">

@@ -7,6 +7,7 @@ class GenerateRequest(BaseModel):
     folder_path: str
     draft_word_count: int = Field(default=3000, ge=500, le=10000)
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
+    lang: str = Field(default="zh-CN")
 
 
 class GenerateResponse(BaseModel):
@@ -24,6 +25,7 @@ class HintRequest(BaseModel):
     context: str  # text to continue from
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
     hint_word_count: int = Field(default=100, ge=20, le=500)
+    lang: str = Field(default="zh-CN")
 
 
 class HintResponse(BaseModel):

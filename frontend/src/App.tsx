@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FileInfo } from '@nextframe/shared';
 import { useApp, useDispatch } from './context/AppContext';
 import { getClient } from './api/client';
@@ -21,6 +22,7 @@ import './App.css';
 
 function App() {
   const { settings, generating, focusMode } = useApp();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
@@ -214,7 +216,7 @@ function App() {
         // ── Streaming hint ──
         streamFromBackend(
           `${settings.backendUrl}/api/hint/stream`,
-          { context, temperature: settings.temperature, hint_word_count: settings.hintWordCount },
+          { context, temperature: settings.temperature, hint_word_count: settings.hintWordCount, lang: i18n.language },
           {
             onToken: (_delta, accumulated) => {
               setHintText(accumulated);
@@ -245,7 +247,7 @@ function App() {
       }
       try {
         const client = getClient(settings.backendUrl);
-        const resp = await client.hint(context, settings.temperature, settings.hintWordCount);
+        const resp = await client.hint(context, settings.temperature, settings.hintWordCount, i18n.language);
         const text = resp.hint_text?.trim();
         const reasoning = resp.reasoning_text?.trim() || '';
         if (text) {
@@ -274,7 +276,7 @@ function App() {
 
     // ── Draft mode: folder-based, full context ──
     if (!settings.folderPath) {
-      dispatch({ type: 'SET_TOAST', payload: '⚠️ 请先在设置中指定项目文件夹。' });
+      dispatch({ type: 'SET_TOAST', payload: t('toast.noFolder') });
       setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
       return;
     }
@@ -285,7 +287,7 @@ function App() {
     }
 
     try {
-      dispatch({ type: 'SET_TOAST', payload: '🔍 正在扫描项目文件夹…' });
+      dispatch({ type: 'SET_TOAST', payload: '🔍 ' + t('toast.scanning') });
       const client = getClient(settings.backendUrl);
       const scanResult = await client.scan(settings.folderPath);
       dispatch({ type: 'SCAN_RESULT', payload: scanResult });
@@ -378,7 +380,7 @@ function App() {
       {!focusMode && (
         <div className="nf-toolbar">
           <div className="nf-toolbar-left">
-            <span className="nf-toolbar-title">📝 下一帧</span>
+            <span className="nf-toolbar-title">📝 {t('app.title')}</span>
             {settings.folderPath && (
               <button
                 className="nf-mode-btn"
@@ -386,41 +388,41 @@ function App() {
                 title="切换项目"
                 style={{ fontSize: 12, padding: '3px 8px' }}
               >
-                🏠 项目
+                🏠 {t('settings.project')}
               </button>
             )}
             <div className="nf-mode-switch">
               <button
                 className={`nf-mode-btn ${mode === 'hint' ? 'active' : ''}`}
                 onClick={() => setMode('hint')}
-                title="短句模式：F2 快速获取续写提示"
+                title={t('toolbar.hint') + "：F2 快速获取续写提示"}
               >
-                💡 提示
+                💡 {t('toolbar.hint')}
               </button>
               <button
                 className={`nf-mode-btn ${mode === 'draft' ? 'active' : ''}`}
                 onClick={() => setMode('draft')}
-                title="草稿模式：F2 生成完整续写草稿"
+                title={t('toolbar.draft') + "：F2 生成完整续写草稿"}
               >
-                📄 草稿
+                📄 {t('toolbar.draft')}
               </button>
             </div>
             <button
               className="nf-mode-btn nf-params-btn"
               onClick={() => setHistoryOpen(true)}
-              title="历史记录"
+              title={t('toolbar.history')}
             >
               📋
             </button>
             <button
               className="nf-mode-btn nf-params-btn"
               onClick={() => setParamsOpen((v) => !v)}
-              title="调节参数"
+              title={t('toolbar.params')}
             >
               🎚️
             </button>
             <span className="nf-toolbar-hint">
-              按 <kbd>F2</kbd> {mode === 'hint' ? '续写（选中则单句）' : '生成草稿'} · <kbd>Ctrl+S</kbd>
+              {t('toolbar.f2Prefix')} <kbd>F2</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
             </span>
           </div>
           <div className="nf-toolbar-right">
@@ -437,7 +439,7 @@ function App() {
 
       {focusMode && (
         <div className="nf-focus-bar">
-          <span className="nf-focus-hint">专注模式 · Esc 退出</span>
+          <span className="nf-focus-hint">{t('app.title')} · Esc {t('toolbar.focusOff')}</span>
           <span className="nf-focus-count">
             {currentFile && `${currentFile.name} · `}{charCount.toLocaleString()} 字
           </span>
@@ -469,7 +471,7 @@ function App() {
                     onClick={() => saveFile(currentFile.path, editorText).then((ok) => {
                       if (ok) (window as any).__nf_reload_files?.();
                     })}
-                    title="保存 (Ctrl+S)"
+                    title={t('toolbar.save') + " (Ctrl+S)"}
                   >
                     💾
                   </button>
@@ -477,9 +479,9 @@ function App() {
                 <button
                   className="nf-editor-tool-btn"
                   onClick={() => dispatch({ type: 'FOCUS_TOGGLE' })}
-                  title={focusMode ? '退出专注模式' : '专注模式'}
+                  title={focusMode ? t('toolbar.focusOff') : t('toolbar.focusOn')}
                 >
-                  {focusMode ? '⊠' : '⊡'}
+                  {focusMode ? t('toolbar.focusOff') : t('toolbar.focusOn')}
                 </button>
               </div>
               {/* Hint card */}
@@ -497,7 +499,7 @@ function App() {
                 style={{ fontSize: `${fontSize}px` }}
                 value={editorText}
                 onChange={(e) => handleEditorChange(e.target.value)}
-                placeholder={currentFile ? '开始写作…' : '选择左侧文件开始写作，或按 ＋ 新建文件'}
+                placeholder={currentFile ? t('hintCard.empty') : t('hintCard.empty')}
                 spellCheck={false}
                 autoFocus
               />
