@@ -1,17 +1,26 @@
-"""Draft generation service — calls LLM API and saves the result."""
+"""Draft generation service — calls LLM API and saves the result.
 
+Uses the unified LLMClient so the non-streaming path here stays in lock-step
+with the streaming path in stream_router (single payload builder, single
+cache/reasoning parser).
+"""
+
+import logging
 from datetime import datetime
 from pathlib import Path
 
-import httpx
-
+from models.config import ConfigData
 from models.scan import ChapterInfo
+from services.llm_client import LLMClient, LLMError
 from services.scan_service import scan_folder
 from services.prompt_service import get_prompt
 
+# Kept as module-level constants because stream_router imports them.
 TIMEOUT_SECONDS = 30
 MAX_CONTEXT_TOKENS = 1_000_000
 DRAFT_DIR_NAME = "_续写草稿"
+
+logger = logging.getLogger(__name__)
 
 
 def _build_context(chapters: list[ChapterInfo]) -> str:
@@ -48,60 +57,6 @@ def _resolve_filepath(folder_path: str, filename: str) -> Path:
         counter += 1
 
 
-async def _call_llm(
-    llm_api_url: str,
-    llm_api_key: str,
-    llm_model: str,
-    system_prompt: str,
-    user_prompt: str,
-    max_tokens: int,
-    temperature: float,
-    thinking_enabled: bool = False,
-    reasoning_effort: str = "high",
-) -> str:
-    payload: dict = {
-        "model": llm_model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        "max_tokens": max_tokens,
-        "temperature": temperature,
-        "stream": False,
-    }
-    # DeepSeek thinking mode (v4-flash/pro, reasoner)
-    if thinking_enabled:
-        payload["thinking"] = {"type": "enabled"}
-        payload["reasoning_effort"] = reasoning_effort
-
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
-        resp = await client.post(
-            llm_api_url,
-            headers={
-                "Authorization": f"Bearer {llm_api_key}",
-                "Content-Type": "application/json",
-            },
-            json=payload,
-        )
-    if resp.status_code != 200:
-        raise RuntimeError(f"LLM API error (HTTP {resp.status_code}): {resp.text[:500]}")
-    data = resp.json()
-    choice = data["choices"][0]
-    msg = choice["message"]
-    content = msg.get("content") or ""
-    # Only log reasoning when thinking mode is explicitly enabled
-    if thinking_enabled:
-        reasoning = msg.get("reasoning_content") or ""
-        if reasoning:
-            import logging
-            logging.info(f"LLM reasoning: {len(reasoning)} chars")
-    finish = choice.get("finish_reason", "unknown")
-    if finish == "length":
-        import logging
-        logging.warning(f"LLM hit max_tokens limit (finish_reason=length), output ~{len(content)} chars")
-    return content
-
-
 async def generate_draft(
     folder_path: str,
     draft_word_count: int = 3000,
@@ -117,6 +72,15 @@ async def generate_draft(
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
 
+    cfg = ConfigData(
+        llm_api_url=llm_api_url or ConfigData().llm_api_url,
+        llm_api_key=llm_api_key,
+        llm_model=llm_model,
+        thinking_enabled=thinking_enabled,
+        reasoning_effort=reasoning_effort,
+    )
+    client = LLMClient(cfg, timeout=TIMEOUT_SECONDS)
+
     chapters, _total_words, total_tokens = scan_folder(folder_path)
     if total_tokens > MAX_CONTEXT_TOKENS:
         raise ValueError(f"Total tokens ({total_tokens}) exceed limit ({MAX_CONTEXT_TOKENS})")
@@ -129,15 +93,16 @@ async def generate_draft(
 
     system_prompt = get_prompt(lang, "draft", words=draft_word_count)
 
-    draft = await _call_llm(
-        llm_api_url, llm_api_key, llm_model,
-        system_prompt=system_prompt,
-        user_prompt=context,
-        max_tokens=max_out,
-        temperature=temperature,
-        thinking_enabled=thinking_enabled,
-        reasoning_effort=reasoning_effort,
-    )
+    try:
+        resp = await client.complete(
+            system=system_prompt,
+            user=context,
+            max_tokens=max_out,
+            temperature=temperature,
+        )
+    except LLMError as e:
+        raise RuntimeError(str(e)) from e
+    draft = resp.content
 
     # If short, continue until target word count is reached.
     # Max 5 continuation passes; each subsequent pass uses the cumulative
@@ -148,18 +113,18 @@ async def generate_draft(
         if chars >= target_chars:
             break
         remaining = max(target_chars - chars, 0)
-        import logging
-        logging.info(f"Draft continuation pass {i+1}/5: {chars}/{target_chars} chars, {remaining} remaining")
-        more = await _call_llm(
-            llm_api_url, llm_api_key, llm_model,
-            system_prompt=get_prompt(lang, "draft_continue", remaining=remaining),
-            user_prompt=f"{context}\n\n{draft}\n\n---\n继续：",
-            max_tokens=max_out,
-            temperature=temperature,
-            thinking_enabled=thinking_enabled,
-            reasoning_effort=reasoning_effort,
-        )
-        draft = draft + "\n\n" + more
+        logger.info("Draft continuation pass %d/5: %d/%d chars, %d remaining",
+                    i + 1, chars, target_chars, remaining)
+        try:
+            more = await client.complete(
+                system=get_prompt(lang, "draft_continue", remaining=remaining),
+                user=f"{context}\n\n{draft}\n\n---\n继续：",
+                max_tokens=max_out,
+                temperature=temperature,
+            )
+        except LLMError as e:
+            raise RuntimeError(str(e)) from e
+        draft = draft + "\n\n" + more.content
 
     filename = _generate_filename(chapters)
     file_path = _resolve_filepath(folder_path, filename)
