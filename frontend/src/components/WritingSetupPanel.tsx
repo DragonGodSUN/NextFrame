@@ -28,6 +28,7 @@ export function WritingSetupPanel({ open, onClose }: Props) {
   const [setupExists, setSetupExists] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open || !settings.folderPath) {
@@ -70,11 +71,13 @@ export function WritingSetupPanel({ open, onClose }: Props) {
     }));
   };
 
-  const removeCharacter = (index: number) => {
+  const confirmRemoveCharacter = () => {
+    if (pendingDeleteIndex === null) return;
     setSetupForm((prev) => ({
       ...prev,
-      characters: prev.characters.filter((_, i) => i !== index),
+      characters: prev.characters.filter((_, i) => i !== pendingDeleteIndex),
     }));
+    setPendingDeleteIndex(null);
   };
 
   const saveSetup = async () => {
@@ -266,7 +269,7 @@ export function WritingSetupPanel({ open, onClose }: Props) {
                         <button
                           type="button"
                           className="nf-setup-remove-btn"
-                          onClick={() => removeCharacter(index)}
+                          onClick={() => setPendingDeleteIndex(index)}
                           disabled={loading || saving}
                           title={t('settings.setupRemoveCharacter')}
                         >
@@ -345,6 +348,27 @@ export function WritingSetupPanel({ open, onClose }: Props) {
             {saving ? t('settings.saving') : t('settings.save')}
           </button>
         </div>
+
+        {pendingDeleteIndex !== null && (
+          <div className="nf-setup-confirm-overlay" onClick={() => setPendingDeleteIndex(null)}>
+            <div className="nf-setup-confirm" onClick={(e) => e.stopPropagation()}>
+              <div className="nf-setup-confirm-title">{t('settings.setupDeleteCharacterTitle')}</div>
+              <div className="nf-setup-confirm-body">
+                {t('settings.setupDeleteCharacterDesc', {
+                  name: setupForm.characters[pendingDeleteIndex]?.name || t('settings.setupUnnamedCharacter'),
+                })}
+              </div>
+              <div className="nf-setup-confirm-actions">
+                <button className="nf-btn nf-btn-cancel" onClick={() => setPendingDeleteIndex(null)}>
+                  {t('confirmModal.cancel')}
+                </button>
+                <button className="nf-btn nf-btn-confirm nf-setup-danger-btn" onClick={confirmRemoveCharacter}>
+                  {t('settings.setupConfirmDeleteCharacter')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
