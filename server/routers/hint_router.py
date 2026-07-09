@@ -42,6 +42,7 @@ def _build_memory_context(
     cursor_char_position: int | None,
     start_chapter: int,
     lang: str = "zh-CN",
+    use_setup_prefix: bool = True,
 ) -> tuple[str, int]:
     """Build context from preceding chapters for memory-bank mode.
 
@@ -96,10 +97,11 @@ def _build_memory_context(
     # Prepend the project setup (characters/style/world) as a stable prefix.
     # Done after cursor truncation so the setup is never partially cut, and
     # kept first so it benefits from the LLM prompt cache.
-    settings = load_settings(folder_path)
-    prefix = build_settings_prefix(settings)
-    if prefix:
-        context = prefix + context
+    if use_setup_prefix:
+        settings = load_settings(folder_path)
+        prefix = build_settings_prefix(settings)
+        if prefix:
+            context = prefix + context
 
     # Print cache fingerprint
     fingerprint = hashlib.sha256(context[:512].encode()).hexdigest()[:12]
@@ -119,6 +121,7 @@ async def memory_hint(request: MemoryHintRequest):
             request.cursor_char_position,
             request.start_chapter,
             request.lang,
+            request.use_setup_prefix,
         )
         if not context.strip():
             raise ValueError(_err(request.lang, "empty_context"))
@@ -160,8 +163,13 @@ async def memory_hint(request: MemoryHintRequest):
 async def hint(request: HintRequest):
     cfg = load_config()
     try:
+        context = request.context
+        if request.use_setup_prefix and request.folder_path:
+            prefix = build_settings_prefix(load_settings(request.folder_path))
+            if prefix:
+                context = prefix + context
         result = await generate_hint(
-            context=request.context,
+            context=context,
             temperature=request.temperature,
             hint_word_count=request.hint_word_count,
             llm_api_url=cfg.llm_api_url,

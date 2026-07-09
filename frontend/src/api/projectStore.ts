@@ -12,6 +12,7 @@
  *         draftWordCount, hintWordCount, temperature, showConfirm,
  *         backupIntervalMin, backupCount,
  *         memoryContextMode, memoryStartChapter,
+ *         setupPrefixHint, setupPrefixMemory, setupPrefixDraft,
  *         lastOpened: timestamp,
  *       }
  *     }
@@ -27,6 +28,9 @@ export interface ProjectConfig {
   backupCount: number;
   memoryContextMode: 'end' | 'cursor';
   memoryStartChapter: number;
+  setupPrefixHint: boolean;
+  setupPrefixMemory: boolean;
+  setupPrefixDraft: boolean;
   lastOpened: number; // Date.now()
 }
 
@@ -59,6 +63,9 @@ const DEFAULT_PROJECT: Omit<ProjectConfig, 'lastOpened'> = {
   backupCount: 10,
   memoryContextMode: 'end',
   memoryStartChapter: 1,
+  setupPrefixHint: false,
+  setupPrefixMemory: true,
+  setupPrefixDraft: true,
 };
 
 function normalizeProjectConfig(existing: any): ProjectConfig {
@@ -74,6 +81,9 @@ function normalizeProjectConfig(existing: any): ProjectConfig {
     backupCount: existing?.backupCount ?? DEFAULT_PROJECT.backupCount,
     memoryContextMode: mode === 'cursor' || mode === 'end' ? mode : DEFAULT_PROJECT.memoryContextMode,
     memoryStartChapter: existing?.memoryStartChapter ?? DEFAULT_PROJECT.memoryStartChapter,
+    setupPrefixHint: existing?.setupPrefixHint ?? DEFAULT_PROJECT.setupPrefixHint,
+    setupPrefixMemory: existing?.setupPrefixMemory ?? DEFAULT_PROJECT.setupPrefixMemory,
+    setupPrefixDraft: existing?.setupPrefixDraft ?? DEFAULT_PROJECT.setupPrefixDraft,
     lastOpened: existing?.lastOpened ?? 0,
   };
 }

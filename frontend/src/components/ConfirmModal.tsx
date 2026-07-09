@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ScanResponse, GenerateResponse } from '@nextframe/shared';
-import { NextFrameApiError } from '@nextframe/shared';
+import type { GenerateResponse } from '@nextframe/shared';
 import { getClient } from '../api/client';
 import { useApp, useDispatch } from '../context/AppContext';
 import { streamFromBackend } from '../api/stream';
@@ -16,10 +15,9 @@ export function ConfirmModal() {
   const dispatch = useDispatch();
   const [modalState, setModalState] = useState<ModalState>('ready');
   const [errorMsg, setErrorMsg] = useState('');
-  const [lastResponse, setLastResponse] = useState<GenerateResponse | null>(null);
+  const [lastResponse] = useState<GenerateResponse | null>(null);
   const [streamingText, setStreamingText] = useState('');
   const [streamingReasoning, setStreamingReasoning] = useState('');
-  const [cancelStream, setCancelStream] = useState<(() => void) | null>(null);
   const [thinkingEnabled, setThinkingEnabled] = useState(false);
   const [reasoningEffort, setReasoningEffort] = useState('high');
 
@@ -60,13 +58,14 @@ export function ConfirmModal() {
     dispatch({ type: 'CONFIRM_CLOSE' });
     setModalState('ready');
 
-    const cancel = streamFromBackend(
+    streamFromBackend(
       `${settings.backendUrl}/api/generate/stream`,
       {
         folder_path: settings.folderPath,
         draft_word_count: settings.draftWordCount,
         temperature: settings.temperature,
         lang: i18n.language,
+        use_setup_prefix: settings.setupPrefixDraft,
       },
       {
         onToken: (_delta, accumulated) => {
@@ -77,7 +76,7 @@ export function ConfirmModal() {
           setStreamingReasoning(accumulated);
           dispatch({ type: 'DRAFT_PROGRESS', payload: { text: '', reasoning: accumulated } });
         },
-        onDone: (fullText) => {
+        onDone: () => {
           dispatch({ type: 'GENERATING_END' });
         },
         onError: (msg) => {

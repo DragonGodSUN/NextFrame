@@ -63,12 +63,19 @@ export class NextFrameClient {
 
   // ── Generate ──
 
-  async generate(folderPath: string, draftWordCount = 3000, temperature = 1.2, lang = 'zh-CN'): Promise<GenerateResponse> {
+  async generate(
+    folderPath: string,
+    draftWordCount = 3000,
+    temperature = 1.2,
+    lang = 'zh-CN',
+    useSetupPrefix = true,
+  ): Promise<GenerateResponse> {
     const body: GenerateRequest = {
       folder_path: folderPath,
       draft_word_count: draftWordCount,
       temperature,
       lang,
+      use_setup_prefix: useSetupPrefix,
     };
     return this.post<GenerateResponse>('/api/generate', body);
   }
@@ -105,8 +112,22 @@ export class NextFrameClient {
 
   // ── Hint ──
 
-  async hint(context: string, temperature = 1.2, hintWordCount = 100, lang = 'zh-CN'): Promise<HintResponse> {
-    const body: HintRequest = { context, temperature, hint_word_count: hintWordCount, lang };
+  async hint(
+    context: string,
+    temperature = 1.2,
+    hintWordCount = 100,
+    lang = 'zh-CN',
+    folderPath: string | null = null,
+    useSetupPrefix = false,
+  ): Promise<HintResponse> {
+    const body: HintRequest = {
+      context,
+      temperature,
+      hint_word_count: hintWordCount,
+      lang,
+      folder_path: folderPath,
+      use_setup_prefix: useSetupPrefix,
+    };
     return this.post<HintResponse>('/api/hint', body);
   }
 
@@ -120,6 +141,7 @@ export class NextFrameClient {
     temperature = 1.2,
     hintWordCount = 100,
     lang = 'zh-CN',
+    useSetupPrefix = true,
   ): Promise<HintResponse> {
     const body: MemoryHintRequest = {
       folder_path: folderPath,
@@ -129,6 +151,7 @@ export class NextFrameClient {
       temperature,
       hint_word_count: hintWordCount,
       lang,
+      use_setup_prefix: useSetupPrefix,
     };
     return this.post<HintResponse>('/api/hint/memory', body);
   }

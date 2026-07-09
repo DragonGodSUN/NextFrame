@@ -56,6 +56,7 @@ export interface GenerateRequest {
   draft_word_count: number;
   temperature: number;
   lang: string;
+  use_setup_prefix?: boolean;
 }
 
 export interface GenerateResponse {
@@ -132,6 +133,8 @@ export interface HintRequest {
   hint_word_count: number;
   lang: string;
   hint_mode?: string;  // "cursor" | "memory"
+  folder_path?: string | null;
+  use_setup_prefix?: boolean;
 }
 
 export interface MemoryHintRequest {
@@ -142,6 +145,7 @@ export interface MemoryHintRequest {
   temperature: number;
   hint_word_count: number;
   lang: string;
+  use_setup_prefix?: boolean;
 }
 
 export interface HintResponse {

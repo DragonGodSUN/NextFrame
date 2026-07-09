@@ -77,7 +77,14 @@ export function useHintGeneration(
     if (settings.hintStreaming) {
       streamFromBackend(
         `${settings.backendUrl}/api/hint/stream`,
-        { context, temperature: settings.temperature, hint_word_count: settings.hintWordCount, lang: i18n.language },
+        {
+          context,
+          temperature: settings.temperature,
+          hint_word_count: settings.hintWordCount,
+          lang: i18n.language,
+          folder_path: settings.folderPath || null,
+          use_setup_prefix: settings.setupPrefixHint,
+        },
         {
           onToken: (_delta, accumulated) => {
             setHintText(accumulated);
@@ -110,7 +117,14 @@ export function useHintGeneration(
     }
     try {
       const client = getClient(settings.backendUrl);
-      const resp = await client.hint(context, settings.temperature, settings.hintWordCount, i18n.language);
+      const resp = await client.hint(
+        context,
+        settings.temperature,
+        settings.hintWordCount,
+        i18n.language,
+        settings.folderPath || null,
+        settings.setupPrefixHint,
+      );
       const text = resp.hint_text?.trim();
       const reasoning = resp.reasoning_text?.trim() || '';
       setCacheHitTokens(resp.cache_hit_tokens ?? 0);
@@ -172,6 +186,7 @@ export function useHintGeneration(
           temperature: settings.temperature,
           hint_word_count: settings.hintWordCount,
           lang: i18n.language,
+          use_setup_prefix: settings.setupPrefixMemory,
         },
         {
           onToken: (_delta, accumulated) => {
@@ -207,6 +222,7 @@ export function useHintGeneration(
         settings.folderPath, editor.currentFile.path, cursorPos,
         settings.memoryStartChapter, settings.temperature,
         settings.hintWordCount, i18n.language,
+        settings.setupPrefixMemory,
       );
       const text = resp.hint_text?.trim();
       const reasoning = resp.reasoning_text?.trim() || '';
@@ -266,7 +282,11 @@ export function useHintGeneration(
         dispatch({ type: 'SET_TOAST', payload: '⏳ 正在生成续写草稿…' });
         try {
           const resp = await client.generate(
-            settings.folderPath, settings.draftWordCount, settings.temperature, i18n.language,
+            settings.folderPath,
+            settings.draftWordCount,
+            settings.temperature,
+            i18n.language,
+            settings.setupPrefixDraft,
           );
           dispatch({ type: 'GENERATING_END' });
           dispatch({ type: 'SET_TOAST', payload: `✅ 草稿已保存至：${resp.file_path}` });

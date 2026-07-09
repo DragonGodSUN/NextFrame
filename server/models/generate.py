@@ -8,6 +8,7 @@ class GenerateRequest(BaseModel):
     draft_word_count: int = Field(default=3000, ge=500, le=10000)
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
     lang: str = Field(default="zh-CN")
+    use_setup_prefix: bool = Field(default=True)
 
 
 class GenerateResponse(BaseModel):
@@ -27,6 +28,8 @@ class HintRequest(BaseModel):
     hint_word_count: int = Field(default=100, ge=20, le=500)
     lang: str = Field(default="zh-CN")
     hint_mode: str = Field(default="cursor")  # "cursor" | "memory"
+    folder_path: str | None = None
+    use_setup_prefix: bool = Field(default=False)
 
 
 class MemoryHintRequest(BaseModel):
@@ -38,6 +41,7 @@ class MemoryHintRequest(BaseModel):
     temperature: float = Field(default=1.2, ge=0.0, le=2.0)
     hint_word_count: int = Field(default=100, ge=20, le=500)
     lang: str = Field(default="zh-CN")
+    use_setup_prefix: bool = Field(default=True)
 
 
 class HintResponse(BaseModel):

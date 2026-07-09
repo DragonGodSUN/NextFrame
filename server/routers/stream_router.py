@@ -28,6 +28,7 @@ from services.generate_service import (
     MAX_CONTEXT_TOKENS,
 )
 from routers.hint_router import _build_memory_context, _err
+from services.settings_service import build_settings_prefix, load_settings
 
 router = APIRouter(prefix="/api", tags=["stream"])
 
@@ -97,7 +98,8 @@ async def generate_stream(request: GenerateRequest):
     if total_tokens > MAX_CONTEXT_TOKENS:
         raise HTTPException(status_code=400, detail=f"Context too large: {total_tokens} tokens")
 
-    context = _build_context(chapters)
+    prefix = build_settings_prefix(load_settings(request.folder_path)) if request.use_setup_prefix else ""
+    context = _build_context(chapters, prefix=prefix)
     client = LLMClient(cfg)
     max_out = cfg.llm_draft_max_tokens * 3 if cfg.thinking_enabled else cfg.llm_draft_max_tokens
     system_prompt = get_prompt(request.lang, "draft", words=request.draft_word_count)
@@ -141,6 +143,10 @@ async def hint_stream(request: HintRequest):
         raise HTTPException(status_code=400, detail="No context provided")
 
     context_trimmed = request.context[-4000:] if len(request.context) > 4000 else request.context
+    if request.use_setup_prefix and request.folder_path:
+        prefix = build_settings_prefix(load_settings(request.folder_path))
+        if prefix:
+            context_trimmed = prefix + context_trimmed
     client = LLMClient(cfg)
     wc = request.hint_word_count
     hint_prompt = get_prompt(request.lang, "hint_thinking" if cfg.thinking_enabled else "hint", words=wc)
@@ -169,6 +175,7 @@ async def memory_hint_stream(request: MemoryHintRequest):
             request.cursor_char_position,
             request.start_chapter,
             request.lang,
+            request.use_setup_prefix,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

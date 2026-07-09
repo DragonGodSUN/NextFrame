@@ -6,10 +6,11 @@ import './StatusBar.css';
 
 interface Props {
   onSettingsOpen: () => void;
+  onSetupOpen: () => void;
   onMonitorOpen: () => void;
 }
 
-export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
+export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props) {
   const { settings, generating, theme } = useApp();
   const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
@@ -111,6 +112,9 @@ export function StatusBar({ onSettingsOpen, onMonitorOpen }: Props) {
         </button>
         <button className="nf-status-btn" onClick={toggleLang} title={i18n.language === 'zh-CN' ? 'Switch to English' : '切换到中文'}>
           {i18n.language === 'zh-CN' ? 'EN' : '中'}
+        </button>
+        <button className="nf-status-btn" onClick={onSetupOpen} title={t('statusBar.setup')}>
+          🧾
         </button>
         <button className="nf-status-btn" onClick={onSettingsOpen} title={t('statusBar.settings')}>
           ⚙️

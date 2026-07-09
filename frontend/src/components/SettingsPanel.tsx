@@ -53,9 +53,6 @@ export function SettingsPanel({ open, onClose }: Props) {
   const [llmLoading, setLlmLoading] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [revealing, setRevealing] = useState(false);
-  const [setupRaw, setSetupRaw] = useState('');
-  const [setupExists, setSetupExists] = useState(false);
-  const [setupLoading, setSetupLoading] = useState(false);
 
   // Load LLM config from backend when panel opens
   useEffect(() => {
@@ -85,24 +82,6 @@ export function SettingsPanel({ open, onClose }: Props) {
       .finally(() => setLlmLoading(false));
   }, [open, settings, settings.backendUrl]);
 
-  // Load project writing-settings (设定.md) when panel opens and a project is open
-  useEffect(() => {
-    if (!open || !settings.folderPath) {
-      setSetupRaw('');
-      setSetupExists(false);
-      return;
-    }
-    setSetupLoading(true);
-    getClient(settings.backendUrl)
-      .getProjectSettings(settings.folderPath, i18n.language)
-      .then((resp) => {
-        setSetupRaw(resp.raw || '');
-        setSetupExists(resp.exists);
-      })
-      .catch(() => { /* backend offline — leave editor empty */ })
-      .finally(() => setSetupLoading(false));
-  }, [open, settings.folderPath, settings.backendUrl, i18n.language]);
-
   if (!open) return null;
 
   const handleSave = async () => {
@@ -125,6 +104,9 @@ export function SettingsPanel({ open, onClose }: Props) {
         backupCount: local.backupCount,
         memoryContextMode: local.memoryContextMode,
         memoryStartChapter: local.memoryStartChapter,
+        setupPrefixHint: local.setupPrefixHint,
+        setupPrefixMemory: local.setupPrefixMemory,
+        setupPrefixDraft: local.setupPrefixDraft,
       });
     }
 
@@ -147,15 +129,6 @@ export function SettingsPanel({ open, onClose }: Props) {
         llm_draft_max_tokens: llm.llm_draft_max_tokens,
       });
     } catch { /* backend may be offline, skip */ }
-
-    // Persist project writing-settings (设定.md)
-    if (local.folderPath) {
-      try {
-        await getClient(settings.backendUrl)
-          .updateProjectSettings(local.folderPath, setupRaw, i18n.language);
-        setSetupExists(!!setupRaw.trim());
-      } catch { /* backend offline — keep local edit */ }
-    }
 
     dispatch({ type: 'SETTINGS_REPLACE', payload: local });
     resetClient(local.backendUrl);
@@ -180,6 +153,9 @@ export function SettingsPanel({ open, onClose }: Props) {
       backupCount: cfg.backupCount,
       memoryContextMode: cfg.memoryContextMode,
       memoryStartChapter: cfg.memoryStartChapter,
+      setupPrefixHint: cfg.setupPrefixHint,
+      setupPrefixMemory: cfg.setupPrefixMemory,
+      setupPrefixDraft: cfg.setupPrefixDraft,
     }));
   };
 
@@ -252,6 +228,9 @@ export function SettingsPanel({ open, onClose }: Props) {
                       backupCount: cfg.backupCount,
                       memoryContextMode: cfg.memoryContextMode,
                       memoryStartChapter: cfg.memoryStartChapter,
+                      setupPrefixHint: cfg.setupPrefixHint,
+                      setupPrefixMemory: cfg.setupPrefixMemory,
+                      setupPrefixDraft: cfg.setupPrefixDraft,
                     }));
                   } else {
                     update({ folderPath: fp });
@@ -310,26 +289,6 @@ export function SettingsPanel({ open, onClose }: Props) {
               </>
             )}
           </div>
-
-          {/* ── Writing setup (设定.md) — injected into draft / memory context ── */}
-          {local.folderPath && (
-            <div className="nf-setting-section">
-              <div className="nf-setting-section-title">
-                ✍️ {t('settings.setupTitle')}
-                {setupExists && <span className="nf-setup-badge">{t('settings.setupActive')}</span>}
-              </div>
-              <span className="nf-setting-desc">{t('settings.setupDesc')}</span>
-              <textarea
-                className="nf-setup-editor"
-                value={setupRaw}
-                onChange={(e) => setSetupRaw(e.target.value)}
-                placeholder={t('settings.setupPlaceholder') as string}
-                spellCheck={false}
-                disabled={setupLoading}
-                rows={10}
-              />
-            </div>
-          )}
 
           {/* ── LLM Connection ── */}
           <div className="nf-setting-section">

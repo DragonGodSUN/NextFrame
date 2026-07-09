@@ -19,6 +19,7 @@ obsidian-plugin/main.js.map
 # IDE
 .vscode/
 .reasonix/
+.zcode/
 .idea/
 
 # OS

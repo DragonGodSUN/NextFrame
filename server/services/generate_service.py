@@ -75,6 +75,7 @@ async def generate_draft(
     reasoning_effort: str = "high",
     llm_max_tokens: int = 2048,
     lang: str = "zh-CN",
+    use_setup_prefix: bool = True,
 ) -> dict:
     if not llm_api_key:
         raise RuntimeError("LLM API key is not configured.")
@@ -92,8 +93,8 @@ async def generate_draft(
     if total_tokens > MAX_CONTEXT_TOKENS:
         raise ValueError(f"Total tokens ({total_tokens}) exceed limit ({MAX_CONTEXT_TOKENS})")
 
-    settings = load_settings(folder_path)
-    context = _build_context(chapters, prefix=build_settings_prefix(settings))
+    prefix = build_settings_prefix(load_settings(folder_path)) if use_setup_prefix else ""
+    context = _build_context(chapters, prefix=prefix)
 
     # Fixed max_tokens per call (configured in .env).
     # In thinking mode, reasoning tokens eat the budget — triple it.

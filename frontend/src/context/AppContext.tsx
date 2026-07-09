@@ -38,6 +38,12 @@ export interface AppSettings {
   memoryContextMode: 'end' | 'cursor';
   /** Which chapter to start context from (1-based, 1 = from beginning) */
   memoryStartChapter: number;
+  /** Inject writing setup before normal hint context. */
+  setupPrefixHint: boolean;
+  /** Inject writing setup before memory-bank context. */
+  setupPrefixMemory: boolean;
+  /** Inject writing setup before draft context. */
+  setupPrefixDraft: boolean;
 }
 
 export type Theme = 'dark' | 'light';
@@ -80,6 +86,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backupCount: 10,
   memoryContextMode: 'end',
   memoryStartChapter: 1,
+  setupPrefixHint: false,
+  setupPrefixMemory: true,
+  setupPrefixDraft: true,
 };
 
 const initialState: AppState = {

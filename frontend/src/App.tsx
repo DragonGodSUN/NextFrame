@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch } from './context/AppContext';
-import { getClient } from './api/client';
 import { useSessionStats } from './hooks/useSessionStats';
 import { useEditor } from './hooks/useEditor';
 import { useFileManager } from './hooks/useFileManager';
@@ -11,6 +10,7 @@ import { useShortcuts } from './hooks/useShortcuts';
 import { loadProjectConfig, touchProject, getRecentProjects } from './api/projectStore';
 import { ConfirmModal } from './components/ConfirmModal';
 import { SettingsPanel } from './components/SettingsPanel';
+import { WritingSetupPanel } from './components/WritingSetupPanel';
 import { StatusBar } from './components/StatusBar';
 import { FileSidebar, type FileSidebarHandle } from './components/FileSidebar';
 import { DraftMonitor } from './components/DraftMonitor';
@@ -30,6 +30,7 @@ function App() {
   const dispatch = useDispatch();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
@@ -80,7 +81,10 @@ function App() {
       cfg.backupIntervalMin !== settings.backupIntervalMin ||
       cfg.backupCount !== settings.backupCount ||
       cfg.memoryContextMode !== settings.memoryContextMode ||
-      cfg.memoryStartChapter !== settings.memoryStartChapter
+      cfg.memoryStartChapter !== settings.memoryStartChapter ||
+      cfg.setupPrefixHint !== settings.setupPrefixHint ||
+      cfg.setupPrefixMemory !== settings.setupPrefixMemory ||
+      cfg.setupPrefixDraft !== settings.setupPrefixDraft
     ) {
       dispatch({
         type: 'SETTINGS_UPDATE',
@@ -93,6 +97,9 @@ function App() {
           backupCount: cfg.backupCount,
           memoryContextMode: cfg.memoryContextMode,
           memoryStartChapter: cfg.memoryStartChapter,
+          setupPrefixHint: cfg.setupPrefixHint,
+          setupPrefixMemory: cfg.setupPrefixMemory,
+          setupPrefixDraft: cfg.setupPrefixDraft,
         },
       });
     }
@@ -190,10 +197,17 @@ function App() {
         )}
       </div>
 
-      {!focusMode && <StatusBar onSettingsOpen={() => setSettingsOpen(true)} onMonitorOpen={() => setMonitorOpen(true)} />}
+      {!focusMode && (
+        <StatusBar
+          onSettingsOpen={() => setSettingsOpen(true)}
+          onSetupOpen={() => setSetupOpen(true)}
+          onMonitorOpen={() => setMonitorOpen(true)}
+        />
+      )}
 
       <ConfirmModal />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
       <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <DraftMonitor open={monitorOpen} onClose={() => setMonitorOpen(false)} />
