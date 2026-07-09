@@ -95,7 +95,7 @@ const initialState: AppState = {
 
 // ── Actions ──
 
-type Action =
+export type Action =
   | { type: 'SETTINGS_UPDATE'; payload: Partial<AppSettings> }
   | { type: 'SETTINGS_REPLACE'; payload: AppSettings }
   | { type: 'SCAN_RESULT'; payload: ScanResponse }
@@ -109,7 +109,7 @@ type Action =
   | { type: 'THEME_TOGGLE' }
   | { type: 'FOCUS_TOGGLE' };
 
-function reducer(state: AppState, action: Action): AppState {
+export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'SETTINGS_UPDATE':
       return { ...state, settings: { ...state.settings, ...action.payload } };

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FileInfo } from '@nextframe/shared';
 import { getClient } from '../api/client';
@@ -11,7 +11,16 @@ interface Props {
   onNewFile: () => void;
 }
 
-export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props) {
+/** Imperative handle the parent uses to force a file-list reload
+ *  (replacing the old `window.__nf_reload_files` global hack). */
+export interface FileSidebarHandle {
+  reloadFiles: () => void;
+}
+
+export const FileSidebar = forwardRef<FileSidebarHandle, Props>(function FileSidebar(
+  { currentFilePath, onFileSelect, onNewFile },
+  ref,
+) {
   const { settings } = useApp();
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -46,10 +55,9 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
     return () => clearInterval(timer);
   }, [settings.folderPath, loadFiles]);
 
-  useEffect(() => {
-    (window as any).__nf_reload_files = loadFiles;
-    return () => { delete (window as any).__nf_reload_files; };
-  }, [loadFiles]);
+  // Expose reloadFiles to the parent so App can trigger a refresh after
+  // save/new-file without relying on a window-polluted global.
+  useImperativeHandle(ref, () => ({ reloadFiles: () => { loadFiles(); } }), [loadFiles]);
 
   useEffect(() => {
     if (renaming && renameInputRef.current) {
@@ -151,4 +159,4 @@ export function FileSidebar({ currentFilePath, onFileSelect, onNewFile }: Props)
       </div>
     </div>
   );
-}
+});
