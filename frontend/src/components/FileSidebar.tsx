@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FileInfo } from '@nextframe/shared';
+import type { FileInfo, FileSaveResponse } from '@nextframe/shared';
 import { getClient } from '../api/client';
 import { useApp, useDispatch } from '../context/AppContext';
 import './FileSidebar.css';
@@ -9,6 +9,7 @@ interface Props {
   currentFilePath: string | null;
   onFileSelect: (file: FileInfo) => void;
   onNewFile: () => void;
+  onFileRenamed: (oldPath: string, file: FileInfo) => void;
 }
 
 /** Imperative handle the parent uses to force a file-list reload
@@ -18,7 +19,7 @@ export interface FileSidebarHandle {
 }
 
 export const FileSidebar = forwardRef<FileSidebarHandle, Props>(function FileSidebar(
-  { currentFilePath, onFileSelect, onNewFile },
+  { currentFilePath, onFileSelect, onNewFile, onFileRenamed },
   ref,
 ) {
   const { settings } = useApp();
@@ -76,10 +77,21 @@ export const FileSidebar = forwardRef<FileSidebarHandle, Props>(function FileSid
     try {
       const newName = renameValue.trim() + '.md';
       if (newName === renaming.split(/[\\/]/).pop()) { setRenaming(null); return; }
-      await fetch(`${settings.backendUrl}/api/files/rename`, {
+      const resp = await fetch(`${settings.backendUrl}/api/files/rename`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ file_path: renaming, new_name: newName }),
+      });
+      if (!resp.ok) throw new Error(await resp.text());
+      const data = (await resp.json()) as FileSaveResponse;
+      onFileRenamed(renaming, {
+        name: data.name,
+        stem: data.stem,
+        path: data.path,
+        index: 0,
+        char_count: data.char_count,
+        size_bytes: data.size_bytes,
+        modified: data.modified,
       });
       await loadFiles();
     } catch {

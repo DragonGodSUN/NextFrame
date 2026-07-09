@@ -157,11 +157,12 @@ def rename_file(file_path: str, new_name: str) -> dict:
 
     p.rename(new_path)
     stat = new_path.stat()
+    text = new_path.read_text(encoding="utf-8")
     return {
         "name": new_path.name,
         "stem": new_path.stem,
         "path": str(new_path),
-        "char_count": 0,
+        "char_count": len(text.replace("\n", "").replace(" ", "")),
         "size_bytes": stat.st_size,
         "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
     }

@@ -44,6 +44,12 @@ function App() {
 
   const { handleFileSelect, handleNewFile, saveFile } = useFileManager(editor, reloadFiles);
 
+  const handleFileRenamed = useCallback((oldPath: string, file: NonNullable<typeof editor.currentFile>) => {
+    if (editor.currentFile?.path === oldPath) {
+      editor.setCurrentFile(file);
+    }
+  }, [editor]);
+
   useAutoPersist(editor);
 
   const hint = useHintGeneration(editor, saveFile, mode);
@@ -158,6 +164,7 @@ function App() {
                 currentFilePath={editor.currentFile?.path ?? null}
                 onFileSelect={handleFileSelect}
                 onNewFile={handleNewFile}
+                onFileRenamed={handleFileRenamed}
               />
             )}
             <div className="nf-editor">
