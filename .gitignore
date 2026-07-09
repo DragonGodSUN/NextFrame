@@ -15,6 +15,7 @@ obsidian-plugin/*
 shared/dist/
 obsidian-plugin/main.js
 obsidian-plugin/main.js.map
+DESIGN.md
 
 # IDE
 .vscode/
