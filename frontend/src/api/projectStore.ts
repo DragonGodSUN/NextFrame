@@ -1,18 +1,21 @@
 /**
  * Per-project settings store.
  *
- * Structure:
+ * Structure (localStorage key "nextframe-settings"):
  *   {
  *     backendUrl: string;        // global
+ *     shortcutKey: string;       // global UI preference
+ *     hintStreaming: boolean;    // global UI preference
+ *     autoSaveIntervalMin: number; // global editor preference
  *     projects: {
  *       [folderPath]: {
- *         draftWordCount, temperature, showConfirm,
+ *         draftWordCount, hintWordCount, temperature, showConfirm,
+ *         backupIntervalMin, backupCount,
+ *         memoryContextMode, memoryStartChapter,
  *         lastOpened: timestamp,
  *       }
  *     }
  *   }
- *
- * Persisted to localStorage key "nextframe-settings".
  */
 
 export interface ProjectConfig {
@@ -20,28 +23,103 @@ export interface ProjectConfig {
   hintWordCount: number;
   temperature: number;
   showConfirm: boolean;
+  backupIntervalMin: number;
+  backupCount: number;
+  memoryContextMode: 'end' | 'cursor';
+  memoryStartChapter: number;
   lastOpened: number; // Date.now()
 }
 
-export interface SettingsStore {
+export interface GlobalConfig {
   backendUrl: string;
+  shortcutKey: string;
+  hintStreaming: boolean;
+  autoSaveIntervalMin: number;
+}
+
+export interface SettingsStore extends GlobalConfig {
   projects: Record<string, ProjectConfig>;
 }
 
 const STORAGE_KEY = 'nextframe-settings';
 
+const DEFAULT_GLOBAL: GlobalConfig = {
+  backendUrl: 'http://127.0.0.1:8001',
+  shortcutKey: 'F2',
+  hintStreaming: true,
+  autoSaveIntervalMin: 10,
+};
+
+const DEFAULT_PROJECT: Omit<ProjectConfig, 'lastOpened'> = {
+  draftWordCount: 3000,
+  hintWordCount: 100,
+  temperature: 1.2,
+  showConfirm: true,
+  backupIntervalMin: 30,
+  backupCount: 10,
+  memoryContextMode: 'end',
+  memoryStartChapter: 1,
+};
+
+function normalizeProjectConfig(existing: any): ProjectConfig {
+  // Migrate old hintTokens → hintWordCount
+  const hintWordCount = existing?.hintWordCount ?? existing?.hintTokens ?? DEFAULT_PROJECT.hintWordCount;
+  const mode = existing?.memoryContextMode;
+  return {
+    draftWordCount: existing?.draftWordCount ?? DEFAULT_PROJECT.draftWordCount,
+    hintWordCount,
+    temperature: existing?.temperature ?? DEFAULT_PROJECT.temperature,
+    showConfirm: existing?.showConfirm ?? DEFAULT_PROJECT.showConfirm,
+    backupIntervalMin: existing?.backupIntervalMin ?? DEFAULT_PROJECT.backupIntervalMin,
+    backupCount: existing?.backupCount ?? DEFAULT_PROJECT.backupCount,
+    memoryContextMode: mode === 'cursor' || mode === 'end' ? mode : DEFAULT_PROJECT.memoryContextMode,
+    memoryStartChapter: existing?.memoryStartChapter ?? DEFAULT_PROJECT.memoryStartChapter,
+    lastOpened: existing?.lastOpened ?? 0,
+  };
+}
+
 function loadStore(): SettingsStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw) as any;
+      const projects: Record<string, ProjectConfig> = {};
+      for (const [folderPath, cfg] of Object.entries(parsed.projects ?? {})) {
+        projects[folderPath] = normalizeProjectConfig(cfg);
+      }
+      return {
+        backendUrl: parsed.backendUrl ?? DEFAULT_GLOBAL.backendUrl,
+        shortcutKey: parsed.shortcutKey ?? DEFAULT_GLOBAL.shortcutKey,
+        hintStreaming: parsed.hintStreaming ?? DEFAULT_GLOBAL.hintStreaming,
+        autoSaveIntervalMin: parsed.autoSaveIntervalMin ?? DEFAULT_GLOBAL.autoSaveIntervalMin,
+        projects,
+      };
+    }
   } catch { /* ignore */ }
-  return { backendUrl: 'http://127.0.0.1:8001', projects: {} };
+  return { ...DEFAULT_GLOBAL, projects: {} };
 }
 
 function saveStore(store: SettingsStore) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch { /* quota exceeded */ }
+}
+
+/** Load global app preferences. */
+export function loadGlobalConfig(): GlobalConfig {
+  const store = loadStore();
+  return {
+    backendUrl: store.backendUrl,
+    shortcutKey: store.shortcutKey,
+    hintStreaming: store.hintStreaming,
+    autoSaveIntervalMin: store.autoSaveIntervalMin,
+  };
+}
+
+/** Save global app preferences. Partial patches preserve existing fields. */
+export function saveGlobalConfig(patch: Partial<GlobalConfig>) {
+  const store = loadStore();
+  saveStore({ ...store, ...patch });
 }
 
 /** Load global backend URL. */
@@ -51,41 +129,21 @@ export function loadBackendUrl(): string {
 
 /** Save global backend URL. */
 export function saveBackendUrl(url: string) {
-  const store = loadStore();
-  store.backendUrl = url;
-  saveStore(store);
+  saveGlobalConfig({ backendUrl: url });
 }
 
 /** Load project config for a given folder path. Returns defaults if not found. */
 export function loadProjectConfig(folderPath: string): ProjectConfig {
   const store = loadStore();
-  const existing = store.projects[folderPath] as any;
-  if (existing) {
-    // Migrate old hintTokens → hintWordCount
-    if (existing.hintTokens !== undefined && existing.hintWordCount === undefined) {
-      existing.hintWordCount = existing.hintTokens;
-    }
-    return {
-      draftWordCount: existing.draftWordCount ?? 3000,
-      hintWordCount: existing.hintWordCount ?? 100,
-      temperature: existing.temperature ?? 1.2,
-      showConfirm: existing.showConfirm ?? true,
-      lastOpened: existing.lastOpened ?? 0,
-    };
-  }
-  return {
-    draftWordCount: 3000,
-    hintWordCount: 100,
-    temperature: 1.2,
-    showConfirm: true,
-    lastOpened: 0,
-  };
+  return normalizeProjectConfig(store.projects[folderPath]);
 }
 
 /** Save project config and bump lastOpened timestamp. */
-export function saveProjectConfig(folderPath: string, config: Omit<ProjectConfig, 'lastOpened'>) {
+export function saveProjectConfig(folderPath: string, config: Partial<Omit<ProjectConfig, 'lastOpened'>>) {
   const store = loadStore();
+  const current = loadProjectConfig(folderPath);
   store.projects[folderPath] = {
+    ...current,
     ...config,
     lastOpened: Date.now(),
   };
@@ -95,17 +153,11 @@ export function saveProjectConfig(folderPath: string, config: Omit<ProjectConfig
 /** Bump lastOpened for a project (call on open/switch). */
 export function touchProject(folderPath: string) {
   const store = loadStore();
-  if (store.projects[folderPath]) {
-    store.projects[folderPath].lastOpened = Date.now();
-  } else {
-    store.projects[folderPath] = {
-      draftWordCount: 3000,
-      hintWordCount: 100,
-      temperature: 1.2,
-      showConfirm: true,
-      lastOpened: Date.now(),
-    };
-  }
+  const current = normalizeProjectConfig(store.projects[folderPath]);
+  store.projects[folderPath] = {
+    ...current,
+    lastOpened: Date.now(),
+  };
   saveStore(store);
 }
 
@@ -113,7 +165,7 @@ export function touchProject(folderPath: string) {
 export function getRecentProjects(): Array<{ folderPath: string } & ProjectConfig> {
   const store = loadStore();
   return Object.entries(store.projects)
-    .map(([folderPath, cfg]) => ({ folderPath, ...cfg }))
+    .map(([folderPath, cfg]) => ({ folderPath, ...normalizeProjectConfig(cfg) }))
     .sort((a, b) => b.lastOpened - a.lastOpened);
 }
 

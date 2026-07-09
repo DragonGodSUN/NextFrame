@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
 import {
-  saveBackendUrl,
+  saveGlobalConfig,
   saveProjectConfig,
   getRecentProjects,
   removeProject,
@@ -107,7 +107,12 @@ export function SettingsPanel({ open, onClose }: Props) {
 
   const handleSave = async () => {
     // Persist global settings
-    saveBackendUrl(local.backendUrl);
+    saveGlobalConfig({
+      backendUrl: local.backendUrl,
+      shortcutKey: local.shortcutKey,
+      hintStreaming: local.hintStreaming,
+      autoSaveIntervalMin: local.autoSaveIntervalMin,
+    });
 
     // Persist per-project settings
     if (local.folderPath) {
@@ -116,6 +121,10 @@ export function SettingsPanel({ open, onClose }: Props) {
         hintWordCount: local.hintWordCount,
         temperature: local.temperature,
         showConfirm: local.showConfirm,
+        backupIntervalMin: local.backupIntervalMin,
+        backupCount: local.backupCount,
+        memoryContextMode: local.memoryContextMode,
+        memoryStartChapter: local.memoryStartChapter,
       });
     }
 
@@ -164,8 +173,13 @@ export function SettingsPanel({ open, onClose }: Props) {
       ...prev,
       folderPath,
       draftWordCount: cfg.draftWordCount,
+      hintWordCount: cfg.hintWordCount,
       temperature: cfg.temperature,
       showConfirm: cfg.showConfirm,
+      backupIntervalMin: cfg.backupIntervalMin,
+      backupCount: cfg.backupCount,
+      memoryContextMode: cfg.memoryContextMode,
+      memoryStartChapter: cfg.memoryStartChapter,
     }));
   };
 
@@ -231,8 +245,13 @@ export function SettingsPanel({ open, onClose }: Props) {
                       ...prev,
                       folderPath: fp,
                       draftWordCount: cfg.draftWordCount,
+                      hintWordCount: cfg.hintWordCount,
                       temperature: cfg.temperature,
                       showConfirm: cfg.showConfirm,
+                      backupIntervalMin: cfg.backupIntervalMin,
+                      backupCount: cfg.backupCount,
+                      memoryContextMode: cfg.memoryContextMode,
+                      memoryStartChapter: cfg.memoryStartChapter,
                     }));
                   } else {
                     update({ folderPath: fp });

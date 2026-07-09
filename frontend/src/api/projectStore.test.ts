@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   loadBackendUrl,
   saveBackendUrl,
+  loadGlobalConfig,
+  saveGlobalConfig,
   loadProjectConfig,
   saveProjectConfig,
   touchProject,
@@ -13,14 +15,34 @@ import {
 
 // ── backendUrl (global, not per-project) ──
 
-describe('backendUrl', () => {
+describe('backendUrl / global config', () => {
   it('defaults to 8001 when unset', () => {
     expect(loadBackendUrl()).toBe('http://127.0.0.1:8001');
   });
 
-  it('persists after save', () => {
+  it('persists backendUrl after save', () => {
     saveBackendUrl('http://192.168.1.1:9000');
     expect(loadBackendUrl()).toBe('http://192.168.1.1:9000');
+  });
+
+  it('loads global defaults for newly persisted fields', () => {
+    expect(loadGlobalConfig()).toEqual({
+      backendUrl: 'http://127.0.0.1:8001',
+      shortcutKey: 'F2',
+      hintStreaming: true,
+      autoSaveIntervalMin: 10,
+    });
+  });
+
+  it('saveGlobalConfig patches fields and preserves backendUrl', () => {
+    saveBackendUrl('http://keep:1');
+    saveGlobalConfig({ shortcutKey: 'F4', hintStreaming: false, autoSaveIntervalMin: 3 });
+    expect(loadGlobalConfig()).toEqual({
+      backendUrl: 'http://keep:1',
+      shortcutKey: 'F4',
+      hintStreaming: false,
+      autoSaveIntervalMin: 3,
+    });
   });
 });
 
@@ -33,6 +55,10 @@ describe('loadProjectConfig', () => {
     expect(cfg.hintWordCount).toBe(100);
     expect(cfg.temperature).toBe(1.2);
     expect(cfg.showConfirm).toBe(true);
+    expect(cfg.backupIntervalMin).toBe(30);
+    expect(cfg.backupCount).toBe(10);
+    expect(cfg.memoryContextMode).toBe('end');
+    expect(cfg.memoryStartChapter).toBe(1);
     expect(cfg.lastOpened).toBe(0);
   });
 
@@ -43,12 +69,20 @@ describe('loadProjectConfig', () => {
       hintWordCount: 150,
       temperature: 1.5,
       showConfirm: false,
+      backupIntervalMin: 15,
+      backupCount: 5,
+      memoryContextMode: 'cursor',
+      memoryStartChapter: 3,
     });
     const cfg = loadProjectConfig(fp);
     expect(cfg.draftWordCount).toBe(5000);
     expect(cfg.hintWordCount).toBe(150);
     expect(cfg.temperature).toBe(1.5);
     expect(cfg.showConfirm).toBe(false);
+    expect(cfg.backupIntervalMin).toBe(15);
+    expect(cfg.backupCount).toBe(5);
+    expect(cfg.memoryContextMode).toBe('cursor');
+    expect(cfg.memoryStartChapter).toBe(3);
     expect(cfg.lastOpened).toBeGreaterThan(0);
   });
 
@@ -66,6 +100,28 @@ describe('loadProjectConfig', () => {
 
     const cfg = loadProjectConfig('C:\\old');
     expect(cfg.hintWordCount).toBe(80);
+  });
+
+  it('fills defaults for old project configs missing new fields', () => {
+    localStorage.setItem('nextframe-settings', JSON.stringify({
+      backendUrl: 'http://x',
+      projects: {
+        'C:\\old-schema': {
+          draftWordCount: 4000,
+          hintWordCount: 90,
+          temperature: 1.1,
+          showConfirm: false,
+          lastOpened: 123,
+        },
+      },
+    }));
+
+    const cfg = loadProjectConfig('C:\\old-schema');
+    expect(cfg.draftWordCount).toBe(4000);
+    expect(cfg.backupIntervalMin).toBe(30);
+    expect(cfg.backupCount).toBe(10);
+    expect(cfg.memoryContextMode).toBe('end');
+    expect(cfg.memoryStartChapter).toBe(1);
   });
 });
 

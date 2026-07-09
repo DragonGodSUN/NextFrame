@@ -76,7 +76,11 @@ function App() {
       cfg.draftWordCount !== settings.draftWordCount ||
       cfg.hintWordCount !== settings.hintWordCount ||
       cfg.temperature !== settings.temperature ||
-      cfg.showConfirm !== settings.showConfirm
+      cfg.showConfirm !== settings.showConfirm ||
+      cfg.backupIntervalMin !== settings.backupIntervalMin ||
+      cfg.backupCount !== settings.backupCount ||
+      cfg.memoryContextMode !== settings.memoryContextMode ||
+      cfg.memoryStartChapter !== settings.memoryStartChapter
     ) {
       dispatch({
         type: 'SETTINGS_UPDATE',
@@ -85,6 +89,10 @@ function App() {
           hintWordCount: cfg.hintWordCount,
           temperature: cfg.temperature,
           showConfirm: cfg.showConfirm,
+          backupIntervalMin: cfg.backupIntervalMin,
+          backupCount: cfg.backupCount,
+          memoryContextMode: cfg.memoryContextMode,
+          memoryStartChapter: cfg.memoryStartChapter,
         },
       });
     }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useReducer, type ReactNode } from 'react';
 import type { ScanResponse } from '@nextframe/shared';
-import { loadBackendUrl } from '../api/projectStore';
+import { loadGlobalConfig } from '../api/projectStore';
 
 // ── Theme persistence ──
 const THEME_KEY = 'nextframe-theme';
@@ -64,16 +64,18 @@ export interface AppState {
   toast: string | { key: string; values?: Record<string, string | number> } | null;
 }
 
+const GLOBAL_CONFIG = loadGlobalConfig();
+
 export const DEFAULT_SETTINGS: AppSettings = {
-  backendUrl: loadBackendUrl(),
+  backendUrl: GLOBAL_CONFIG.backendUrl,
   draftWordCount: 3000,
   temperature: 1.2,
   showConfirm: true,
   folderPath: '',
   hintWordCount: 100,
-  hintStreaming: true,
-  shortcutKey: 'F2',
-  autoSaveIntervalMin: 10,
+  hintStreaming: GLOBAL_CONFIG.hintStreaming,
+  shortcutKey: GLOBAL_CONFIG.shortcutKey,
+  autoSaveIntervalMin: GLOBAL_CONFIG.autoSaveIntervalMin,
   backupIntervalMin: 30,
   backupCount: 10,
   memoryContextMode: 'end',
