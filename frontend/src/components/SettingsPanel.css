@@ -216,3 +216,34 @@
   border-top: 1px solid var(--nf-border);
   flex-shrink: 0;
 }
+
+/* ── Writing setup editor ── */
+.nf-setup-badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--nf-accent);
+  background: var(--nf-bg);
+  border: 1px solid var(--nf-accent);
+  border-radius: 8px;
+  vertical-align: middle;
+}
+.nf-setup-editor {
+  width: 100%;
+  min-height: 200px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  font-family: 'Consolas', 'Cascadia Code', 'Menlo', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--nf-text-primary);
+  background: var(--nf-bg);
+  border: 1px solid var(--nf-border);
+  border-radius: 4px;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.nf-setup-editor:focus { border-color: var(--nf-accent); }
+.nf-setup-editor:disabled { opacity: 0.5; cursor: progress; }

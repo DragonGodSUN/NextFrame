@@ -9,6 +9,7 @@ from models.generate import HintRequest, HintResponse, MemoryHintRequest
 from services.hint_service import generate_hint
 from services.config_service import load_config
 from services.scan_service import scan_folder
+from services.settings_service import build_settings_prefix, load_settings
 
 router = APIRouter(prefix="/api/hint", tags=["hint"])
 
@@ -91,6 +92,14 @@ def _build_memory_context(
             last_chapter = context[sep_idx + len(sep):]
             last_chapter = last_chapter[:cursor_char_position]
             context = before + last_chapter
+
+    # Prepend the project setup (characters/style/world) as a stable prefix.
+    # Done after cursor truncation so the setup is never partially cut, and
+    # kept first so it benefits from the LLM prompt cache.
+    settings = load_settings(folder_path)
+    prefix = build_settings_prefix(settings)
+    if prefix:
+        context = prefix + context
 
     # Print cache fingerprint
     fingerprint = hashlib.sha256(context[:512].encode()).hexdigest()[:12]

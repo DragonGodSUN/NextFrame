@@ -13,6 +13,7 @@ from models.config import ConfigData
 from models.scan import ChapterInfo
 from services.llm_client import LLMClient, LLMError
 from services.scan_service import scan_folder
+from services.settings_service import build_settings_prefix, load_settings
 from services.prompt_service import get_prompt
 
 # Kept as module-level constants because stream_router imports them.
@@ -23,12 +24,18 @@ DRAFT_DIR_NAME = "_续写草稿"
 logger = logging.getLogger(__name__)
 
 
-def _build_context(chapters: list[ChapterInfo]) -> str:
+def _build_context(chapters: list[ChapterInfo], prefix: str = "") -> str:
     parts: list[str] = []
     for ch in chapters:
         text = Path(ch.path).read_text(encoding="utf-8")
         parts.append(f"# {ch.name}\n\n{text}")
-    return "\n\n---\n\n".join(parts)
+    body = "\n\n---\n\n".join(parts)
+    # Prepend the project setup (characters/style/world) as a stable prefix.
+    # Keeping it first maximises DeepSeek disk-cache hits since the setup
+    # rarely changes between generations.
+    if prefix:
+        return prefix + body
+    return body
 
 
 def _generate_filename(chapters: list[ChapterInfo]) -> str:
@@ -85,7 +92,8 @@ async def generate_draft(
     if total_tokens > MAX_CONTEXT_TOKENS:
         raise ValueError(f"Total tokens ({total_tokens}) exceed limit ({MAX_CONTEXT_TOKENS})")
 
-    context = _build_context(chapters)
+    settings = load_settings(folder_path)
+    context = _build_context(chapters, prefix=build_settings_prefix(settings))
 
     # Fixed max_tokens per call (configured in .env).
     # In thinking mode, reasoning tokens eat the budget — triple it.

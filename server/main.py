@@ -26,6 +26,7 @@ from routers.system_router import router as system_router
 from routers.hints_router import router as hints_router
 from routers.project_router import router as project_router
 from routers.backup_router import router as backup_router
+from routers.settings_router import router as settings_router
 
 app = FastAPI(
     title="NextFrame API",
@@ -54,6 +55,7 @@ app.include_router(system_router)
 app.include_router(hints_router)
 app.include_router(project_router)
 app.include_router(backup_router)
+app.include_router(settings_router)
 
 
 @app.get("/api/health")

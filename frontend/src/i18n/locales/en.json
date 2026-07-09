@@ -131,6 +131,10 @@
     "tempCreative": "Creative",
     "tempWild": "Wild",
     "confirmBeforeDraft": "Confirm before draft generation",
+    "setupTitle": "Writing Setup",
+    "setupActive": "active",
+    "setupDesc": "Describe characters, world-building, style, taboo words, etc. This is injected as a stable prefix into the draft / memory-bank context and benefits from LLM cache hits. Saved to .nextframe/设定.md in the project folder.",
+    "setupPlaceholder": "# Characters\nProtagonist: personality, background...\n\n# Style\nShort sentences, rich environmental description\n\n# World-building\n...",
     "reset": "Reset Defaults",
     "save": "Save"
   },

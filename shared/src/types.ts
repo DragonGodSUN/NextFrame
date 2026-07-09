@@ -153,6 +153,23 @@ export interface HintResponse {
   cache_miss_tokens: number;
 }
 
+// ── Project Writing Settings (`.nextframe/设定.md`) ──
+
+export interface ProjectSettingsResponse {
+  status: string;
+  folder_path: string;
+  raw: string;
+  exists: boolean;
+  meta: Record<string, unknown>;
+  body: string;
+}
+
+export interface ProjectSettingsRequest {
+  folder_path: string;
+  raw: string;
+  lang: string;
+}
+
 export enum ApiErrorCode {
   TIMEOUT = 'TIMEOUT',
   NETWORK = 'NETWORK',

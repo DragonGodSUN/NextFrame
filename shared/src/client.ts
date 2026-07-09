@@ -22,6 +22,8 @@ import type {
   HintRequest,
   HintResponse,
   MemoryHintRequest,
+  ProjectSettingsResponse,
+  ProjectSettingsRequest,
 } from './types';
 import { NextFrameApiError, ApiErrorCode } from './types';
 
@@ -129,6 +131,19 @@ export class NextFrameClient {
       lang,
     };
     return this.post<HintResponse>('/api/hint/memory', body);
+  }
+
+  // ── Project Writing Settings ──
+
+  async getProjectSettings(folderPath: string, lang = 'zh-CN'): Promise<ProjectSettingsResponse> {
+    return this.get<ProjectSettingsResponse>(
+      `/api/projects/settings?folder_path=${encodeURIComponent(folderPath)}&lang=${encodeURIComponent(lang)}`,
+    );
+  }
+
+  async updateProjectSettings(folderPath: string, raw: string, lang = 'zh-CN'): Promise<ProjectSettingsResponse> {
+    const body: ProjectSettingsRequest = { folder_path: folderPath, raw, lang };
+    return this.put<ProjectSettingsResponse>('/api/projects/settings', body);
   }
 
   // ── Internal HTTP helpers ──

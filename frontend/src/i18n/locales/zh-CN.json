@@ -131,6 +131,10 @@
     "tempCreative": "创意发散",
     "tempWild": "狂野随机",
     "confirmBeforeDraft": "草稿生成前进行确认",
+    "setupTitle": "写作设定",
+    "setupActive": "已启用",
+    "setupDesc": "填写角色、世界观、文风、禁忌词等。该内容会作为稳定前缀注入草稿/记忆库模式的上下文，并受益于 LLM 缓存命中。保存为项目文件夹下的 .nextframe/设定.md。",
+    "setupPlaceholder": "# 角色\n主角：性格、背景……\n\n# 文风\n短句为主，多用环境描写\n\n# 世界观\n……",
     "reset": "恢复默认",
     "save": "保存"
   },
