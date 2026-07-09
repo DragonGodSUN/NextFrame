@@ -31,7 +31,7 @@ from routers.settings_router import router as settings_router
 app = FastAPI(
     title="NextFrame API",
     description="Backend service for the NextFrame writing assistant",
-    version="0.1.9-beta",
+    version="0.3.0-beta",
 )
 
 # Allow all local origins — this service binds to 127.0.0.1 only
@@ -60,7 +60,7 @@ app.include_router(settings_router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "version": "0.1.9-beta", "pid": os.getpid()}
+    return {"status": "ok", "version": "0.3.0-beta", "pid": os.getpid()}
 
 
 @app.post("/api/shutdown")

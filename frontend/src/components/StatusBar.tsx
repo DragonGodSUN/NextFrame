@@ -119,7 +119,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
         <button className="nf-status-btn" onClick={onSettingsOpen} title={t('statusBar.settings')}>
           ⚙️
         </button>
-        <span className="nf-status-version">beta 0.1.9</span>
+        <span className="nf-status-version">beta-0.3.0</span>
       </div>
     </div>
   );
