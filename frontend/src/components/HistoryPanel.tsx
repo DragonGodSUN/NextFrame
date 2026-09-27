@@ -114,7 +114,7 @@ export function HistoryPanel({ open, onClose }: Props) {
             <div className="nf-hist-detail">
               <button className="nf-hist-back" onClick={() => setSelectedHint(null)}>{t('historyPanel.back')}</button>
               <div className="nf-hist-dmeta">
-                {parseHintTime(selectedHint.name, selectedHint.modified)} · {extractMode(selectedHint.content) === 'draft' ? '📄' : '💡'}
+                {parseHintTime(selectedHint.name, selectedHint.modified)} · {extractMode(selectedHint.content) === 'draft' ? '📄' : extractMode(selectedHint.content) === 'guide' ? '🧭' : '💡'}
               </div>
               <div className="nf-hist-dctx">{t('historyPanel.context')}：{extractContext(hintContent)}</div>
               {extractReasoning(hintContent) && (
@@ -155,7 +155,7 @@ export function HistoryPanel({ open, onClose }: Props) {
               <div key={h.path} className="nf-hist-item" onClick={() => openHint(h)}>
                 <div className="nf-hist-itime">{parseHintTime(h.name, h.modified)}</div>
                 <div className="nf-hist-ipreview">{extractHintText(h.content).slice(0, 80)}</div>
-                <div className="nf-hist-imeta">{extractMode(h.content) === 'draft' ? '📄' : '💡'} · {h.preview.slice(0, 40)}</div>
+                <div className="nf-hist-imeta">{extractMode(h.content) === 'draft' ? '📄' : extractMode(h.content) === 'guide' ? '🧭' : '💡'} · {h.preview.slice(0, 40)}</div>
               </div>
             ))
           )}

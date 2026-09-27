@@ -39,13 +39,13 @@ SETTINGS_DIR = ".nextframe"
 SETTINGS_FILENAME = "设定.md"
 SETTINGS_HEADER_ZH = (
     "# 本项目写作设定\n"
-    "# 在下方填写角色、世界观、文风、禁忌词等。该内容会作为上下文前缀注入草稿/记忆库模式。\n"
+    "# 在下方填写角色、世界观、文风、禁忌词等。该内容会作为上下文前缀注入草稿/全文输入模式。\n"
     "# ---\n\n"
 )
 SETTINGS_HEADER_EN = (
     "# Project writing setup\n"
     "# Describe characters, world-building, style, taboos below. This is injected as a\n"
-    "# context prefix for draft / memory-bank mode.\n"
+    "# context prefix for draft / full-text mode.\n"
     "# ---\n\n"
 )
 

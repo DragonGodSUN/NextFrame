@@ -8,8 +8,9 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { useHintGeneration, type EditorMode } from './useHintGeneration';
-import { AppProvider, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
+import { AppProvider, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import type { UseEditorResult } from './useEditor';
 import type { FileInfo } from '@nextframe/shared';
 
@@ -49,6 +50,24 @@ function makeWrapper(settingsOverrides: Partial<AppSettings> = {}) {
     } : {},
   }));
   return { wrapper: ({ children }: any) => <AppProvider>{children}</AppProvider>, settings };
+}
+
+/** Patch AppSettings after mount (AppProvider takes no initial-state props). */
+function SettingsPatcher({ patch }: { patch: Partial<AppSettings> }) {
+  const dispatch = useDispatch();
+  useEffect(() => { dispatch({ type: 'SETTINGS_UPDATE', payload: patch }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+function makeWrapperWithSettings(patch: Partial<AppSettings>) {
+  return {
+    wrapper: ({ children }: any) => (
+      <AppProvider>
+        <SettingsPatcher patch={patch} />
+        {children}
+      </AppProvider>
+    ),
+  };
 }
 
 function mockFetchResponse(body: any, ok = true) {
@@ -162,6 +181,91 @@ describe('useHintGeneration: draft mode', () => {
         wrapper: makeWrapper({ folderPath: '' }).wrapper,
         initialProps: { mode: 'draft' as EditorMode },
       },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    expect((global as any).fetch).not.toHaveBeenCalled();
+  });
+});
+
+// ── Dispatch: guide mode ──
+
+describe('useHintGeneration: guide mode', () => {
+  it('returns early with guidance empty text when context too short (cursor flavor)', async () => {
+    const editor = mockEditor({ editorText: 'a' }); // 1 char < 2 threshold
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      {
+        wrapper: makeWrapper().wrapper,
+        initialProps: { mode: 'guide' as EditorMode },
+      },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    expect(result.current.hintText).toBe('guideCard.empty');
+    expect((global as any).fetch).not.toHaveBeenCalled();
+  });
+
+  it('calls the guidance endpoint (cursor flavor, non-streaming)', async () => {
+    const editor = mockEditor({ editorText: '一段足够长的上下文文字' });
+    const fetchMock = mockFetchResponse({
+      hint_text: '1. 建议一\n2. 建议二',
+      reasoning_text: '',
+      tokens_used: 10,
+      cache_hit_tokens: 0,
+      cache_miss_tokens: 0,
+    });
+    (global as any).fetch = fetchMock;
+
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      {
+        wrapper: makeWrapper().wrapper,
+        initialProps: { mode: 'guide' as EditorMode },
+      },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    // Dispatch contract: exactly one call, to the guidance endpoint (not memory).
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/api/hint/guidance');
+    expect(url).not.toContain('/memory');
+  });
+
+  it('routes to the memory endpoint when guideContextMode is memory', async () => {
+    const editor = mockEditor({ editorText: 'x', currentFile: A_FILE });
+    const fetchMock = mockFetchResponse({
+      hint_text: '1. 建议',
+      reasoning_text: '',
+      tokens_used: 5,
+      cache_hit_tokens: 0,
+      cache_miss_tokens: 0,
+    });
+    (global as any).fetch = fetchMock;
+
+    const { wrapper } = makeWrapperWithSettings({ guideContextMode: 'memory', folderPath: 'C:\\novel' });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'guide' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/hint/guidance/memory');
+  });
+
+  it('guards (no backend call) in memory flavor when folder missing', async () => {
+    const editor = mockEditor({ currentFile: A_FILE });
+    const { wrapper } = makeWrapperWithSettings({ guideContextMode: 'memory' }); // folderPath stays ''
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'guide' as EditorMode } },
     );
 
     await act(async () => { await result.current.trigger(); });

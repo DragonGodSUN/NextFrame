@@ -20,12 +20,14 @@ _ERRORS = {
         "file_not_in_project": "当前文件不在项目文件夹中",
         "invalid_chapter_prefix": "当前文件缺少合法章节编号，请将文件重命名为 00001_名称.md 格式",
         "empty_context": "上下文为空，无法生成续写",
+        "empty_guide": "上下文为空，无法生成写作指导",
     },
     "en": {
         "no_chapters": "No chapter files found in project folder (files must be named like 00001_)",
         "file_not_in_project": "Current file is not in the project folder",
         "invalid_chapter_prefix": "Current file lacks a valid chapter number prefix — rename to 00001_name.md format",
         "empty_context": "Context is empty, cannot generate continuation",
+        "empty_guide": "Context is empty, cannot generate writing guidance",
     },
 }
 
@@ -127,6 +129,97 @@ async def memory_hint(request: MemoryHintRequest):
             raise ValueError(_err(request.lang, "empty_context"))
 
         key = "memory_thinking" if cfg.thinking_enabled else "memory"
+        result = await generate_hint(
+            context=context,
+            temperature=request.temperature,
+            hint_word_count=request.hint_word_count,
+            llm_api_url=cfg.llm_api_url,
+            llm_api_key=cfg.llm_api_key,
+            llm_model=cfg.llm_model,
+            thinking_enabled=cfg.thinking_enabled,
+            reasoning_effort=cfg.reasoning_effort,
+            llm_max_tokens=cfg.llm_max_tokens,
+            lang=request.lang,
+            skip_trim=True,
+            prompt_key=key,
+            prompt_kwargs={"chapters": chapters_used},
+        )
+        return HintResponse(
+            status="ok",
+            hint_text=result["hint_text"],
+            reasoning_text=result.get("reasoning_text", ""),
+            tokens_used=result["tokens_used"],
+            cache_hit_tokens=result.get("cache_hit_tokens", 0),
+            cache_miss_tokens=result.get("cache_miss_tokens", 0),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        msg = str(e)
+        if "API error" in msg:
+            raise HTTPException(status_code=502, detail=msg)
+        raise HTTPException(status_code=500, detail=msg)
+
+
+# ── Guidance mode: writing suggestions instead of prose continuation ──
+
+
+@router.post("/guidance", response_model=HintResponse)
+async def guidance(request: HintRequest):
+    cfg = load_config()
+    try:
+        context = request.context
+        if request.use_setup_prefix and request.folder_path:
+            prefix = build_settings_prefix(load_settings(request.folder_path))
+            if prefix:
+                context = prefix + context
+        key = "guidance_thinking" if cfg.thinking_enabled else "guidance"
+        result = await generate_hint(
+            context=context,
+            temperature=request.temperature,
+            hint_word_count=request.hint_word_count,
+            llm_api_url=cfg.llm_api_url,
+            llm_api_key=cfg.llm_api_key,
+            llm_model=cfg.llm_model,
+            thinking_enabled=cfg.thinking_enabled,
+            reasoning_effort=cfg.reasoning_effort,
+            llm_max_tokens=cfg.llm_max_tokens,
+            lang=request.lang,
+            prompt_key=key,
+        )
+        return HintResponse(
+            status="ok",
+            hint_text=result["hint_text"],
+            reasoning_text=result.get("reasoning_text", ""),
+            tokens_used=result["tokens_used"],
+            cache_hit_tokens=result.get("cache_hit_tokens", 0),
+            cache_miss_tokens=result.get("cache_miss_tokens", 0),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        msg = str(e)
+        if "API error" in msg:
+            raise HTTPException(status_code=502, detail=msg)
+        raise HTTPException(status_code=500, detail=msg)
+
+
+@router.post("/guidance/memory", response_model=HintResponse)
+async def guidance_memory(request: MemoryHintRequest):
+    cfg = load_config()
+    try:
+        context, chapters_used = _build_memory_context(
+            request.folder_path,
+            request.current_file_path,
+            request.cursor_char_position,
+            request.start_chapter,
+            request.lang,
+            request.use_setup_prefix,
+        )
+        if not context.strip():
+            raise ValueError(_err(request.lang, "empty_guide"))
+
+        key = "guidance_memory_thinking" if cfg.thinking_enabled else "guidance_memory"
         result = await generate_hint(
             context=context,
             temperature=request.temperature,

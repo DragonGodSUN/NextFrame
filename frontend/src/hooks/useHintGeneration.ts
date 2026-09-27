@@ -1,15 +1,15 @@
 /**
- * Hint / draft generation hook — owns the F2 trigger and its three-mode
- * dispatch (hint / memory / draft), plus the hint card state.
+ * Hint / draft generation hook — owns the F2 trigger and its four-mode
+ * dispatch (hint / memory / guide / draft), plus the hint card state.
  *
  * Extracted from App.tsx:236-493 (handleF2). Behaviour is preserved
  * verbatim — only the shape changes (one function → internal private
- * functions runHintMode / runMemoryMode / runDraftMode).
+ * functions runHintMode / runMemoryMode / runGuideMode / runDraftMode).
  *
  * Inputs:
  *   - editor     : editor domain (text, ref, dirty, setEditorText)
  *   - saveFile   : from useFileManager, used to flush before generation
- *   - mode       : 'hint' | 'memory' | 'draft'
+ *   - mode       : 'hint' | 'memory' | 'guide' | 'draft'
  *
  * Outputs:
  *   - trigger()  : the F2 handler (debounced, guards on loading)
@@ -25,7 +25,7 @@ import { streamFromBackend } from '../api/stream';
 import { useApp, useDispatch } from '../context/AppContext';
 import type { UseEditorResult } from './useEditor';
 
-export type EditorMode = 'draft' | 'hint' | 'memory';
+export type EditorMode = 'draft' | 'guide' | 'hint' | 'memory';
 
 export interface UseHintGenerationResult {
   trigger: () => Promise<void>;
@@ -251,6 +251,145 @@ export function useHintGeneration(
     }
   }, [editor, settings, i18n.language, t, dispatch, saveFile]);
 
+  // ── Guidance mode: writing suggestions instead of prose continuation ──
+  // Two context flavors, chosen in QuickParams (guideContextMode):
+  //   'cursor' — selection wins, else text before the caret (server trims to 4000)
+  //   'memory' — preceding chapters via the memory-context builder on the server
+  const runGuideMode = useCallback(async () => {
+    const useMemory = settings.guideContextMode === 'memory';
+
+    if (useMemory) {
+      if (!settings.folderPath) {
+        dispatch({ type: 'SET_TOAST', payload: { key: 'toast.noFolder' } });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        return;
+      }
+      if (!editor.currentFile) {
+        dispatch({ type: 'SET_TOAST', payload: { key: 'toast.noFile' } });
+        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+        return;
+      }
+      if (editor.dirty && editor.currentFile) {
+        await saveFile(editor.currentFile.path, editor.editorText);
+      }
+    }
+
+    setHintLoading(true);
+    setHintText('');
+    setHintReasoning('');
+
+    const ta = editor.editorRef.current;
+    const start = ta?.selectionStart ?? 0;
+    const end = ta?.selectionEnd ?? editor.editorText.length;
+    const context = useMemory
+      ? ''
+      : (start !== end
+        ? editor.editorText.slice(start, end).trim()
+        : editor.editorText.slice(0, end).trim() || ' ');
+
+    if (!useMemory && context.trim().length < 2) {
+      setHintText(t('guideCard.empty'));
+      setHintLoading(false);
+      return;
+    }
+
+    const historyContext = useMemory ? editor.currentFile!.name : context.slice(-200);
+    const cursorPos = settings.memoryContextMode === 'cursor'
+      ? (ta?.selectionEnd ?? editor.editorText.length)
+      : null;
+
+    if (settings.hintStreaming) {
+      streamFromBackend(
+        `${settings.backendUrl}${useMemory ? '/api/hint/guidance/memory/stream' : '/api/hint/guidance/stream'}`,
+        useMemory
+          ? {
+              folder_path: settings.folderPath,
+              current_file_path: editor.currentFile!.path,
+              cursor_char_position: cursorPos,
+              start_chapter: settings.memoryStartChapter,
+              temperature: settings.temperature,
+              hint_word_count: settings.hintWordCount,
+              lang: i18n.language,
+              use_setup_prefix: settings.setupPrefixMemory,
+            }
+          : {
+              context,
+              temperature: settings.temperature,
+              hint_word_count: settings.hintWordCount,
+              lang: i18n.language,
+              folder_path: settings.folderPath || null,
+              use_setup_prefix: settings.setupPrefixHint,
+            },
+        {
+          onToken: (_delta, accumulated) => {
+            setHintText(accumulated);
+            setHintLoading(false);
+          },
+          onReasoning: (_delta, accumulated) => {
+            setHintReasoning(accumulated);
+            setHintLoading(false);
+          },
+          onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
+            setHintLoading(false);
+            setCacheHitTokens(cacheHit ?? 0);
+            setCacheMissTokens(cacheMiss ?? 0);
+            if (fullText) {
+              if (settings.folderPath) {
+                saveHintRemote(settings.backendUrl, settings.folderPath,
+                  historyContext, fullText, 'guide', settings.temperature, reasoningText || '');
+              }
+            } else if (!reasoningText) {
+              setHintText('（' + t('hintCard.noContent') + '）');
+            }
+          },
+          onError: (msg) => {
+            setHintLoading(false);
+            setHintText('（' + t('hintCard.error') + '：' + msg.slice(0, 80) + '）');
+          },
+        },
+      );
+      return;
+    }
+    try {
+      const client = getClient(settings.backendUrl);
+      const resp = useMemory
+        ? await client.guidanceMemory(
+            settings.folderPath, editor.currentFile!.path, cursorPos,
+            settings.memoryStartChapter, settings.temperature,
+            settings.hintWordCount, i18n.language,
+            settings.setupPrefixMemory,
+          )
+        : await client.guidance(
+            context, settings.temperature, settings.hintWordCount,
+            i18n.language, settings.folderPath || null, settings.setupPrefixHint,
+          );
+      const text = resp.hint_text?.trim();
+      const reasoning = resp.reasoning_text?.trim() || '';
+      setCacheHitTokens(resp.cache_hit_tokens ?? 0);
+      setCacheMissTokens(resp.cache_miss_tokens ?? 0);
+      if (text) {
+        setHintText(text);
+        setHintReasoning(reasoning);
+        setHintLoading(false);
+        if (settings.folderPath) {
+          saveHintRemote(settings.backendUrl, settings.folderPath,
+            historyContext, text, 'guide', settings.temperature, reasoning);
+        }
+      } else if (reasoning) {
+        setHintReasoning(reasoning);
+        setHintLoading(false);
+      } else {
+        setHintLoading(false);
+        setHintText('（' + t('hintCard.noContent') + '）');
+        setHintReasoning('');
+      }
+    } catch (err: any) {
+      setHintLoading(false);
+      const msg = err?.message || err?.detail || '';
+      setHintText('（' + t('hintCard.error') + '：' + (msg.slice(0, 60) || '') + '）');
+    }
+  }, [editor, settings, i18n.language, t, dispatch, saveFile]);
+
   // ── Draft mode: folder-based, full context ──
   const runDraftMode = useCallback(async () => {
     if (!settings.folderPath) {
@@ -313,8 +452,9 @@ export function useHintGeneration(
 
     if (mode === 'hint') { await runHintMode(); return; }
     if (mode === 'memory') { await runMemoryMode(); return; }
+    if (mode === 'guide') { await runGuideMode(); return; }
     await runDraftMode();
-  }, [generating, hintLoading, mode, runHintMode, runMemoryMode, runDraftMode]);
+  }, [generating, hintLoading, mode, runHintMode, runMemoryMode, runGuideMode, runDraftMode]);
 
   const dismissHint = useCallback(() => {
     setHintText('');

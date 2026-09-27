@@ -15,6 +15,7 @@ import { StatusBar } from './components/StatusBar';
 import { FileSidebar, type FileSidebarHandle } from './components/FileSidebar';
 import { DraftMonitor } from './components/DraftMonitor';
 import { HintCard } from './components/HintCard';
+import { GuideCard } from './components/GuideCard';
 import { HistoryPanel } from './components/HistoryPanel';
 import { ProjectScreen } from './components/ProjectScreen';
 import { QuickParams } from './components/QuickParams';
@@ -178,16 +179,27 @@ function App() {
                   if (ok) reloadFiles();
                 })}
               />
-              {/* Hint card */}
+              {/* Hint / guidance card — both share the hook's hint state */}
               {(hint.hintText || hint.hintReasoning || hint.hintLoading) && (
-                <HintCard
-                  text={hint.hintText}
-                  reasoning={hint.hintReasoning}
-                  loading={hint.hintLoading}
-                  onDismiss={hint.dismissHint}
-                  cacheHitTokens={hint.cacheHitTokens}
-                  cacheMissTokens={hint.cacheMissTokens}
-                />
+                mode === 'guide' ? (
+                  <GuideCard
+                    text={hint.hintText}
+                    reasoning={hint.hintReasoning}
+                    loading={hint.hintLoading}
+                    onDismiss={hint.dismissHint}
+                    cacheHitTokens={hint.cacheHitTokens}
+                    cacheMissTokens={hint.cacheMissTokens}
+                  />
+                ) : (
+                  <HintCard
+                    text={hint.hintText}
+                    reasoning={hint.hintReasoning}
+                    loading={hint.hintLoading}
+                    onDismiss={hint.dismissHint}
+                    cacheHitTokens={hint.cacheHitTokens}
+                    cacheMissTokens={hint.cacheMissTokens}
+                  />
+                )
               )}
               <textarea
                 ref={editor.editorRef}

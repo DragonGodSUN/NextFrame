@@ -68,6 +68,13 @@ export function AppToolbar({
             📚 {t('toolbar.memory')}
           </button>
           <button
+            className={`nf-mode-btn ${mode === 'guide' ? 'active' : ''}`}
+            onClick={() => setMode('guide')}
+            title={t('toolbar.guide') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Guide')}
+          >
+            🧭 {t('toolbar.guide')}
+          </button>
+          <button
             className={`nf-mode-btn ${mode === 'draft' ? 'active' : ''}`}
             onClick={() => setMode('draft')}
             title={t('toolbar.draft') + '：' + settings.shortcutKey + ' ' + t('toolbar.f2Draft')}
@@ -78,7 +85,7 @@ export function AppToolbar({
         <button className="nf-mode-btn nf-params-btn" onClick={onHistoryOpen} title={t('toolbar.history')}>📋</button>
         <button className="nf-mode-btn nf-params-btn" onClick={onParamsToggle} title={t('toolbar.params')}>🎚️</button>
         <span className="nf-toolbar-hint">
-          {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : mode === 'memory' ? t('toolbar.f2Memory') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
+          {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : mode === 'memory' ? t('toolbar.f2Memory') : mode === 'guide' ? t('toolbar.f2Guide') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>
         </span>
       </div>
       <div className="nf-toolbar-right">

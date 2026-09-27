@@ -5,7 +5,8 @@
   "toolbar": {
     "hint": "Hint",
     "draft": "Draft",
-    "memory": "Memory",
+    "memory": "Full Text",
+    "guide": "Guide",
     "history": "History",
     "params": "Params",
     "save": "Save",
@@ -14,6 +15,7 @@
     "f2Hint": "Hint (select for single sentence)",
     "f2Draft": "Generate Draft",
     "f2Memory": "Full-text Hint (DeepSeek Cache)",
+    "f2Guide": "Writing Guidance (AI suggestions, never enters the text)",
     "f2Prefix": "Press"
   },
   "statusBar": {
@@ -42,6 +44,11 @@
     "timeout": "Generation timed out, please retry",
     "error": "Generation failed",
     "empty": "Please write something first, then press F2 for a hint"
+  },
+  "guideCard": {
+    "title": "Writing Guidance",
+    "generating": "Generating suggestions…",
+    "empty": "Please write something first, then ask for guidance"
   },
   "confirmModal": {
     "title": "Draft Generation · Confirmation",
@@ -134,7 +141,7 @@
     "confirmBeforeDraft": "Confirm before draft generation",
     "setupTitle": "Writing Setup",
     "setupActive": "active",
-    "setupDesc": "Fill in the structured setup. NextFrame automatically generates .nextframe/设定.md as the stable prefix for draft / memory modes.",
+    "setupDesc": "Fill in the structured setup. NextFrame automatically generates .nextframe/设定.md as the stable prefix for draft / full-text modes.",
     "setupStructuredDesc": "NextFrame handles the Markdown/YAML structure; you do not need to manage the underlying format.",
     "setupWorkTitle": "Work Title",
     "setupWorkTitlePlaceholder": "e.g. Fog Harbor, Star Bridge, The Long Night",
@@ -169,7 +176,7 @@
     "setupSaved": "Setup saved",
     "setupPrefixControl": "Setup Prefix Injection",
     "setupPrefixHint": "Enable setup prefix in Hint mode",
-    "setupPrefixMemory": "Enable setup prefix in Memory mode",
+    "setupPrefixMemory": "Enable setup prefix in Full-Text mode",
     "setupPrefixDraft": "Enable setup prefix in Draft mode",
     "saving": "Saving...",
     "reset": "Reset Defaults",
@@ -184,8 +191,13 @@
     "draftTokenEstimate": "≈ {{tokens}} tokens",
     "confirmToggle": "Confirm before draft generation",
     "hintMode": "Hint Mode",
-    "memoryMode": "Memory Mode",
+    "memoryMode": "Full-Text Mode",
+    "guideMode": "Guide Mode",
     "draftMode": "Draft Mode",
+    "guideWordCount": "Suggestion Length",
+    "guideContextLabel": "Context Source",
+    "guideContextCursor": "Cursor / Selection",
+    "guideContextMemory": "Preceding Chapters",
     "memoryContextEnd": "Document End",
     "memoryContextCursor": "Cursor Position",
     "memoryContextLabel": "Context Range",

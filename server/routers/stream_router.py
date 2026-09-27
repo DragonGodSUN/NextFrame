@@ -196,3 +196,69 @@ async def memory_hint_stream(request: MemoryHintRequest):
             yield frame
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/hint/guidance/stream")
+async def guidance_stream(request: HintRequest):
+    cfg = load_config()
+    if not cfg.llm_api_key:
+        raise HTTPException(status_code=500, detail="LLM API key not configured")
+
+    if not request.context.strip():
+        raise HTTPException(status_code=400, detail="No context provided")
+
+    context_trimmed = request.context[-4000:] if len(request.context) > 4000 else request.context
+    if request.use_setup_prefix and request.folder_path:
+        prefix = build_settings_prefix(load_settings(request.folder_path))
+        if prefix:
+            context_trimmed = prefix + context_trimmed
+    client = LLMClient(cfg)
+    wc = request.hint_word_count
+    key = "guidance_thinking" if cfg.thinking_enabled else "guidance"
+    guide_prompt = get_prompt(request.lang, key, words=wc)
+    max_out = cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens
+
+    async def event_stream():
+        async for frame in _forward_chunks(
+            client, system=guide_prompt, user=context_trimmed,
+            max_tokens=max_out, temperature=request.temperature, timeout=None,
+        ):
+            yield frame
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/hint/guidance/memory/stream")
+async def guidance_memory_stream(request: MemoryHintRequest):
+    cfg = load_config()
+    if not cfg.llm_api_key:
+        raise HTTPException(status_code=500, detail="LLM API key not configured")
+
+    try:
+        context, chapters_used = _build_memory_context(
+            request.folder_path,
+            request.current_file_path,
+            request.cursor_char_position,
+            request.start_chapter,
+            request.lang,
+            request.use_setup_prefix,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    if not context.strip():
+        raise HTTPException(status_code=400, detail=_err(request.lang, "empty_guide"))
+
+    key = "guidance_memory_thinking" if cfg.thinking_enabled else "guidance_memory"
+    guide_prompt = get_prompt(request.lang, key, words=request.hint_word_count, chapters=chapters_used)
+    client = LLMClient(cfg)
+    max_out = cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens
+
+    async def event_stream():
+        async for frame in _forward_chunks(
+            client, system=guide_prompt, user=context,
+            max_tokens=max_out, temperature=request.temperature, timeout=None,
+        ):
+            yield frame
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

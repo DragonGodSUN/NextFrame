@@ -19,7 +19,7 @@ class SaveHintRequest(BaseModel):
     folder_path: str
     context: str
     hint_text: str
-    mode: str  # 'hint' | 'draft'
+    mode: str  # 'hint' | 'memory' | 'draft' | 'guide'
     temperature: float
     reasoning_text: str = ""
 
@@ -42,6 +42,8 @@ async def save_hint(req: SaveHintRequest):
 ## 上下文
 {req.context}
 """
+    # Guidance records hold suggestions, not prose — label the section accordingly.
+    body_header = "## 建议" if req.mode == "guide" else "## 续写"
     if req.reasoning_text:
         # Blockquote for reasoning — visually distinct from content
         quoted = "\n".join(f"> {line}" for line in req.reasoning_text.split("\n"))
@@ -50,7 +52,7 @@ async def save_hint(req: SaveHintRequest):
 {quoted}
 """
     content += f"""
-## 续写
+{body_header}
 {req.hint_text}
 """
     filepath.write_text(content, encoding="utf-8")

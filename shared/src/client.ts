@@ -156,6 +156,50 @@ export class NextFrameClient {
     return this.post<HintResponse>('/api/hint/memory', body);
   }
 
+  // ── Guidance (writing suggestions, not prose) ──
+
+  async guidance(
+    context: string,
+    temperature = 1.2,
+    hintWordCount = 100,
+    lang = 'zh-CN',
+    folderPath: string | null = null,
+    useSetupPrefix = false,
+  ): Promise<HintResponse> {
+    const body: HintRequest = {
+      context,
+      temperature,
+      hint_word_count: hintWordCount,
+      lang,
+      folder_path: folderPath,
+      use_setup_prefix: useSetupPrefix,
+    };
+    return this.post<HintResponse>('/api/hint/guidance', body);
+  }
+
+  async guidanceMemory(
+    folderPath: string,
+    currentFilePath: string | null,
+    cursorCharPosition: number | null,
+    startChapter = 1,
+    temperature = 1.2,
+    hintWordCount = 100,
+    lang = 'zh-CN',
+    useSetupPrefix = true,
+  ): Promise<HintResponse> {
+    const body: MemoryHintRequest = {
+      folder_path: folderPath,
+      current_file_path: currentFilePath,
+      cursor_char_position: cursorCharPosition,
+      start_chapter: startChapter,
+      temperature,
+      hint_word_count: hintWordCount,
+      lang,
+      use_setup_prefix: useSetupPrefix,
+    };
+    return this.post<HintResponse>('/api/hint/guidance/memory', body);
+  }
+
   // ── Project Writing Settings ──
 
   async getProjectSettings(folderPath: string, lang = 'zh-CN'): Promise<ProjectSettingsResponse> {

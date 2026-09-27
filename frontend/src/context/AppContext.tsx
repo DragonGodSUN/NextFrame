@@ -38,6 +38,8 @@ export interface AppSettings {
   memoryContextMode: 'end' | 'cursor';
   /** Which chapter to start context from (1-based, 1 = from beginning) */
   memoryStartChapter: number;
+  /** Guidance mode context source: 'cursor' (selection/before-cursor) or 'memory' (preceding chapters) */
+  guideContextMode: 'cursor' | 'memory';
   /** Inject writing setup before normal hint context. */
   setupPrefixHint: boolean;
   /** Inject writing setup before memory-bank context. */
@@ -86,6 +88,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backupCount: 10,
   memoryContextMode: 'end',
   memoryStartChapter: 1,
+  guideContextMode: 'cursor',
   setupPrefixHint: false,
   setupPrefixMemory: true,
   setupPrefixDraft: true,

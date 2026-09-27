@@ -5,7 +5,8 @@
   "toolbar": {
     "hint": "提示",
     "draft": "草稿",
-    "memory": "记忆库",
+    "memory": "全文输入",
+    "guide": "指导",
     "history": "历史",
     "params": "参数",
     "save": "保存",
@@ -14,6 +15,7 @@
     "f2Hint": "续写（选中则单句）",
     "f2Draft": "生成草稿",
     "f2Memory": "全文续写（DeepSeek 缓存优化）",
+    "f2Guide": "写作指导（AI 建议，不进入正文）",
     "f2Prefix": "按"
   },
   "statusBar": {
@@ -42,6 +44,11 @@
     "timeout": "生成超时，请重试",
     "error": "生成失败",
     "empty": "请先写一些内容，再按 F2 获取续写提示"
+  },
+  "guideCard": {
+    "title": "写作指导",
+    "generating": "正在生成建议…",
+    "empty": "请先写一些内容，再获取写作指导"
   },
   "confirmModal": {
     "title": "续写草稿 · 工作确认",
@@ -134,7 +141,7 @@
     "confirmBeforeDraft": "草稿生成前进行确认",
     "setupTitle": "写作设定",
     "setupActive": "已启用",
-    "setupDesc": "直接填写结构化设定即可。系统会自动生成 .nextframe/设定.md，作为草稿/记忆库模式的稳定上下文前缀。",
+    "setupDesc": "直接填写结构化设定即可。系统会自动生成 .nextframe/设定.md，作为草稿/全文输入模式的稳定上下文前缀。",
     "setupStructuredDesc": "系统会自动整理为 Markdown/YAML，用户无需控制底层格式。",
     "setupWorkTitle": "作品标题",
     "setupWorkTitlePlaceholder": "如：雾港、星桥、长夜余火",
@@ -169,7 +176,7 @@
     "setupSaved": "设定已保存",
     "setupPrefixControl": "设定前缀注入",
     "setupPrefixHint": "提示模式启用设定前缀",
-    "setupPrefixMemory": "记忆模式启用设定前缀",
+    "setupPrefixMemory": "全文输入模式启用设定前缀",
     "setupPrefixDraft": "草稿模式启用设定前缀",
     "saving": "保存中…",
     "reset": "恢复默认",
@@ -184,8 +191,13 @@
     "draftTokenEstimate": "≈ {{tokens}} tokens",
     "confirmToggle": "草稿生成前进行确认",
     "hintMode": "提示模式",
-    "memoryMode": "记忆库模式",
+    "memoryMode": "全文输入模式",
+    "guideMode": "指导模式",
     "draftMode": "草稿模式",
+    "guideWordCount": "建议字数",
+    "guideContextLabel": "上下文来源",
+    "guideContextCursor": "光标 / 选中",
+    "guideContextMemory": "前面章节",
     "memoryStartChapter": "从第几章开始",
     "memoryFromStart": "从第一章开始（全部前文，缓存命中率最高）",
     "memoryFromChapter": "从第 {{n}} 章开始（前 {{n}} 章不变，可持续命中缓存）",

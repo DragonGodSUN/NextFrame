@@ -1,0 +1,19 @@
+/* Guidance card — reuses the hint card chrome; only the suggestion list is new. */
+
+.nf-guide-body {
+  white-space: normal;
+}
+
+.nf-guide-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nf-guide-item {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

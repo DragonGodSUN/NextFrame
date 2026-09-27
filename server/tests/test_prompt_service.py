@@ -15,7 +15,9 @@ from services.prompt_service import PROMPTS, get_prompt
 
 EXPECTED_KEYS = {
     "hint", "hint_thinking", "memory", "memory_thinking",
-    "draft", "draft_continue", "empty_hint",
+    "draft", "draft_continue",
+    "guidance", "guidance_thinking", "guidance_memory", "guidance_memory_thinking",
+    "empty_hint",
 }
 
 
@@ -96,6 +98,23 @@ class TestPromptContent:
         # Sanity: both draft templates render with their declared vars
         assert get_prompt("en", "draft", words=3000)
         assert get_prompt("en", "draft_continue", remaining=500)
+
+    def test_guidance_keys_render_without_error(self):
+        # Sanity: guidance templates render with their declared vars
+        assert get_prompt("zh-CN", "guidance", words=100)
+        assert get_prompt("zh-CN", "guidance_thinking", words=100)
+        assert get_prompt("en", "guidance_memory", chapters=3, words=100)
+        assert get_prompt("en", "guidance_memory_thinking", chapters=3, words=100)
+
+    def test_guidance_thinking_variant_distinct_from_plain(self):
+        assert PROMPTS["zh-CN"]["guidance"] != PROMPTS["zh-CN"]["guidance_thinking"]
+        assert PROMPTS["zh-CN"]["guidance_memory"] != PROMPTS["zh-CN"]["guidance_memory_thinking"]
+
+    def test_guidance_forbids_prose_continuation(self):
+        # The guidance prompts must instruct the model NOT to continue the story.
+        for key in ("guidance", "guidance_thinking", "guidance_memory", "guidance_memory_thinking"):
+            assert "不要续写正文" in PROMPTS["zh-CN"][key]
+            assert "do not continue the story" in PROMPTS["en"][key]
 
     def test_zh_and_en_differ(self):
         # Translations must actually differ (catch copy-paste mistakes)

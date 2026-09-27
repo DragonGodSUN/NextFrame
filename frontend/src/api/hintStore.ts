@@ -74,8 +74,8 @@ export async function clearHintsRemote(backendUrl: string, folderPath: string) {
 
 /** Extract hint text from stored markdown content. */
 export function extractHintText(content: string): string {
-  // Match "## 续写" section — stops at next ## or end
-  const m = content.match(/## 续写\n([\s\S]*?)(?=\n##|\n*$)/);
+  // Match "## 续写" or "## 建议" (guidance records) — stops at next ## or end
+  const m = content.match(/## (?:续写|建议)\n([\s\S]*?)(?=\n##|\n*$)/);
   return m ? m[1].trim() : content;
 }
 
@@ -119,4 +119,36 @@ export function parseHintTime(name: string, modified: string): string {
 /** Split reasoning text into paragraphs for rendering. */
 export function splitReasoning(text: string): string[] {
   return text.split(/\n{2,}/).filter(Boolean);
+}
+
+/**
+ * Split guidance text into numbered suggestions for list rendering.
+ *
+ * Recognizes "1." / "1、" / "1)" markers (possibly markdown-bolded). Lines
+ * without a marker are appended to the previous item (continuation), or
+ * kept as loose blocks before the first marker. Returns an empty array
+ * when the text has no suggestion structure at all (caller falls back to
+ * plain paragraph rendering).
+ */
+export function splitSuggestions(text: string): string[] {
+  const items: string[] = [];
+  let current = '';
+  let sawMarker = false;
+
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^\d+\s*[.、)）]/.test(line)) {
+      sawMarker = true;
+      if (current) items.push(current);
+      current = line.replace(/^\d+\s*[.、)）]\s*/, '');
+    } else if (current) {
+      current += '\n' + line;
+    } else {
+      items.push(line);
+    }
+  }
+  if (current) items.push(current);
+
+  return sawMarker ? items : [];
 }
