@@ -107,3 +107,110 @@
   border-radius: 3px;
   display: inline-block;
 }
+
+/* ── Floating window form (portal, fixed position, draggable header) ── */
+.nf-hint-card--float {
+  position: fixed;
+  z-index: 900; /* above editor content, below modals (1000+) */
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* the body scrolls, the chrome stays put */
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(60vh, 560px);
+  margin: 0;
+  border: 1px solid var(--nf-accent);
+  border-left: 3px solid var(--nf-accent);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), 0 0 12px var(--nf-accent-glow);
+  animation: nf-hint-float-in 0.18s ease-out;
+}
+.nf-hint-card--float .nf-hint-header,
+.nf-hint-card--float .nf-hint-cache,
+.nf-hint-card--float .nf-hint-reasoning,
+.nf-hint-card--float .nf-hint-actions {
+  flex-shrink: 0;
+}
+.nf-hint-card--float .nf-hint-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+@keyframes nf-hint-float-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.nf-hint-card--float .nf-hint-header {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 2px 0;
+}
+.nf-hint-card--float .nf-hint-header:active {
+  cursor: grabbing;
+}
+.nf-hint-card--float .nf-hint-label::before {
+  content: '⠿';
+  margin-right: 6px;
+  opacity: 0.55;
+}
+
+.nf-hint-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nf-hint-float-btn {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--nf-text-faint);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 5px;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.nf-hint-float-btn:hover {
+  background: var(--nf-surface-hover);
+  border-color: var(--nf-border);
+  color: var(--nf-text);
+}
+
+/* ── Resize grip (bottom-right corner of the floating window) ── */
+.nf-hint-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 2;
+}
+.nf-hint-resize::before {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--nf-text-faint);
+  border-bottom: 2px solid var(--nf-text-faint);
+  border-bottom-right-radius: 3px;
+  opacity: 0.65;
+  transition: opacity 0.15s;
+}
+.nf-hint-card--float:hover .nf-hint-resize::before {
+  opacity: 1;
+  border-color: var(--nf-accent);
+}
+/* keep the close button clear of the grip */
+.nf-hint-card--float .nf-hint-actions {
+  padding-right: 10px;
+}
