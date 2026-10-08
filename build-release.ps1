@@ -74,6 +74,14 @@ if ($LASTEXITCODE -ne 0) {
     throw "未安装 PyInstaller。请运行：`n  & '$Python' -m pip install pyinstaller"
 }
 
+# A running instance keeps DLLs inside the previous release folder open, which
+# surfaces much later as an opaque "file is being used by another process".
+$running = Get-Process -Name 'NextFrame' -ErrorAction SilentlyContinue
+if ($running) {
+    $pids = ($running | ForEach-Object { $_.Id }) -join ', '
+    throw "检测到 NextFrame 正在运行（PID: $pids）。`n请先关闭它再构建 —— 运行中的程序会占用 release 目录里的 DLL，导致复制失败。"
+}
+
 $version = (Get-Content (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json).version
 if (-not $version) { throw '无法从 package.json 读取版本号。' }
 
@@ -140,6 +148,9 @@ if (-not (Test-Path (Join-Path $frozen 'NextFrame.exe'))) {
 # ── 5. assemble ──────────────────────────────────────────────────────────────
 Write-Step '组装发行目录'
 Remove-Item -Recurse -Force $ReleaseDir -ErrorAction SilentlyContinue
+if (Test-Path $ReleaseDir) {
+    throw "无法清空旧发行目录（可能仍有程序占用其中的文件）：`n  $ReleaseDir"
+}
 New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null
 Copy-Item (Join-Path $frozen '*') $ReleaseDir -Recurse -Force
 
@@ -157,6 +168,14 @@ $readme = @"
   4. 点「🔌 测试连接」验证，然后回到编辑器，按 F2 获取灵感
 
   首次启动自带一个示例项目「示例：夜航」，可以直接打开体验。
+
+【怎么打开项目】
+
+  启动页上点「📂 打开项目」，会弹出 Windows 原生的文件夹选择框，
+  选中你的小说文件夹即可。也可以在下面直接粘贴/输入完整路径后回车。
+
+  如果项目就放在本程序旁边的 projects\ 里，启动页的「默认项目目录」
+  列表会直接列出来，点一下就能打开。最近打开过的项目在「最近项目」里。
 
 【文件夹里都有什么】
 
