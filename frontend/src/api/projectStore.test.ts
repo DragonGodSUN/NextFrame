@@ -88,7 +88,7 @@ describe('loadProjectConfig', () => {
 
   it('migrates legacy hintTokens → hintWordCount', () => {
     // Simulate a legacy store entry with hintTokens instead of hintWordCount.
-    const store = { backendUrl: 'http://x', projects: {} };
+    const store = { backendUrl: 'http://x', projects: {} as Record<string, any> };
     store.projects['C:\\old'] = {
       draftWordCount: 3000,
       hintTokens: 80, // legacy field

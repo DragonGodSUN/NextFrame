@@ -2,9 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 
 export function useSessionStats() {
   const [startTime] = useState(() => Date.now());
-  const [initialLength] = useState(() => 0);
   const [elapsed, setElapsed] = useState(0);
-  const intervalRef = useRef<ReturnType<typeof setInterval>>();
+  const intervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
     intervalRef.current = setInterval(() => {

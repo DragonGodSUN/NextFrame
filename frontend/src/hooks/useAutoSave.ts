@@ -24,7 +24,7 @@ function saveDraft(text: string) {
  */
 export function useAutoSave() {
   const [text, setText] = useState(() => loadDraft());
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Load on mount once
   useEffect(() => {

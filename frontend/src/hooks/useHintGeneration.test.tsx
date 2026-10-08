@@ -85,7 +85,7 @@ const A_FILE: FileInfo = { name: '00001_一.md', stem: '00001_一', path: 'C:\\n
 
 beforeEach(() => {
   localStorage.clear();
-  (global as any).fetch = vi.fn();
+  (globalThis as any).fetch = vi.fn();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,12 +108,12 @@ describe('useHintGeneration: hint mode', () => {
     await waitFor(() => expect(result.current.hintLoading).toBe(false));
 
     expect(result.current.hintText).toBe('hintCard.empty');
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 
   it('calls client.hint (non-streaming) for sufficient context', async () => {
     const editor = mockEditor({ editorText: '一段足够长的上下文文字' });
-    (global as any).fetch = mockFetchResponse({
+    (globalThis as any).fetch = mockFetchResponse({
       hint_text: '下一段剧情',
       reasoning_text: '',
       tokens_used: 10,
@@ -133,7 +133,7 @@ describe('useHintGeneration: hint mode', () => {
     await waitFor(() => expect(result.current.hintLoading).toBe(false));
 
     // Dispatch contract: non-empty hint context reaches the backend once.
-    expect((global as any).fetch).toHaveBeenCalledTimes(1);
+    expect((globalThis as any).fetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -152,7 +152,7 @@ describe('useHintGeneration: memory mode guards', () => {
 
     await act(async () => { await result.current.trigger(); });
     // No fetch should have happened — guard fired before any network call.
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 
   it('toasts (noFile) when no currentFile', async () => {
@@ -166,7 +166,7 @@ describe('useHintGeneration: memory mode guards', () => {
     );
 
     await act(async () => { await result.current.trigger(); });
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -184,7 +184,7 @@ describe('useHintGeneration: draft mode', () => {
     );
 
     await act(async () => { await result.current.trigger(); });
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -205,7 +205,7 @@ describe('useHintGeneration: guide mode', () => {
     await waitFor(() => expect(result.current.hintLoading).toBe(false));
 
     expect(result.current.hintText).toBe('guideCard.empty');
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 
   it('calls the guidance endpoint (cursor flavor, non-streaming)', async () => {
@@ -217,7 +217,7 @@ describe('useHintGeneration: guide mode', () => {
       cache_hit_tokens: 0,
       cache_miss_tokens: 0,
     });
-    (global as any).fetch = fetchMock;
+    (globalThis as any).fetch = fetchMock;
 
     const { result } = renderHook(
       ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
@@ -246,7 +246,7 @@ describe('useHintGeneration: guide mode', () => {
       cache_hit_tokens: 0,
       cache_miss_tokens: 0,
     });
-    (global as any).fetch = fetchMock;
+    (globalThis as any).fetch = fetchMock;
 
     const { wrapper } = makeWrapperWithSettings({ guideContextMode: 'memory', folderPath: 'C:\\novel' });
     const { result } = renderHook(
@@ -269,7 +269,7 @@ describe('useHintGeneration: guide mode', () => {
     );
 
     await act(async () => { await result.current.trigger(); });
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -278,7 +278,7 @@ describe('useHintGeneration: guide mode', () => {
 describe('useHintGeneration: debounce / loading guard', () => {
   it('does not trigger a second time while loading', async () => {
     const editor = mockEditor({ editorText: '一段足够长的上下文文字' });
-    (global as any).fetch = mockFetchResponse({
+    (globalThis as any).fetch = mockFetchResponse({
       hint_text: 'x', reasoning_text: '', tokens_used: 1, cache_hit_tokens: 0, cache_miss_tokens: 0,
     });
 
@@ -296,7 +296,7 @@ describe('useHintGeneration: debounce / loading guard', () => {
       await result.current.trigger(); // second call should be guarded
     });
     // Even after both return, only one fetch occurred (guard + debounce).
-    expect((global as any).fetch).toHaveBeenCalledTimes(1);
+    expect((globalThis as any).fetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -305,7 +305,7 @@ describe('useHintGeneration: debounce / loading guard', () => {
 describe('useHintGeneration: dismissHint', () => {
   it('clears hint text and reasoning', async () => {
     const editor = mockEditor({ editorText: '一段足够长的上下文文字' });
-    (global as any).fetch = mockFetchResponse({
+    (globalThis as any).fetch = mockFetchResponse({
       hint_text: '提示', reasoning_text: '', tokens_used: 1, cache_hit_tokens: 0, cache_miss_tokens: 0,
     });
     const { result } = renderHook(
