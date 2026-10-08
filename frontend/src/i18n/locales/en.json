@@ -235,7 +235,6 @@
   "projectScreen": {
     "title": "NextFrame",
     "subtitle": "Minimalist AI Writing Assistant",
-    "subtitle": "Minimalist AI Writing Assistant",
     "newProject": "New Project",
     "openProject": "Open Project",
     "recentProjects": "Recent Projects",
@@ -244,7 +243,12 @@
     "projectPath": "Project Path",
     "create": "Create",
     "open": "Open",
-    "enterPath": "Enter project folder path:"
+    "pickTitle": "Choose a NextFrame project folder",
+    "picking": "Choosing…",
+    "orEnterPath": "Or type the project path:",
+    "pathPlaceholder": "e.g. D:\\my-novel",
+    "pickUnsupported": "This system has no folder picker. Please type the project path.",
+    "pickBusy": "A folder dialog is already open."
   },
   "fileSidebar": {
     "newFile": "New",

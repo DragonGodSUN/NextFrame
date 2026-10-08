@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch } from '../context/AppContext';
 import { getRecentProjects, removeProject, loadProjectConfig } from '../api/projectStore';
@@ -16,10 +16,11 @@ export function ProjectScreen({ onProjectOpen }: Props) {
   const [defaultProjects, setDefaultProjects] = useState<Array<{name: string; path: string; has_content: boolean}>>([]);
   const [newName, setNewName] = useState('');
   const [basePath, setBasePath] = useState('');
+  const [manualPath, setManualPath] = useState('');
   const [creating, setCreating] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [recentOpen, setRecentOpen] = useState(true);
   const [defaultOpen, setDefaultOpen] = useState(true);
-  const folderInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch(`${settings.backendUrl}/api/projects/default-path`)
@@ -31,6 +32,11 @@ export function ProjectScreen({ onProjectOpen }: Props) {
       .then(d => { if (d.projects) setDefaultProjects(d.projects); })
       .catch(() => {});
   }, [settings.backendUrl]);
+
+  const toast = (msg: string, ms = 3000) => {
+    dispatch({ type: 'SET_TOAST', payload: msg });
+    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), ms);
+  };
 
   const openProject = (folderPath: string) => {
     const cfg = loadProjectConfig(folderPath);
@@ -46,25 +52,41 @@ export function ProjectScreen({ onProjectOpen }: Props) {
     onProjectOpen();
   };
 
-  const handleBrowse = () => {
-    folderInputRef.current?.click();
+  /**
+   * Ask the backend to open the OS folder dialog. A browser can't do this: a
+   * `webkitdirectory` file input is an *upload* control (its button reads
+   * 「上传」) and never reveals the absolute path the backend needs.
+   */
+  const handlePickFolder = async () => {
+    setPicking(true);
+    try {
+      const resp = await fetch(`${settings.backendUrl}/api/system/pick-folder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: t('projectScreen.pickTitle'),
+          initial_dir: basePath || null,
+        }),
+      });
+      const data = await resp.json();
+      if (data.status === 'ok' && data.path) {
+        openProject(data.path);
+      } else if (data.status === 'unsupported') {
+        toast(t('projectScreen.pickUnsupported'));
+      } else if (data.status === 'busy') {
+        toast(t('projectScreen.pickBusy'));
+      }
+      // 'cancelled' → the user closed the dialog; stay quiet.
+    } catch {
+      toast(t('projectScreen.pickUnsupported'));
+    } finally {
+      setPicking(false);
+    }
   };
 
-  const handleFolderSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    // Extract folder path from the first file's relative path
-    const firstFile = files[0];
-    const relPath = (firstFile as any).webkitRelativePath || '';
-    const folderName = relPath.split('/')[0];
-    if (folderName) {
-      // The webkitRelativePath gives us the folder name, but not the full path.
-      // Fall back to prompt with the folder name pre-filled.
-      const fullPath = prompt(t('projectScreen.enterPath'), folderName);
-      if (fullPath) openProject(fullPath);
-    }
-    // Reset so the same folder can be re-selected
-    e.target.value = '';
+  const handleManualOpen = () => {
+    const p = manualPath.trim();
+    if (p) openProject(p);
   };
 
   const handleCreateProject = async () => {
@@ -79,13 +101,11 @@ export function ProjectScreen({ onProjectOpen }: Props) {
       const data = await resp.json();
       if (data.status === 'ok') {
         dispatch({ type: 'SETTINGS_UPDATE', payload: { folderPath: data.project_path } });
-        dispatch({ type: 'SET_TOAST', payload: `✅ 项目已创建：${data.project_name}` });
-        setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+        toast(`✅ 项目已创建：${data.project_name}`, 2000);
         onProjectOpen();
       }
     } catch (err: any) {
-      dispatch({ type: 'SET_TOAST', payload: '❌ ' + (err?.message || t('hintCard.error')) });
-      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 3000);
+      toast('❌ ' + (err?.message || t('hintCard.error')));
     } finally {
       setCreating(false);
     }
@@ -104,16 +124,31 @@ export function ProjectScreen({ onProjectOpen }: Props) {
         <p className="nf-project-sub">{t('projectScreen.subtitle')}</p>
 
         <div className="nf-project-actions">
-          <input
-            ref={folderInputRef}
-            type="file"
-            style={{ display: 'none' }}
-            {...{ webkitdirectory: '', directory: '' } as any}
-            onChange={handleFolderSelected}
-          />
-          <button className="nf-btn nf-btn-confirm" onClick={handleBrowse}>
-            📂 {t('projectScreen.openProject')}
+          <button className="nf-btn nf-btn-confirm" onClick={handlePickFolder} disabled={picking}>
+            📂 {picking ? t('projectScreen.picking') : t('projectScreen.openProject')}
           </button>
+        </div>
+
+        {/* Manual path entry — the fallback when no native picker is available,
+            and quicker than browsing for anyone who knows the path already. */}
+        <div className="nf-project-manual">
+          <span className="nf-setting-desc">{t('projectScreen.orEnterPath')}</span>
+          <div className="nf-project-manual-row">
+            <input
+              className="nf-setting-input"
+              placeholder={t('projectScreen.pathPlaceholder')}
+              value={manualPath}
+              onChange={(e) => setManualPath(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleManualOpen(); }}
+            />
+            <button
+              className="nf-btn nf-btn-primary"
+              onClick={handleManualOpen}
+              disabled={!manualPath.trim()}
+            >
+              {t('projectScreen.open')}
+            </button>
+          </div>
         </div>
 
         {/* Create new */}
@@ -128,6 +163,7 @@ export function ProjectScreen({ onProjectOpen }: Props) {
             {creating ? t('settings.testing') : t('projectScreen.create')}
           </button>
         </div>
+
 
         {/* Recent projects (collapsible, shown first) */}
         {recent.length > 0 && (

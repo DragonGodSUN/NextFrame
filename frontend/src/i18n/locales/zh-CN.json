@@ -235,7 +235,6 @@
   "projectScreen": {
     "title": "下一帧",
     "subtitle": "极简写作辅助工具",
-    "subtitle": "极简写作辅助工具",
     "newProject": "新建项目",
     "openProject": "打开项目",
     "recentProjects": "最近项目",
@@ -244,7 +243,12 @@
     "projectPath": "项目路径",
     "create": "创建",
     "open": "打开",
-    "enterPath": "请输入项目文件夹路径："
+    "pickTitle": "选择 NextFrame 项目文件夹",
+    "picking": "选择中…",
+    "orEnterPath": "或直接输入项目路径：",
+    "pathPlaceholder": "例如 D:\\我的小说",
+    "pickUnsupported": "当前系统不支持文件夹选择器，请手动输入项目路径。",
+    "pickBusy": "文件夹选择器已打开，请先完成选择。"
   },
   "fileSidebar": {
     "newFile": "新建",
