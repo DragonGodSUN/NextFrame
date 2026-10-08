@@ -93,12 +93,26 @@ async def health():
     }
 
 
+def _schedule_exit(delay: float = 0.6) -> None:
+    """Terminate the process once the current response has had time to flush.
+
+    Factored out so tests can replace it wholesale — letting a real thread call
+    ``os._exit`` would kill the test runner.
+    """
+    import threading
+    import time
+
+    def _exit():
+        time.sleep(delay)
+        os._exit(0)
+
+    threading.Thread(target=_exit, daemon=True).start()
+
+
 @app.post("/api/shutdown")
 async def shutdown():
     """Restart the backend: relaunch the executable, or the dev uvicorn process."""
     import subprocess
-    import threading
-    import time
 
     if runtime.IS_FROZEN:
         # Relaunch the same exe. NEXTFRAME_RESTART tells it to wait for the port
@@ -129,12 +143,21 @@ async def shutdown():
             )
 
     # Let the replacement get going, then release the port.
-    def _exit():
-        time.sleep(0.8)
-        os._exit(0)
-
-    threading.Thread(target=_exit, daemon=True).start()
+    _schedule_exit(0.8)
     return {"status": "restarting"}
+
+
+@app.post("/api/quit")
+async def quit_server():
+    """Shut down for good.
+
+    A windowed build has no console and no window of its own, so without this
+    the only way to stop it is Task Manager. The bundled frontend exposes it as
+    a ⏻ button in the status bar. Distinct from /api/shutdown, which relaunches.
+    """
+    # Give the response time to reach the browser before the socket dies.
+    _schedule_exit(0.6)
+    return {"status": "quitting"}
 
 
 # ── Static frontend ──────────────────────────────────────────────────────────
@@ -255,5 +278,24 @@ def run_server() -> None:
 
 
 if __name__ == "__main__":
-    runtime.setup_file_logging()
+    # --console: keep a visible cmd window (launched by 控制台.bat). Closing that
+    # window quits, which is the familiar way out. Otherwise a windowed build
+    # sends output to logs/nextframe.log instead.
+    if runtime.console_mode_requested():
+        if runtime.attach_console():
+            # Printed by Python, not by a .bat: cmd.exe cannot safely carry
+            # non-ASCII text in a batch file, so the guidance lives here where
+            # `chcp 65001` plus UTF-8 output makes it render properly.
+            print("下一帧 · NextFrame  —  控制台模式")
+            print("=" * 58)
+            print("  · 关闭本窗口，或按 Ctrl+C，即可退出程序")
+            print("  · 网页界面右下角状态栏最右侧的电源按钮同样可以退出")
+            print("  · 运行日志实时显示在下方")
+            print("=" * 58)
+            print()
+        else:
+            runtime.setup_file_logging()
+    else:
+        runtime.setup_file_logging()
+
     run_server()

@@ -28,7 +28,11 @@
     "setup": "写作设定",
     "themeLight": "切换亮色主题",
     "themeDark": "切换暗色主题",
-    "settings": "设置"
+    "settings": "设置",
+    "quit": "退出程序",
+    "quitConfirm": "确认退出?",
+    "quitDone": "NextFrame 已退出",
+    "quitDoneDesc": "可以关闭此页面了。要重新打开，双击 NextFrame.exe。"
   },
   "hintCard": {
     "generating": "正在生成提示…",

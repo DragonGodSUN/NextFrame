@@ -28,7 +28,11 @@
     "setup": "Writing Setup",
     "themeLight": "Switch to Light",
     "themeDark": "Switch to Dark",
-    "settings": "Settings"
+    "settings": "Settings",
+    "quit": "Quit NextFrame",
+    "quitConfirm": "Confirm?",
+    "quitDone": "NextFrame has quit",
+    "quitDoneDesc": "You can close this page. To start again, double-click NextFrame.exe."
   },
   "hintCard": {
     "generating": "Generating Hint…",

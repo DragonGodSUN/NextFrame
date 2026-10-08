@@ -101,7 +101,8 @@ npm run build:release:fast
 ```
 release/
 ├── NextFrame-0.3.0-beta-win64/
-│   ├── NextFrame.exe      ← 双击这个
+│   ├── NextFrame.exe      ← 双击这个（无窗口）
+│   ├── 控制台启动.bat      ← 带 cmd 窗口启动，关窗口即退出
 │   ├── _internal/         内置 Python 运行时 + 依赖 + 预构建界面
 │   └── 使用说明.txt
 └── NextFrame-0.3.0-beta-win64.zip     约 20 MB
@@ -119,7 +120,9 @@ release/
 | 首次启动 | 自动生成 `.env`，并内置示例项目「示例：夜航」供直接体验 |
 | 重复双击 | 检测到已在运行则只把页面再打开一次，不会起第二个实例 |
 | 重启后端 | 状态栏 🔄 重新拉起 exe，并等待端口释放 |
-| 日志 | 无控制台窗口，输出写入 `logs/nextframe.log` |
+| 退出程序 | 状态栏最右侧 ⏻（二次点击确认）；或双击 `控制台启动.bat`，关掉 cmd 窗口即退出 |
+| 控制台模式 | `控制台启动.bat` 或 `NextFrame.exe --console`，日志实时可见 |
+| 日志 | 无控制台窗口时输出写入 `logs/nextframe.log` |
 | 端口 / 数据目录 | 环境变量 `NEXTFRAME_PORT`、`NEXTFRAME_HOME` 可覆盖 |
 
 ### 实现要点
@@ -133,6 +136,11 @@ release/
   对写作工具来说每次要多等好几秒。
 - 前端默认后端地址改为「非 dev 构建取 `window.location.origin`」
   （[backendUrl.ts](frontend/src/api/backendUrl.ts)），同源托管下即使换端口也不会失效。
+- 文件夹选择框由后端弹原生对话框并挂一个置顶离屏 owner 窗体
+  （[system_router.py](server/routers/system_router.py)）：浏览器拿不到绝对路径，
+  而无窗口的后台进程也无法自己把窗口提到前台，两者都靠这一层解决。
+- 发行包里的 `.bat` 一律**纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会让它
+  错行并吞掉命令，`Set-Content` 又会沿用脚本自身的 LF。中文提示改由 exe 自己打印。
 
 ---
 
@@ -273,7 +281,7 @@ release/
 │    React 前端        │ ◄─────────────────────► │    FastAPI 后端       │
 │    Vite :5173        │                         │    uvicorn :8001      │
 │                      │                         │                       │
-│  · 双模式提示/草稿    │    /api/health          │  · 39 个 API 端点     │
+│  · 双模式提示/草稿    │    /api/health          │  · 40 个 API 端点     │
 │  · 文件管理侧栏       │    /api/config          │  · OpenAI 兼容代理    │
 │  · 历史面板 & 草稿箱  │    /api/scan            │  · 文件系统读写       │
 │  · 项目管理 & 设置    │    /api/generate        │  · Token 统计         │
@@ -398,10 +406,10 @@ NextFrame/
 
 | 指标 | 数值 |
 |------|------|
-| API 端点 | 39 |
+| API 端点 | 40 |
 | 前端组件 | 16 |
 | 自定义 Hook | 8 |
-| 测试用例 | 218（后端 119 / 前端 99） |
+| 测试用例 | 238（后端 132 / 前端 106） |
 | 发行版体积 | 38.5 MB（zip 约 20 MB） |
 | 支持的操作系统 | Windows / macOS / Linux（免安装发行版目前仅 Windows） |
 | LLM 兼容 | OpenAI / DeepSeek V4 / Ollama / Groq 等 |

@@ -168,3 +168,56 @@ def setup_file_logging() -> Path | None:
     sys.stdout = stream
     sys.stderr = stream
     return path
+
+
+def attach_console() -> bool:
+    """Give a windowed build a real console window (``--console``).
+
+    A ``console=False`` build has no console and therefore no window to close,
+    which leaves Task Manager as the only way out for anyone who does not notice
+    the in-app ⏻ button. Launching with ``--console`` attaches to the console of
+    the shell that started us (so a .bat wrapper reuses its own window) and falls
+    back to allocating a fresh one when started straight from Explorer.
+
+    Closing that window terminates the process, as users expect.
+
+    Returns True when a console is available.
+    """
+    if sys.platform != "win32":
+        return False
+
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    ATTACH_PARENT_PROCESS = -1
+
+    # AttachConsole fails when there is no parent console, which is the
+    # double-click-from-Explorer case.
+    if not kernel32.AttachConsole(ATTACH_PARENT_PROCESS):
+        if not kernel32.AllocConsole():
+            return False
+
+    try:
+        # Rebind the std streams onto the console device. A GUI-subsystem
+        # process starts with them set to None even after attaching.
+        sys.stdout = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
+        sys.stderr = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
+        sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+    # A distinctive title beats the default "C:\WINDOWS\system32\cmd.exe" in the
+    # taskbar, and makes the window identifiable.
+    try:
+        kernel32.SetConsoleTitleW.argtypes = [ctypes.c_wchar_p]
+        kernel32.SetConsoleTitleW("下一帧 · NextFrame")
+    except Exception:  # noqa: BLE001 — cosmetic only
+        pass
+
+    return True
+
+
+def console_mode_requested(argv: list[str] | None = None) -> bool:
+    """True when the process was started with ``--console``."""
+    args = sys.argv[1:] if argv is None else argv
+    return any(a in ("--console", "-c") for a in args)

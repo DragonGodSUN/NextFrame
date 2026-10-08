@@ -177,9 +177,20 @@ $readme = @"
   如果项目就放在本程序旁边的 projects\ 里，启动页的「默认项目目录」
   列表会直接列出来，点一下就能打开。最近打开过的项目在「最近项目」里。
 
+【怎么退出程序】
+
+  主程序没有窗口，所以退出有两个办法：
+
+  1. 在网页界面右下角状态栏，点最右边的 ⏻ 按钮，再点一次「确认退出?」。
+  2. 双击「控制台启动.bat」启动的话，直接关掉那个 cmd 窗口即可。
+
+  如果网页已经关掉、又想退出程序：再双击一次 NextFrame.exe，
+  浏览器会重新打开界面，然后按上面第 1 条退出。
+
 【文件夹里都有什么】
 
-  NextFrame.exe    主程序，双击启动
+  NextFrame.exe    主程序，双击启动（无窗口）
+  控制台启动.bat   带 cmd 窗口启动，关窗口即退出，日志实时可见
   _internal/       内置的 Python 运行时和预构建界面，不要删改
   .env             API Key 等配置（首次启动后自动生成）
   projects/        你的作品（首次启动后自动生成）
@@ -209,7 +220,43 @@ $readme = @"
 
   直接删掉整个文件夹。程序不写注册表，也不往系统目录装东西。
 "@
-$readme | Set-Content -Path (Join-Path $ReleaseDir '使用说明.txt') -Encoding UTF8
+# Both side files are written with explicit encoding and CRLF line endings.
+# Set-Content would inherit this script's own LF endings, and cmd.exe is only
+# reliable with CRLF; the readme gets a BOM so Notepad always detects UTF-8.
+$crlf = { param($text) ($text -replace "`r?`n", "`r`n") }
+
+$readmePath = Join-Path $ReleaseDir '使用说明.txt'
+[System.IO.File]::WriteAllText(
+    $readmePath,
+    (& $crlf $readme) + "`r`n",
+    (New-Object System.Text.UTF8Encoding $true)
+)
+
+# Console launcher. NextFrame.exe is a windowed build with no window of its own,
+# so users who want a visible cmd window (or just a familiar way to close the
+# program) start this instead: it reuses the batch file's own console.
+#
+# ASCII ONLY, ON PURPOSE. cmd.exe reads a .bat by byte offset, so a UTF-8 file
+# containing non-ASCII text desynchronises its line parsing — `echo` prefixes and
+# `%~dp0` get eaten and the exe never launches. The Chinese guidance lives in the
+# exe's own banner instead, which Python prints as UTF-8 after `chcp 65001`.
+$consoleBat = @"
+@echo off
+chcp 65001 > nul
+title NextFrame
+cd /d "%~dp0"
+
+"%~dp0NextFrame.exe" --console
+
+echo.
+echo [NextFrame] Stopped. Press any key to close this window.
+pause > nul
+"@
+[System.IO.File]::WriteAllText(
+    (Join-Path $ReleaseDir '控制台启动.bat'),
+    (& $crlf $consoleBat) + "`r`n",
+    [System.Text.Encoding]::ASCII
+)
 
 $sizeMb = [math]::Round(((Get-ChildItem $ReleaseDir -Recurse -File |
     Measure-Object -Property Length -Sum).Sum / 1MB), 1)

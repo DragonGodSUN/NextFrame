@@ -17,6 +17,8 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [backendPid, setBackendPid] = useState<number | null>(null);
   const [restarting, setRestarting] = useState(false);
+  const [quitArmed, setQuitArmed] = useState(false);
+  const [quit, setQuit] = useState(false);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -66,6 +68,23 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
       }
     }
     setRestarting(false);
+  };
+
+  /**
+   * Stop the backend for good. A windowed build has no window of its own, so
+   * this is the only discoverable way out — hence the two-step arm/confirm,
+   * which avoids a modal while still preventing a stray click from killing it.
+   */
+  const handleQuit = async () => {
+    if (!quitArmed) {
+      setQuitArmed(true);
+      setTimeout(() => setQuitArmed(false), 4000);
+      return;
+    }
+    try {
+      await fetch(`${settings.backendUrl}/api/quit`, { method: 'POST' });
+    } catch { /* expected — the server is going away */ }
+    setQuit(true);
   };
 
   const toggleTheme = () => dispatch({ type: 'THEME_TOGGLE' });
@@ -119,8 +138,29 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
         <button className="nf-status-btn" onClick={onSettingsOpen} title={t('statusBar.settings')}>
           ⚙️
         </button>
+        {backendOk && (
+          <button
+            className={`nf-status-btn nf-status-quit ${quitArmed ? 'armed' : ''}`}
+            onClick={handleQuit}
+            title={quitArmed ? t('statusBar.quitConfirm') : t('statusBar.quit')}
+          >
+            {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
+          </button>
+        )}
         <span className="nf-status-version">beta-0.3.0</span>
       </div>
+
+      {/* The server is gone by now, so this cannot be dismissed by reloading —
+          it just tells the user the tab is safe to close. */}
+      {quit && (
+        <div className="nf-quit-overlay">
+          <div className="nf-quit-card">
+            <div className="nf-quit-icon">⏻</div>
+            <div className="nf-quit-title">{t('statusBar.quitDone')}</div>
+            <div className="nf-quit-desc">{t('statusBar.quitDoneDesc')}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -95,12 +95,34 @@ async def open_folder(req: OpenFolderRequest):
 _WINDOWS_PICK_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms | Out-Null
+Add-Type -AssemblyName System.Drawing | Out-Null
+
 $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
 $dlg.Description = $env:NEXTFRAME_PICK_TITLE
 $dlg.ShowNewFolderButton = $true
 $initial = $env:NEXTFRAME_PICK_INITIAL
 if ($initial -and (Test-Path -LiteralPath $initial)) { $dlg.SelectedPath = $initial }
-if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+
+# This dialog is created by a background helper process, and Windows will not
+# let a background process raise a window above the foreground application — so
+# an ownerless picker opens *behind* the browser and looks like nothing
+# happened. Give it a 1x1 topmost owner parked off-screen instead: an owned
+# window always sits above its owner, and a topmost owner sits above ordinary
+# windows such as the browser.
+$owner = New-Object System.Windows.Forms.Form
+$owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+$owner.ShowInTaskbar = $false
+$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+$owner.Location = New-Object System.Drawing.Point(-4000, -4000)
+$owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.TopMost = $true
+$owner.Show()
+[void]$owner.Activate()
+
+$result = $dlg.ShowDialog($owner)
+$owner.Close()
+
+if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($env:NEXTFRAME_PICK_OUT, $dlg.SelectedPath, $utf8)
 }

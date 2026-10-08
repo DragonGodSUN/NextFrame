@@ -72,3 +72,34 @@
   font-size: 10px;
   font-family: 'JetBrains Mono', monospace;
 }
+
+/* Quit: a stray click must not kill the server, so the first click only arms
+   it and the button announces what the second click will do. */
+.nf-status-quit:hover { color: var(--nf-accent-red); }
+.nf-status-quit.armed {
+  color: #fff;
+  background: var(--nf-accent-red);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.nf-quit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nf-bg);
+}
+.nf-quit-card { text-align: center; max-width: 380px; padding: 24px; }
+.nf-quit-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.5; }
+.nf-quit-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--nf-text-heading);
+  margin-bottom: 8px;
+}
+.nf-quit-desc { font-size: 12px; color: var(--nf-text-faint); line-height: 1.6; }
