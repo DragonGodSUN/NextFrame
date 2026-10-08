@@ -9,10 +9,13 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-# Project root (two levels up from this file: services -> server -> NextFrame)
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-ENV_FILE = PROJECT_ROOT / ".env"
-ENV_EXAMPLE = PROJECT_ROOT / ".env.example"
+import runtime
+
+# In a dev checkout this is the repository root; in a portable bundle it is the
+# folder holding NextFrame.exe, so the API key travels with the app folder.
+PROJECT_ROOT = runtime.writable_root()
+ENV_FILE = runtime.env_file()
+ENV_EXAMPLE = runtime.env_example_file()
 
 # Canonical + legacy env var names
 ENV_MAP = {

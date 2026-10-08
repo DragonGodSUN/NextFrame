@@ -1,6 +1,36 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.0 | **更新日期**: 2026-09-27
+**版本**: beta-0.3.0 | **更新日期**: 2026-10-08
+
+## beta-0.3.x：免安装发行版（📦）
+
+### 打包发行版
+| 功能 | 状态 |
+|------|:--:|
+| `build-release.ps1` / `build-release.bat` 一键发行（shared → frontend → 词表 → 冻结 → 组装 → zip） | ✅ |
+| PyInstaller onedir 冻结（`packaging/nextframe.spec`），目标机免装 Python / Node | ✅ |
+| 后端同源托管预构建前端（`StaticFiles` 挂 `/`，API 仍走 `/api/*`） | ✅ |
+| `server/runtime.py`：可写根（exe 旁）/ 只读资源根（`_MEIPASS`）双根解析 | ✅ |
+| tiktoken `cl100k_base` 词表随包（`seed_tiktoken_cache.py` 预热，离线可用） | ✅ |
+| 首次运行自动生成 `.env` + `projects/` + `logs/`，并播种示例项目「示例：夜航」 | ✅ |
+| 双击启动后自动打开浏览器（`webbrowser` + Windows `startfile` 回退） | ✅ |
+| 重复双击复用已运行实例（探测 `/api/health` 的 `app` 字段） | ✅ |
+| 冻结态重启：重新拉起 exe 并等待端口释放 | ✅ |
+| 无控制台窗口，stdout/stderr 重定向到 `logs/nextframe.log` | ✅ |
+| `NEXTFRAME_PORT` / `NEXTFRAME_HOME` 环境变量覆盖端口与数据目录 | ✅ |
+| 前端非 dev 构建默认后端地址取 `window.location.origin`（同源，换端口不失效） | ✅ |
+| 发行目录内附「使用说明.txt」 | ✅ |
+| `server/tests/test_runtime.py`（18 例：双根解析 / 词表回退 / 首次播种幂等） | ✅ |
+| `npm run build:release` / `build:release:fast`，以及 `npm test` 一键跑双端测试 | ✅ |
+
+### 顺带修复的历史问题
+| 问题 | 状态 |
+|------|:--:|
+| `npm run build` 因类型错误长期失败（`shared/dist` 陈旧、`useRef` 无参重载、`global` 未声明） | ✅ |
+| 删除死代码 `HintHistory.tsx` / `.css`（引用了 `hintStore` 中不存在的导出，且无人引用） | ✅ |
+| 文档端点数量漂移（README 写 35 / 22，实际 38） | ✅ |
+
+---
 
 ## beta-0.3.x：写作指导模式（🧭）
 
@@ -259,11 +289,13 @@
 
 | 指标 | 数值 |
 |------|------|
-| 后端 Python 文件 | 27 个 |
-| 前端 TypeScript/CSS 文件 | 37 个 |
+| 后端 Python 文件 | 30 个（含 runtime.py） |
+| 前端 TypeScript/CSS 文件 | 38 个 |
 | 共享类型文件 | 3 个 |
 | 总源文件 | 100+ 个 |
-| 总代码量 | ~355 KB |
-| API 端点 | 35 个 |
-| 前端组件 | 17 个 |
+| API 端点 | 38 个 |
+| 前端组件 | 16 个 |
+| 自定义 Hook | 8 个 |
+| 测试用例 | 186 个（后端 101 / 前端 85） |
+| 免安装发行版 | 38.5 MB（zip 约 20 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |

@@ -19,6 +19,8 @@
  *   }
  */
 
+import { defaultBackendUrl } from './backendUrl';
+
 export interface ProjectConfig {
   draftWordCount: number;
   hintWordCount: number;
@@ -48,7 +50,7 @@ export interface SettingsStore extends GlobalConfig {
 const STORAGE_KEY = 'nextframe-settings';
 
 const DEFAULT_GLOBAL: GlobalConfig = {
-  backendUrl: 'http://127.0.0.1:8001',
+  backendUrl: defaultBackendUrl(),
   shortcutKey: 'F2',
   hintStreaming: true,
   autoSaveIntervalMin: 10,

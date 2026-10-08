@@ -1,0 +1,214 @@
+<#
+.SYNOPSIS
+    Build the portable Windows release of NextFrame.
+
+.DESCRIPTION
+    Produces a self-contained folder that runs on a Windows machine with no
+    Python, Node.js or pip install:
+
+        release/NextFrame-<version>-win64/
+          NextFrame.exe      double-click this
+          _internal/         bundled Python runtime, dependencies, prebuilt UI
+
+    On first launch the app creates .env, projects/ and logs/ beside the exe,
+    so the whole folder can be moved or zipped as one unit.
+
+    Steps: build shared/ -> build frontend/ -> warm the tiktoken cache ->
+    freeze with PyInstaller -> assemble + zip.
+
+.PARAMETER SkipFrontend
+    Reuse the existing frontend/dist instead of rebuilding it.
+
+.PARAMETER NoZip
+    Leave the release folder in place without creating a .zip.
+
+.PARAMETER OutDir
+    Release output root. Defaults to <repo>/release.
+
+.EXAMPLE
+    pwsh -File build-release.ps1
+
+.EXAMPLE
+    pwsh -File build-release.ps1 -SkipFrontend -NoZip
+#>
+[CmdletBinding()]
+param(
+    [switch]$SkipFrontend,
+    [switch]$NoZip,
+    [string]$OutDir
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$Root = $PSScriptRoot
+$Python = Join-Path $Root 'server\.venv\Scripts\python.exe'
+$BuildDir = Join-Path $Root 'build'
+$PyiDist = Join-Path $BuildDir 'pyi-dist'
+$PyiWork = Join-Path $BuildDir 'pyi-work'
+$Spec = Join-Path $Root 'packaging\nextframe.spec'
+
+function Write-Step([string]$Text) {
+    Write-Host ''
+    Write-Host "=== $Text ===" -ForegroundColor Cyan
+}
+
+function Assert-Command([string]$Name, [string]$Hint) {
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "找不到 '$Name'。$Hint"
+    }
+}
+
+# ── Preflight ────────────────────────────────────────────────────────────────
+Write-Step '检查构建环境'
+
+if (-not (Test-Path $Python)) {
+    throw "找不到后端虚拟环境：$Python`n请先在 server/ 下创建 .venv 并安装 requirements.txt。"
+}
+
+Assert-Command 'node' '请安装 Node.js 20+（仅构建时需要，发行版运行时不需要）。'
+Assert-Command 'npm' '请安装 Node.js 20+（仅构建时需要，发行版运行时不需要）。'
+
+$pyinstallerVersion = & $Python -m PyInstaller --version 2>&1
+if ($LASTEXITCODE -ne 0) {
+    throw "未安装 PyInstaller。请运行：`n  & '$Python' -m pip install pyinstaller"
+}
+
+$version = (Get-Content (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json).version
+if (-not $version) { throw '无法从 package.json 读取版本号。' }
+
+# A version like "0.3.0-beta" is fine in a folder name; strip anything a
+# filesystem would object to.
+$versionSlug = ($version -replace '[^\w\.\-]', '-')
+$ReleaseName = "NextFrame-$versionSlug-win64"
+$ReleaseRoot = if ($OutDir) { $OutDir } else { Join-Path $Root 'release' }
+$ReleaseDir = Join-Path $ReleaseRoot $ReleaseName
+
+Write-Host "版本      : $version"
+Write-Host "发行目录  : $ReleaseDir"
+Write-Host "Python    : $Python"
+Write-Host "PyInstaller: $pyinstallerVersion"
+
+# ── 1. shared ────────────────────────────────────────────────────────────────
+# Must come first: frontend imports @nextframe/shared, which resolves through
+# shared/dist. A stale dist silently ships a frontend missing newer API methods.
+Write-Step '构建 shared'
+Push-Location (Join-Path $Root 'shared')
+try {
+    & npx tsc
+    if ($LASTEXITCODE -ne 0) { throw 'shared 构建失败。' }
+}
+finally { Pop-Location }
+Write-Host 'shared/dist 已更新'
+
+# ── 2. frontend ──────────────────────────────────────────────────────────────
+Write-Step '构建 frontend'
+if ($SkipFrontend) {
+    if (-not (Test-Path (Join-Path $Root 'frontend\dist\index.html'))) {
+        throw '-SkipFrontend 已指定，但 frontend/dist 不存在。'
+    }
+    Write-Host '已跳过（复用现有 frontend/dist）'
+}
+else {
+    Push-Location (Join-Path $Root 'frontend')
+    try {
+        # `npm run build` runs `tsc -b && vite build`, so type errors fail the
+        # release instead of shipping a bundle with a broken API surface.
+        & npm run build
+        if ($LASTEXITCODE -ne 0) { throw 'frontend 构建失败。' }
+    }
+    finally { Pop-Location }
+}
+
+# ── 3. tiktoken vocabulary ───────────────────────────────────────────────────
+Write-Step '预热 tiktoken 词表'
+& $Python (Join-Path $Root 'packaging\seed_tiktoken_cache.py')
+if ($LASTEXITCODE -ne 0) { throw 'tiktoken 词表预热失败。' }
+
+# ── 4. freeze ────────────────────────────────────────────────────────────────
+Write-Step 'PyInstaller 打包'
+Remove-Item -Recurse -Force $PyiDist -ErrorAction SilentlyContinue
+& $Python -m PyInstaller --noconfirm --clean `
+    --distpath $PyiDist --workpath $PyiWork $Spec
+if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败。' }
+
+$frozen = Join-Path $PyiDist 'NextFrame'
+if (-not (Test-Path (Join-Path $frozen 'NextFrame.exe'))) {
+    throw "打包结果中没有 NextFrame.exe：$frozen"
+}
+
+# ── 5. assemble ──────────────────────────────────────────────────────────────
+Write-Step '组装发行目录'
+Remove-Item -Recurse -Force $ReleaseDir -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null
+Copy-Item (Join-Path $frozen '*') $ReleaseDir -Recurse -Force
+
+$readme = @"
+下一帧 · NextFrame  $version
+======================================
+
+免安装版。目标电脑不需要装 Python 或 Node.js。
+
+【怎么用】
+
+  1. 双击 NextFrame.exe
+  2. 稍等 2~4 秒，浏览器会自动打开 http://127.0.0.1:8001
+  3. 点右下角 ⚙️，在「🔌 LLM 连接」里填入 API Key / 地址 / 模型名
+  4. 点「🔌 测试连接」验证，然后回到编辑器，按 F2 获取灵感
+
+  首次启动自带一个示例项目「示例：夜航」，可以直接打开体验。
+
+【文件夹里都有什么】
+
+  NextFrame.exe    主程序，双击启动
+  _internal/       内置的 Python 运行时和预构建界面，不要删改
+  .env             API Key 等配置（首次启动后自动生成）
+  projects/        你的作品（首次启动后自动生成）
+  logs/            运行日志（首次启动后自动生成）
+
+【注意事项】
+
+  · 整个文件夹可以随便移动、复制或压缩备份。你的作品和配置都在
+    文件夹里跟着走，换电脑时把整个文件夹拷过去即可。
+  · 同一个文件夹不要同时开两份；重复双击只会把已打开的页面再打开一次。
+  · 数据安全：projects/ 是你的全部作品，建议定期备份该目录。
+    程序会每 30 分钟自动打包一份到 projects/<项目名>/_backups/。
+  · API Key 以明文保存在 .env 里，分享文件夹前记得先删掉 .env。
+  · 启动失败时先看 logs/nextframe.log 末尾的报错。
+
+【改端口 / 换数据目录】（可选）
+
+  启动前设置环境变量即可：
+
+    NEXTFRAME_PORT=9000        改用 9000 端口
+    NEXTFRAME_HOME=D:\我的小说  把 .env / projects / logs 放到别处
+
+  在 PowerShell 里临时设置：
+    `$env:NEXTFRAME_PORT = '9000'; .\NextFrame.exe
+
+【卸载】
+
+  直接删掉整个文件夹。程序不写注册表，也不往系统目录装东西。
+"@
+$readme | Set-Content -Path (Join-Path $ReleaseDir '使用说明.txt') -Encoding UTF8
+
+$sizeMb = [math]::Round(((Get-ChildItem $ReleaseDir -Recurse -File |
+    Measure-Object -Property Length -Sum).Sum / 1MB), 1)
+Write-Host "发行目录已生成：$ReleaseDir  ($sizeMb MB)"
+
+# ── 6. zip ───────────────────────────────────────────────────────────────────
+if (-not $NoZip) {
+    Write-Step '压缩'
+    $zip = Join-Path $ReleaseRoot "$ReleaseName.zip"
+    Remove-Item -Force $zip -ErrorAction SilentlyContinue
+    Compress-Archive -Path $ReleaseDir -DestinationPath $zip -CompressionLevel Optimal
+    $zipMb = [math]::Round(((Get-Item $zip).Length / 1MB), 1)
+    Write-Host "压缩包已生成：$zip  ($zipMb MB)"
+}
+
+Write-Step '完成'
+Write-Host "版本        : $version"
+Write-Host "发行目录    : $ReleaseDir"
+if (-not $NoZip) { Write-Host "压缩包      : $zip" }
+Write-Host ''
+Write-Host '把这个文件夹（或 zip）拷到目标电脑，双击 NextFrame.exe 即可。' -ForegroundColor Green

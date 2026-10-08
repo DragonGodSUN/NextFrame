@@ -6,11 +6,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from services.scan_service import scan_folder_full, resolve_duplicates, fill_gaps, chapter_filename
+import runtime
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
-# Default projects directory — next to the server directory
-DEFAULT_PROJECTS_DIR = Path(__file__).resolve().parent.parent.parent / "projects"
+# Default projects directory — lives beside the exe in a portable bundle, and
+# at the repository root in a dev checkout.
+DEFAULT_PROJECTS_DIR = runtime.projects_dir()
 
 
 class CreateProjectRequest(BaseModel):

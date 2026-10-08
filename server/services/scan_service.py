@@ -10,6 +10,9 @@ Chapter numbering convention:
 import re
 from pathlib import Path
 
+# Imported before tiktoken is used: it pins TIKTOKEN_CACHE_DIR so a frozen
+# build reads the bundled vocabulary instead of trying to download it.
+import runtime  # noqa: F401  (import for side effect)
 import tiktoken
 
 from models.scan import ChapterInfo

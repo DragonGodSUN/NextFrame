@@ -81,6 +81,61 @@ npm run dev:frontend
 
 ---
 
+## 打包发行版（免安装）
+
+给不想装 Python / Node 的使用者：构建一次，得到一个**自带运行时和界面**的文件夹，
+拷到任何 Windows 电脑上双击 `NextFrame.exe` 就能开始写作。
+
+### 构建
+
+```powershell
+# 双击 build-release.bat，或：
+npm run build:release
+
+# 只改了后端时跳过前端重建，更快
+npm run build:release:fast
+```
+
+产物：
+
+```
+release/
+├── NextFrame-0.3.0-beta-win64/
+│   ├── NextFrame.exe      ← 双击这个
+│   ├── _internal/         内置 Python 运行时 + 依赖 + 预构建界面
+│   └── 使用说明.txt
+└── NextFrame-0.3.0-beta-win64.zip     约 20 MB
+```
+
+构建需要 Node 与 Python venv（**仅构建时**）；产物运行时两者都不需要。
+
+### 运行时行为
+
+| 事项 | 说明 |
+|------|------|
+| 启动 | 双击 `NextFrame.exe`，2~4 秒后浏览器自动打开 `http://127.0.0.1:8001` |
+| 前后端同源 | 后端直接托管预构建界面，只有一个进程、一个端口，运行时不需要 Vite |
+| 数据位置 | `.env` / `projects/` / `logs/` 全部生成在 exe 旁边，整个文件夹可整体搬移或备份 |
+| 首次启动 | 自动生成 `.env`，并内置示例项目「示例：夜航」供直接体验 |
+| 重复双击 | 检测到已在运行则只把页面再打开一次，不会起第二个实例 |
+| 重启后端 | 状态栏 🔄 重新拉起 exe，并等待端口释放 |
+| 日志 | 无控制台窗口，输出写入 `logs/nextframe.log` |
+| 端口 / 数据目录 | 环境变量 `NEXTFRAME_PORT`、`NEXTFRAME_HOME` 可覆盖 |
+
+### 实现要点
+
+- [runtime.py](server/runtime.py) 区分两个根：**可写根**（exe 旁，放 `.env` / `projects` / `logs`）
+  与**只读资源根**（PyInstaller 的 `_MEIPASS`，放预构建界面、tiktoken 词表、示例项目）。
+  开发态两者都指向仓库根目录，因此 dev 与发行版共用同一套路径逻辑。
+- tiktoken 的 `cl100k_base` 词表必须随包走：[scan_service.py:18](server/services/scan_service.py#L18)
+  在**导入期**就调用 `get_encoding`，缺词表且无网络时后端连启动都做不到。
+- PyInstaller 采用 **onedir** 而非 onefile —— onefile 每次启动都要把 ~40 MB 解压到临时目录，
+  对写作工具来说每次要多等好几秒。
+- 前端默认后端地址改为「非 dev 构建取 `window.location.origin`」
+  （[backendUrl.ts](frontend/src/api/backendUrl.ts)），同源托管下即使换端口也不会失效。
+
+---
+
 ## 四种模式
 
 | | 💡 提示模式 | 📚 全文输入 | 🧭 指导模式 | 📄 草稿模式 |
@@ -218,7 +273,7 @@ npm run dev:frontend
 │    React 前端        │ ◄─────────────────────► │    FastAPI 后端       │
 │    Vite :5173        │                         │    uvicorn :8001      │
 │                      │                         │                       │
-│  · 双模式提示/草稿    │    /api/health          │  · 35 个 API 端点     │
+│  · 双模式提示/草稿    │    /api/health          │  · 38 个 API 端点     │
 │  · 文件管理侧栏       │    /api/config          │  · OpenAI 兼容代理    │
 │  · 历史面板 & 草稿箱  │    /api/scan            │  · 文件系统读写       │
 │  · 项目管理 & 设置    │    /api/generate        │  · Token 统计         │
@@ -232,7 +287,9 @@ npm run dev:frontend
 └─────────────────────┘    /api/shutdown          └──────────────────────┘
 ```
 
-### 后端 API 全表（22 个端点）
+### 后端 API（常用端点）
+
+> 完整列表见运行时的 `http://127.0.0.1:8001/docs`（FastAPI 自动生成）。
 
 | 类别 | 方法 | 端点 | 说明 |
 |------|------|------|------|
@@ -283,21 +340,23 @@ npm run dev:frontend
 ```
 NextFrame/
 ├── server/                     FastAPI 后端 (Python 3.12)
-│   ├── main.py                 入口 & CORS & 健康检查 & 重启
-│   ├── restart.py              后端重启辅助脚本
+│   ├── main.py                 入口 & 静态托管 & 健康检查 & 重启
+│   ├── runtime.py              可写根 / 资源根解析 & 首次运行初始化
+│   ├── restart.py              开发态后端重启辅助脚本
 │   ├── requirements.txt        pip 依赖
 │   ├── models/                 Pydantic 数据模型 (4)
-│   ├── routers/                API 路由 (12)
-│   └── services/               业务逻辑 (5)
+│   ├── routers/                API 路由 (13)
+│   ├── services/               业务逻辑 (10)
+│   └── tests/                  pytest 用例 (5 文件 / 101 例)
 │
 ├── frontend/                   React 前端 (TypeScript)
 │   └── src/
 │       ├── main.tsx            入口 & ErrorBoundary & ThemeSync
-│       ├── App.tsx             主应用 (模式/F2/文件/流式)
-│       ├── api/                客户端 & 存储 (4)
-│       ├── components/         UI 组件 (15)
+│       ├── App.tsx             主应用 (布局编排，219 行)
+│       ├── api/                客户端 & 存储 & 后端地址解析
+│       ├── components/         UI 组件 (16)
 │       ├── context/            全局状态 (useReducer)
-│       └── hooks/              自定义 Hook (2)
+│       └── hooks/              自定义 Hook (8)
 │
 ├── shared/                     共享层 (TypeScript)
 │   └── src/
@@ -305,11 +364,18 @@ NextFrame/
 │       ├── client.ts           HTTP 客户端
 │       └── index.ts            Barrel export
 │
+├── packaging/                  发行版打包
+│   ├── nextframe.spec          PyInstaller 配置 (onedir)
+│   ├── seed_tiktoken_cache.py  预热 cl100k_base 词表
+│   └── sample_project/         内置示例项目「示例：夜航」
+│
 ├── obsidian-plugin/            Obsidian 插件 (暂存)
 │
 ├── projects/                   默认项目存放目录
-├── start-all.bat               一键启动 (Windows)
-├── start-all.ps1               一键启动 (PowerShell)
+├── build-release.ps1           构建免安装发行版
+├── build-release.bat           同上（可双击）
+├── start-all.bat               一键启动开发环境 (Windows)
+├── start-all.ps1               一键启动开发环境 (PowerShell)
 ├── package.json                根级 npm scripts
 ├── README.md                   项目展示
 └── PROGRESS.md                 开发进度
@@ -332,9 +398,10 @@ NextFrame/
 
 | 指标 | 数值 |
 |------|------|
-| API 端点 | 35 |
-| 前端组件 | 17 |
-| 源文件总数 | 97+ |
-| 代码总量 | ~315 KB |
-| 支持的操作系统 | Windows / macOS / Linux |
+| API 端点 | 38 |
+| 前端组件 | 16 |
+| 自定义 Hook | 8 |
+| 测试用例 | 186（后端 101 / 前端 85） |
+| 发行版体积 | 38.5 MB（zip 约 20 MB） |
+| 支持的操作系统 | Windows / macOS / Linux（免安装发行版目前仅 Windows） |
 | LLM 兼容 | OpenAI / DeepSeek V4 / Ollama / Groq 等 |

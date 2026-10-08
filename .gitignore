@@ -17,6 +17,11 @@ obsidian-plugin/main.js
 obsidian-plugin/main.js.map
 DESIGN.md
 
+# Release packaging (build-release.ps1 outputs)
+build/
+release/
+packaging/tiktoken_cache/
+
 # IDE
 .vscode/
 .reasonix/
@@ -35,3 +40,9 @@ _backups/
 .env
 nextFrame.zip
 reasonix.toml
+logs/
+
+# ...but the bundled sample project ships a writing-setup document, and the
+# `.nextframe/` rule above would otherwise swallow it.
+!packaging/sample_project/.nextframe/
+!packaging/sample_project/.nextframe/**

@@ -1,14 +1,35 @@
-"""NextFrame backend server — FastAPI entry point."""
+"""NextFrame backend server — FastAPI entry point.
+
+In a portable bundle this module is also the executable's entry point: it serves
+the prebuilt frontend on the same origin as the API, so one process and one port
+is the whole application. Run ``python main.py`` to start it directly.
+"""
 
 import os
+import sys
 from pathlib import Path
+
+# Imported first on purpose: it pins TIKTOKEN_CACHE_DIR and resolves the
+# writable/resource roots that everything else below depends on.
+import runtime
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-# Load .env file if present
+# Build the writable layout, then seed .env from the bundled .env.example, so a
+# first run has an editable config file on disk before anything reads it.
+# In a bundle that file sits next to NextFrame.exe; in a checkout, at the root.
+runtime.ensure_writable_layout()
+
+from services.env_service import ensure_env  # noqa: E402  (needs the layout above)
+
+ensure_env()
+
 try:
     from dotenv import load_dotenv
-    _env_path = Path(__file__).resolve().parent.parent / ".env"
+
+    _env_path = runtime.env_file()
     if _env_path.exists():
         load_dotenv(_env_path)
 except ImportError:
@@ -28,10 +49,12 @@ from routers.project_router import router as project_router
 from routers.backup_router import router as backup_router
 from routers.settings_router import router as settings_router
 
+VERSION = "0.3.0-beta"
+
 app = FastAPI(
     title="NextFrame API",
     description="Backend service for the NextFrame writing assistant",
-    version="0.3.0-beta",
+    version=VERSION,
 )
 
 # Allow all local origins — this service binds to 127.0.0.1 only
@@ -60,27 +83,177 @@ app.include_router(settings_router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "version": "0.3.0-beta", "pid": os.getpid()}
+    return {
+        "status": "ok",
+        "app": "nextframe",
+        "version": VERSION,
+        "pid": os.getpid(),
+        "frozen": runtime.IS_FROZEN,
+        "root": str(runtime.writable_root()),
+    }
 
 
 @app.post("/api/shutdown")
 async def shutdown():
-    """Schedule a clean restart via the restart helper script."""
-    import subprocess, sys, threading, time
-    server_dir = Path(__file__).resolve().parent
-    script = server_dir / "restart.py"
-    python = server_dir / ".venv" / "Scripts" / "python.exe"
+    """Restart the backend: relaunch the executable, or the dev uvicorn process."""
+    import subprocess
+    import threading
+    import time
 
-    if script.exists() and python.exists():
-        subprocess.Popen(
-            [str(python), str(script), "8001"],
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
-        )
+    if runtime.IS_FROZEN:
+        # Relaunch the same exe. NEXTFRAME_RESTART tells it to wait for the port
+        # instead of concluding "already running", and we skip the browser so a
+        # restart does not spawn a second tab.
+        env = {**os.environ, "NEXTFRAME_RESTART": "1", "NEXTFRAME_NO_BROWSER": "1"}
+        creationflags = 0
+        if sys.platform == "win32":
+            creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        try:
+            subprocess.Popen(
+                [sys.executable],
+                cwd=str(runtime.writable_root()),
+                env=env,
+                creationflags=creationflags,
+                close_fds=True,
+            )
+        except OSError:
+            pass
+    else:
+        server_dir = Path(__file__).resolve().parent
+        script = server_dir / "restart.py"
+        python = server_dir / ".venv" / "Scripts" / "python.exe"
+        if script.exists() and python.exists():
+            subprocess.Popen(
+                [str(python), str(script), str(_server_port())],
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            )
 
-    # Let script start, then gracefully exit
+    # Let the replacement get going, then release the port.
     def _exit():
         time.sleep(0.8)
         os._exit(0)
-    threading.Thread(target=_exit, daemon=True).start()
 
+    threading.Thread(target=_exit, daemon=True).start()
     return {"status": "restarting"}
+
+
+# ── Static frontend ──────────────────────────────────────────────────────────
+# Mounted last so /api/* keeps precedence. The bundle ships a prebuilt
+# frontend/dist, which means the target machine needs neither Node nor Vite.
+_frontend = runtime.frontend_dist()
+if _frontend.is_dir():
+    app.mount("/", StaticFiles(directory=str(_frontend), html=True), name="frontend")
+
+
+# ── Server lifecycle ─────────────────────────────────────────────────────────
+
+def _server_port() -> int:
+    try:
+        return int(os.environ.get("NEXTFRAME_PORT", "8001"))
+    except ValueError:
+        return 8001
+
+
+def _probe(host: str, port: int, path: str, timeout: float) -> dict | None:
+    """GET a local URL, bypassing any system proxy."""
+    import json
+    import urllib.request
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"http://{host}:{port}{path}", timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _is_nextframe_running(host: str, port: int) -> bool:
+    payload = _probe(host, port, "/api/health", 1.0)
+    return bool(payload and payload.get("app") == "nextframe")
+
+
+def _port_accepting(host: str, port: int) -> bool:
+    import socket
+
+    try:
+        with socket.create_connection((host, port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def _open_browser_when_ready(host: str, port: int, timeout: float = 30.0) -> None:
+    import time
+    import webbrowser
+
+    url = f"http://{host}:{port}/"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _is_nextframe_running(host, port):
+            try:
+                dispatched = webbrowser.open(url)
+            except Exception as exc:  # noqa: BLE001 — never kill the server for this
+                print(f"[nextframe] could not open a browser: {exc}")
+                return
+
+            # webbrowser can come up empty on a machine with no registered
+            # default browser; the shell handler still knows what to do.
+            if not dispatched and sys.platform == "win32":
+                try:
+                    os.startfile(url)  # type: ignore[attr-defined]
+                    dispatched = True
+                except OSError as exc:
+                    print(f"[nextframe] shell fallback failed: {exc}")
+
+            # Printed to the log so a user whose default browser is misconfigured
+            # can see the URL the app tried to open.
+            print(f"[nextframe] opening {url} (dispatched={dispatched})")
+            return
+        time.sleep(0.3)
+    print(f"[nextframe] server not ready in {timeout:.0f}s; open {url} manually")
+
+
+def run_server() -> None:
+    """Serve the API (and the bundled frontend) until interrupted."""
+    import multiprocessing
+    import threading
+    import time
+
+    import uvicorn
+
+    multiprocessing.freeze_support()
+    runtime.ensure_writable_layout()
+
+    host = os.environ.get("NEXTFRAME_HOST", "127.0.0.1")
+    port = _server_port()
+    restarting = os.environ.pop("NEXTFRAME_RESTART", "") == "1"
+    open_browser = os.environ.pop("NEXTFRAME_NO_BROWSER", "") != "1"
+
+    # A second double-click should surface the running instance, not die on a
+    # busy port.
+    if not restarting and _is_nextframe_running(host, port):
+        if open_browser:
+            import webbrowser
+
+            webbrowser.open(f"http://{host}:{port}/")
+        return
+
+    # On restart the old process is still releasing the socket.
+    if restarting:
+        deadline = time.time() + 20.0
+        while _port_accepting(host, port) and time.time() < deadline:
+            time.sleep(0.4)
+
+    if open_browser:
+        threading.Thread(
+            target=_open_browser_when_ready, args=(host, port), daemon=True
+        ).start()
+
+    # uvicorn's default logging config resolves sys.stderr when it runs, which
+    # by now points at logs/nextframe.log in a windowed build.
+    uvicorn.run(app, host=host, port=port, access_log=False)
+
+
+if __name__ == "__main__":
+    runtime.setup_file_logging()
+    run_server()
