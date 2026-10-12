@@ -18,7 +18,21 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 DEFAULT_CONFIG = ConfigData()
 
 # Fields stored in config.json (non-LLM)
-NON_LLM_FIELDS = {"draft_word_count", "temperature", "show_confirm", "backend_port"}
+NON_LLM_FIELDS = {
+    "draft_word_count",
+    "temperature",
+    "show_confirm",
+    "backend_port",
+    # 挂载运行 (attach)
+    "attach_enabled",
+    "attach_hotkey",
+    "attach_mode",
+    "attach_word_count",
+    "attach_temperature",
+    "attach_copy_delay",
+    "attach_save_folder",
+    "attach_theme",
+}
 
 
 def normalize_llm_url(url: str) -> str:

@@ -16,6 +16,29 @@ export interface ConfigData {
   reasoning_effort: string;
   llm_max_tokens: number;
   llm_draft_max_tokens: number;
+  /** 挂载运行 (attach): system-wide prediction in any document tool. */
+  attach_enabled: boolean;
+  /** keyboard-library combo string: "f2", "alt+f2", "ctrl+shift+space"… */
+  attach_hotkey: string;
+  /** "hint" (续写提示) or "guide" (写作建议) */
+  attach_mode: string;
+  attach_word_count: number;
+  attach_temperature: number;
+  /** Seconds to wait after the simulated Ctrl+C before reading the clipboard. */
+  attach_copy_delay: number;
+  /** Project folder the records go to ("" = do not save). */
+  attach_save_folder: string;
+  /** Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte). */
+  attach_theme: string;
+}
+
+/** Live state of the 挂载运行 listener (GET /api/attach/status). */
+export interface AttachStatus {
+  status: string;
+  enabled: boolean;
+  hotkey: string | null;
+  busy: boolean;
+  overlay: boolean;
 }
 
 export interface ConfigResponse {

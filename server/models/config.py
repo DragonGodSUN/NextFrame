@@ -44,6 +44,23 @@ class ConfigData(BaseModel):
     # Draft-mode max_tokens per API call. Default 8192.
     llm_draft_max_tokens: int = Field(default=8192)
 
+    # ── 挂载运行 (attach): system-wide prediction in any document tool ──
+    # A global hotkey (default F2) captures the selected text in whatever
+    # editor the user is in and streams a read-only prediction card.
+    attach_enabled: bool = Field(default=True)
+    # keyboard-library combo string: "f2", "alt+f2", "ctrl+shift+space"…
+    attach_hotkey: str = Field(default="f2")
+    # "hint" (续写提示) or "guide" (写作建议)
+    attach_mode: str = Field(default="hint")
+    attach_word_count: int = Field(default=100, ge=20, le=500)
+    attach_temperature: float = Field(default=1.2, ge=0.0, le=2.0)
+    # Seconds to wait after the simulated Ctrl+C before reading the clipboard.
+    attach_copy_delay: float = Field(default=0.25, ge=0.05, le=2.0)
+    # Project folder the records go to ("" = do not save).
+    attach_save_folder: str = Field(default="")
+    # Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte).
+    attach_theme: str = Field(default="dark")
+
     @classmethod
     def with_env_key(cls) -> "ConfigData":
         """Create with API key from environment if not set.

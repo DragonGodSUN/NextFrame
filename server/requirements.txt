@@ -6,5 +6,10 @@ pydantic>=2.0.0
 pydantic-settings>=2.0.0
 PyYAML>=6.0.0
 
+# ── 挂载运行 (attach): global hotkey + clipboard round-trip ──
+# Both are pure Python on Windows (ctypes underneath), no compiled wheels.
+keyboard>=0.13.5
+pyperclip>=1.8.0
+
 # ── Test (pip install -r requirements-dev.txt for full dev setup) ──
 # pytest, pytest-asyncio, respx are declared in requirements-dev.txt

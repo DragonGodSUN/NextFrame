@@ -46,6 +46,11 @@ hiddenimports = [
     "tiktoken_ext.openai_public",
     # anyio's asyncio backend is selected by name at runtime.
     "anyio._backends._asyncio",
+    # 挂载运行 (attach): global hotkey + clipboard round-trip. Both are pure
+    # Python but import their platform backends lazily inside functions, so
+    # Analysis would otherwise miss them.
+    "keyboard",
+    "pyperclip",
 ]
 hiddenimports += [
     module
@@ -57,8 +62,8 @@ hiddenimports += [
 # Test-only and GUI toolkits that would otherwise be pulled in by transitive
 # imports. numpy is deliberately absent: tiktoken's core is the Rust extension,
 # so nothing here needs it.
+# tkinter is NOT excluded — 挂载运行's floating prediction card uses it.
 excludes = [
-    "tkinter",
     "matplotlib",
     "pandas",
     "IPython",

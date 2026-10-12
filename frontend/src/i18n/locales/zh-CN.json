@@ -32,7 +32,8 @@
     "quit": "退出程序",
     "quitConfirm": "确认退出?",
     "quitDone": "NextFrame 已退出",
-    "quitDoneDesc": "可以关闭此页面了。要重新打开，双击 NextFrame.exe。"
+    "quitDoneDesc": "可以关闭此页面了。要重新打开，双击 NextFrame.exe。",
+    "attachOn": "挂载运行已启用（全局热键 {{hotkey}}）"
   },
   "hintCard": {
     "generating": "正在生成提示…",
@@ -187,7 +188,30 @@
     "setupPrefixDraft": "草稿模式启用设定前缀",
     "saving": "保存中…",
     "reset": "恢复默认",
-    "save": "保存"
+    "save": "保存",
+    "attach": "挂载运行",
+    "attachDesc": "在任何文档工具（Word、记事本、Typora、Obsidian…）中选中文字，按全局热键即可获得流式预测。悬浮卡只读不可复制——每一个字仍由你亲手敲。",
+    "attachEnabled": "启用挂载运行",
+    "attachHotkey": "全局热键",
+    "attachHotkeyDesc": "如 f2、alt+f2、ctrl+shift+space。站内页面聚焦时挂载自动让位，不会弹两张卡。",
+    "attachMode": "预测模式",
+    "attachModeHint": "💡 续写提示",
+    "attachModeGuide": "🧭 写作建议",
+    "attachWordCount": "提示字数",
+    "attachTemperature": "温度",
+    "attachTheme": "卡片配色",
+    "attachThemeDark": "暗色",
+    "attachThemeLight": "亮色",
+    "attachSave": "保存预测记录",
+    "attachSaveDesc": "开启后每次预测写入所选项目的 _提示记录/（模式标记为 attach），可在历史面板回溯。",
+    "attachSaveOff": "不保存",
+    "attachCopyDelay": "复制延迟（秒）",
+    "attachCopyDelayDesc": "按热键后等待目标应用响应 Ctrl+C 的时间，响应慢的软件可调大。",
+    "attachTest": "试一下",
+    "attachTestAccepted": "已触发，看屏幕右下角的悬浮预测卡",
+    "attachTestBusy": "已有一次预测在进行中",
+    "attachTestDisabled": "挂载运行未启用",
+    "attachTestFailed": "触发失败，后端未连接"
   },
   "quickParams": {
     "title": "参数调节",

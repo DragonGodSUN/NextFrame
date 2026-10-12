@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query
 from models.config import ConfigData, ConfigResponse
 from services.config_service import load_config, save_config, get_real_api_key
 
+import attach
+
 router = APIRouter(prefix="/api/config", tags=["config"])
 
 
@@ -55,4 +57,12 @@ async def update_config(config: ConfigData):
         config.llm_api_key = real_key
 
     save_config(config, real_api_key=real_key)
+
+    # 挂载运行 reacts live: a changed hotkey re-registers, a toggle starts
+    # or stops the listener — no restart needed.
+    try:
+        attach.reload_config(config)
+    except Exception:  # noqa: BLE001 — config save must not fail over the hook
+        pass
+
     return ConfigResponse.from_config(config)

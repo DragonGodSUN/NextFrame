@@ -32,7 +32,8 @@
     "quit": "Quit NextFrame",
     "quitConfirm": "Confirm?",
     "quitDone": "NextFrame has quit",
-    "quitDoneDesc": "You can close this page. To start again, double-click NextFrame.exe."
+    "quitDoneDesc": "You can close this page. To start again, double-click NextFrame.exe.",
+    "attachOn": "Attach mode enabled (global hotkey {{hotkey}})"
   },
   "hintCard": {
     "generating": "Generating Hint…",
@@ -187,7 +188,30 @@
     "setupPrefixDraft": "Enable setup prefix in Draft mode",
     "saving": "Saving...",
     "reset": "Reset Defaults",
-    "save": "Save"
+    "save": "Save",
+    "attach": "Attach",
+    "attachDesc": "Select text in any document tool (Word, Notepad, Typora, Obsidian…) and press the global hotkey for a streaming prediction. The card is read-only — every character still gets typed by you.",
+    "attachEnabled": "Enable attach mode",
+    "attachHotkey": "Global hotkey",
+    "attachHotkeyDesc": "e.g. f2, alt+f2, ctrl+shift+space. When the web UI itself is focused, attach stands aside so F2 never opens two cards.",
+    "attachMode": "Prediction mode",
+    "attachModeHint": "💡 Continuation hint",
+    "attachModeGuide": "🧭 Writing guidance",
+    "attachWordCount": "Hint length",
+    "attachTemperature": "Temperature",
+    "attachTheme": "Card theme",
+    "attachThemeDark": "Dark",
+    "attachThemeLight": "Light",
+    "attachSave": "Save prediction records",
+    "attachSaveDesc": "When on, each prediction is written to the chosen project's _提示记录/ (mode: attach) and shows up in the history panel.",
+    "attachSaveOff": "Do not save",
+    "attachCopyDelay": "Copy delay (s)",
+    "attachCopyDelayDesc": "How long to wait for the target app to respond to the simulated Ctrl+C. Raise it for slow apps.",
+    "attachTest": "Try it",
+    "attachTestAccepted": "Triggered — check the floating card on screen",
+    "attachTestBusy": "A prediction is already running",
+    "attachTestDisabled": "Attach mode is disabled",
+    "attachTestFailed": "Trigger failed — is the backend connected?"
   },
   "quickParams": {
     "title": "Quick Params",

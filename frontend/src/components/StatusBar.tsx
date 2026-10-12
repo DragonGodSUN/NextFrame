@@ -19,6 +19,9 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   const [restarting, setRestarting] = useState(false);
   const [quitArmed, setQuitArmed] = useState(false);
   const [quit, setQuit] = useState(false);
+  // 挂载运行 (attach) listener state, refreshed alongside the health poll.
+  const [attachEnabled, setAttachEnabled] = useState(false);
+  const [attachHotkey, setAttachHotkey] = useState('');
 
   const checkHealth = useCallback(async () => {
     try {
@@ -32,11 +35,26 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
     }
   }, [settings.backendUrl]);
 
+  const checkAttach = useCallback(async () => {
+    try {
+      const resp = await fetch(`${settings.backendUrl}/api/attach/status`);
+      const data = await resp.json();
+      setAttachEnabled(!!data.enabled);
+      setAttachHotkey(data.hotkey || '');
+    } catch {
+      setAttachEnabled(false);
+    }
+  }, [settings.backendUrl]);
+
   useEffect(() => {
     checkHealth();
-    const interval = setInterval(checkHealth, 15000);
+    checkAttach();
+    const interval = setInterval(() => {
+      checkHealth();
+      checkAttach();
+    }, 15000);
     return () => clearInterval(interval);
-  }, [checkHealth]);
+  }, [checkHealth, checkAttach]);
 
   const checkHealthWithPid = async (): Promise<number | null> => {
     try {
@@ -111,6 +129,16 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
       </div>
 
       <div className="nf-statusbar-right">
+        {/* 挂载运行 (attach) is listening — click to jump into settings */}
+        {backendOk && attachEnabled && (
+          <button
+            className="nf-status-btn"
+            onClick={onSettingsOpen}
+            title={t('statusBar.attachOn', { hotkey: attachHotkey.toUpperCase() })}
+          >
+            🪝
+          </button>
+        )}
         {/* Restart backend */}
         {backendOk && (
           <button
@@ -147,7 +175,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
             {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
           </button>
         )}
-        <span className="nf-status-version">beta-0.3.0</span>
+        <span className="nf-status-version">beta-0.3.1</span>
       </div>
 
       {/* The server is gone by now, so this cannot be dismissed by reloading —

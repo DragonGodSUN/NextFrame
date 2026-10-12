@@ -5,6 +5,7 @@ the prebuilt frontend on the same origin as the API, so one process and one port
 is the whole application. Run ``python main.py`` to start it directly.
 """
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -48,8 +49,11 @@ from routers.hints_router import router as hints_router
 from routers.project_router import router as project_router
 from routers.backup_router import router as backup_router
 from routers.settings_router import router as settings_router
+from routers.attach_router import router as attach_router
 
-VERSION = "0.3.0-beta"
+import attach
+
+VERSION = "0.3.1-beta"
 
 app = FastAPI(
     title="NextFrame API",
@@ -79,6 +83,36 @@ app.include_router(hints_router)
 app.include_router(project_router)
 app.include_router(backup_router)
 app.include_router(settings_router)
+app.include_router(attach_router)
+
+
+# ── 挂载运行 (attach): web-trigger bookkeeping ──────────────────────────────
+# Every in-app hint/generate request records a timestamp, so the global
+# hotkey can stand aside when the web UI itself is handling F2 (站内让位) —
+# otherwise one keypress would open two prediction cards.
+_HINT_PATH_PREFIXES = ("/api/hint", "/api/generate")
+
+
+@app.middleware("http")
+async def _note_web_trigger(request, call_next):
+    if request.url.path.startswith(_HINT_PATH_PREFIXES):
+        attach.note_web_trigger()
+    return await call_next(request)
+
+
+@app.on_event("startup")
+async def _start_attach() -> None:
+    """Bring up the global hotkey for 挂载运行.
+
+    Fires for every serving mode (dev uvicorn --reload and the frozen exe
+    alike); failures are logged, never fatal — the app works without it.
+    """
+    try:
+        from services.config_service import load_config
+
+        attach.start(load_config())
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("挂载运行启动失败")
 
 
 @app.get("/api/health")

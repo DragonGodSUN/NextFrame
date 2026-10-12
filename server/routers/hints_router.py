@@ -10,16 +10,16 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-router = APIRouter(prefix="/api/hints", tags=["hints"])
+from services.hint_store import HINT_DIR, write_hint_record
 
-HINT_DIR = "_提示记录"
+router = APIRouter(prefix="/api/hints", tags=["hints"])
 
 
 class SaveHintRequest(BaseModel):
     folder_path: str
     context: str
     hint_text: str
-    mode: str  # 'hint' | 'memory' | 'draft' | 'guide'
+    mode: str  # 'hint' | 'memory' | 'draft' | 'guide' | 'attach'
     temperature: float
     reasoning_text: str = ""
 
@@ -27,36 +27,15 @@ class SaveHintRequest(BaseModel):
 @router.post("/save")
 async def save_hint(req: SaveHintRequest):
     """Save a hint as a markdown file."""
-    root = Path(req.folder_path).resolve()
-    hint_dir = root / HINT_DIR
-    hint_dir.mkdir(parents=True, exist_ok=True)
-
-    ts = datetime.now()
-    filename = ts.strftime("%Y%m%d_%H%M%S") + ".md"
-    filepath = hint_dir / filename
-
-    content = f"""# 提示记录 · {ts.strftime('%Y-%m-%d %H:%M:%S')}
-- 模式: {req.mode}
-- 温度: {req.temperature}
-
-## 上下文
-{req.context}
-"""
-    # Guidance records hold suggestions, not prose — label the section accordingly.
-    body_header = "## 建议" if req.mode == "guide" else "## 续写"
-    if req.reasoning_text:
-        # Blockquote for reasoning — visually distinct from content
-        quoted = "\n".join(f"> {line}" for line in req.reasoning_text.split("\n"))
-        content += f"""
-## 推理过程
-{quoted}
-"""
-    content += f"""
-{body_header}
-{req.hint_text}
-"""
-    filepath.write_text(content, encoding="utf-8")
-    return {"status": "ok", "path": str(filepath), "name": filename}
+    filepath = write_hint_record(
+        folder_path=req.folder_path,
+        context=req.context,
+        hint_text=req.hint_text,
+        mode=req.mode,
+        temperature=req.temperature,
+        reasoning_text=req.reasoning_text,
+    )
+    return {"status": "ok", "path": str(filepath), "name": filepath.name}
 
 
 @router.get("")

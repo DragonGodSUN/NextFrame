@@ -1,6 +1,45 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.0 | **更新日期**: 2026-10-08
+**版本**: beta-0.3.1 | **更新日期**: 2026-10-12
+
+## beta-0.3.1：挂载运行（🪝 外挂到任何文档工具预测）
+
+### 挂载运行（系统级全局预测）
+| 功能 | 状态 |
+|------|:--:|
+| `server/attach/` 伴生包：worker（热键监听+管线）/ capture（剪贴板抓取）/ overlay（悬浮卡） | ✅ |
+| 系统级全局热键（默认 F2，`keyboard` 库），任意文档工具选中文本触发预测 | ✅ |
+| 剪贴板哨兵抓取：保存 → 置空 → 模拟 Ctrl+C → 读取 → 恢复原剪贴板 | ✅ |
+| 无选中文字 → 1.5s 轻提示卡「未检测到选中文本」 | ✅ |
+| tkinter 置顶悬浮预测卡：无边框、可拖动、Catppuccin 明暗配色、流式逐字渲染 | ✅ |
+| 卡片只读：Text disabled + 选择/复制绑定全部 break，「主权归作者」 | ✅ |
+| `WS_EX_NOACTIVATE` + toolwindow：显示/点击都不抢编辑器焦点 | ✅ |
+| 全局 Esc 关闭（窗口不激活收不到键盘事件，改用 keyboard 临时注册） | ✅ |
+| 思考模式推理灰显区（仅在有推理内容时出现；终止帧推理补发不丢字） | ✅ |
+| 复用 `LLMClient.stream` + `prompt_service`（hint/guidance × thinking 变体），不走 HTTP 自调用 | ✅ |
+| 写作设定前缀：配置了保存项目时自动拼接该项目 `_setup` 设定 | ✅ |
+| 站内让位：`/api/hint*`、`/api/generate*` 中间件记录时间戳 + 前台窗口标题双启发式，2s 内让位 | ✅ |
+| 模式/字数/温度/热键/配色/复制延迟/保存项目全部可配（ConfigData → config.json） | ✅ |
+| 设置面板「🪝 挂载运行」区 + 「试一下」按钮（`POST /api/attach/trigger`） | ✅ |
+| 保存后热重载：热键变更即时重注册、开关即时启停（`attach.reload_config`） | ✅ |
+| 可选保存预测到指定项目 `_提示记录/`（mode=attach），历史面板 🪝 图标 | ✅ |
+| 状态栏 🪝 指示（随 15s 健康轮询刷新 `/api/attach/status`） | ✅ |
+| 悬浮卡不可用（无 tkinter/无显示）优雅降级：仅日志告警 | ✅ |
+| 新端点：`GET /api/attach/status`、`POST /api/attach/trigger` | ✅ |
+| hint 记录写入抽取为 `services/hint_store.py`（web 与挂载共用同一模板） | ✅ |
+| 新依赖 `keyboard` / `pyperclip`（均纯 Python）；spec 移除 tkinter exclude + hiddenimports | ✅ |
+| 测试：test_attach_capture（8）/ guard（7）/ worker（24）/ router（8）/ config（4）+ main 接线 | ✅ |
+| `frontend/index.html` 标题「frontend」→「下一帧 · NextFrame」（也让让位判断更可靠） | ✅ |
+
+### 已知限制
+| 事项 | 说明 |
+|------|------|
+| 管理员目标应用 | 模拟按键对以管理员运行的软件无效（UIPI 隔离） |
+| 剪贴板占用 | 抓取瞬间（~0.25s）剪贴板被临时接管，仅恢复文本内容 |
+| 依赖主程序 | 挂载运行不是独立进程，NextFrame 未运行时外挂不可用 |
+| 发行体积 | tkinter 随包，release 约 +10 MB |
+
+---
 
 ## beta-0.3.x：免安装发行版（📦）
 

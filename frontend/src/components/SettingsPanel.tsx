@@ -43,6 +43,29 @@ const DEFAULT_LLM: LlmConfig = {
   keyModified: false,
 };
 
+/** 挂载运行 (attach): global-hotkey prediction in any document tool. */
+interface AttachConfig {
+  attach_enabled: boolean;
+  attach_hotkey: string;
+  attach_mode: string;
+  attach_word_count: number;
+  attach_temperature: number;
+  attach_copy_delay: number;
+  attach_save_folder: string;
+  attach_theme: string;
+}
+
+const DEFAULT_ATTACH: AttachConfig = {
+  attach_enabled: true,
+  attach_hotkey: 'f2',
+  attach_mode: 'hint',
+  attach_word_count: 100,
+  attach_temperature: 1.2,
+  attach_copy_delay: 0.25,
+  attach_save_folder: '',
+  attach_theme: 'dark',
+};
+
 export function SettingsPanel({ open, onClose }: Props) {
   const { settings } = useApp();
   const { t, i18n } = useTranslation();
@@ -50,6 +73,7 @@ export function SettingsPanel({ open, onClose }: Props) {
   const [local, setLocal] = useState<AppSettings>({ ...settings });
   const [recentProjects, setRecentProjects] = useState<ReturnType<typeof getRecentProjects>>([]);
   const [llm, setLlm] = useState<LlmConfig>({ ...DEFAULT_LLM });
+  const [attach, setAttach] = useState<AttachConfig>({ ...DEFAULT_ATTACH });
   const [llmLoading, setLlmLoading] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [revealing, setRevealing] = useState(false);
@@ -76,6 +100,16 @@ export function SettingsPanel({ open, onClose }: Props) {
           llm_max_tokens: resp.config.llm_max_tokens ?? DEFAULT_LLM.llm_max_tokens,
           llm_draft_max_tokens: resp.config.llm_draft_max_tokens ?? DEFAULT_LLM.llm_draft_max_tokens,
           keyModified: false,
+        });
+        setAttach({
+          attach_enabled: resp.config.attach_enabled ?? DEFAULT_ATTACH.attach_enabled,
+          attach_hotkey: resp.config.attach_hotkey || DEFAULT_ATTACH.attach_hotkey,
+          attach_mode: resp.config.attach_mode || DEFAULT_ATTACH.attach_mode,
+          attach_word_count: resp.config.attach_word_count ?? DEFAULT_ATTACH.attach_word_count,
+          attach_temperature: resp.config.attach_temperature ?? DEFAULT_ATTACH.attach_temperature,
+          attach_copy_delay: resp.config.attach_copy_delay ?? DEFAULT_ATTACH.attach_copy_delay,
+          attach_save_folder: resp.config.attach_save_folder ?? DEFAULT_ATTACH.attach_save_folder,
+          attach_theme: resp.config.attach_theme || DEFAULT_ATTACH.attach_theme,
         });
       })
       .catch(() => { /* backend may be offline */ })
@@ -127,6 +161,7 @@ export function SettingsPanel({ open, onClose }: Props) {
         reasoning_effort: llm.reasoning_effort,
         llm_max_tokens: llm.llm_max_tokens,
         llm_draft_max_tokens: llm.llm_draft_max_tokens,
+        ...attach,
       });
     } catch { /* backend may be offline, skip */ }
 
@@ -138,6 +173,7 @@ export function SettingsPanel({ open, onClose }: Props) {
   const handleReset = () => {
     setLocal({ ...DEFAULT_SETTINGS });
     setLlm({ ...DEFAULT_LLM });
+    setAttach({ ...DEFAULT_ATTACH });
   };
 
   const handleProjectJump = (folderPath: string) => {
@@ -171,6 +207,48 @@ export function SettingsPanel({ open, onClose }: Props) {
 
   const updateLlm = (patch: Partial<LlmConfig>) => {
     setLlm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateAttach = (patch: Partial<AttachConfig>) => {
+    setAttach((prev) => ({ ...prev, ...patch }));
+  };
+
+  // 挂载热键：直接按键采集，输出 keyboard 库的组合串（如 alt+f2）。
+  const handleAttachHotkeyKeyDown = (e: React.KeyboardEvent) => {
+    e.preventDefault();
+    const main = e.key === ' ' ? 'space' : e.key.toLowerCase();
+    if (['control', 'shift', 'alt', 'meta', 'escape', 'tab', 'enter'].includes(main)) return;
+    const parts: string[] = [];
+    if (e.ctrlKey) parts.push('ctrl');
+    if (e.altKey) parts.push('alt');
+    if (e.shiftKey) parts.push('shift');
+    parts.push(main);
+    updateAttach({ attach_hotkey: parts.join('+') });
+  };
+
+  const showToast = (message: string, ms = 5000) => {
+    dispatch({ type: 'SET_TOAST', payload: message });
+    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), ms);
+  };
+
+  const handleAttachTest = async () => {
+    try {
+      const resp = await fetch(`${settings.backendUrl}/api/attach/trigger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await resp.json();
+      const key =
+        data.status === 'accepted'
+          ? 'settings.attachTestAccepted'
+          : data.status === 'busy'
+            ? 'settings.attachTestBusy'
+            : 'settings.attachTestDisabled';
+      showToast(t(key));
+    } catch {
+      showToast(t('settings.attachTestFailed'));
+    }
   };
 
   const showKey = !llm.llm_api_key.includes('****') && !!llm.llm_api_key;
@@ -496,6 +574,155 @@ export function SettingsPanel({ open, onClose }: Props) {
                 {llmLoading ? t('settings.testing') : '🔌 ' + t('settings.testConnection')}
               </button>
             </div>
+          </div>
+
+          {/* ── 挂载运行 (attach) ── */}
+          <div className="nf-setting-section">
+            <div className="nf-setting-section-title">🪝 {t('settings.attach')}</div>
+            <span className="nf-setting-desc">{t('settings.attachDesc')}</span>
+
+            <label className="nf-setting-toggle" style={{ marginTop: 10 }}>
+              <input
+                type="checkbox"
+                checked={attach.attach_enabled}
+                onChange={(e) => updateAttach({ attach_enabled: e.target.checked })}
+              />
+              <span>{t('settings.attachEnabled')}</span>
+            </label>
+
+            {attach.attach_enabled && (
+              <>
+                <label className="nf-setting-label" style={{ marginTop: 10 }}>
+                  <span className="nf-setting-desc">{t('settings.attachHotkey')}</span>
+                  <input
+                    type="text"
+                    className="nf-setting-input"
+                    value={attach.attach_hotkey}
+                    onKeyDown={handleAttachHotkeyKeyDown}
+                    onChange={() => { /* 按键采集，不做文本输入 */ }}
+                    placeholder="f2"
+                    readOnly
+                    style={{ marginTop: 2, cursor: 'pointer', width: 160 }}
+                  />
+                  <span className="nf-setting-desc">{t('settings.attachHotkeyDesc')}</span>
+                </label>
+
+                <div style={{ marginTop: 8 }}>
+                  <span className="nf-setting-desc">{t('settings.attachMode')}</span>
+                  <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                    <button
+                      className={`nf-mode-btn ${attach.attach_mode === 'hint' ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_mode: 'hint' }); }}
+                      style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
+                    >
+                      {t('settings.attachModeHint')}
+                    </button>
+                    <button
+                      className={`nf-mode-btn ${attach.attach_mode === 'guide' ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_mode: 'guide' }); }}
+                      style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
+                    >
+                      {t('settings.attachModeGuide')}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12, marginTop: 10 }}>
+                  <label className="nf-setting-label" style={{ flex: 1 }}>
+                    <span className="nf-setting-desc">{t('settings.attachWordCount')}：<strong>{attach.attach_word_count}</strong></span>
+                    <input
+                      type="range" min={20} max={500} step={10}
+                      value={attach.attach_word_count}
+                      onChange={(e) => updateAttach({ attach_word_count: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="nf-setting-label" style={{ flex: 1 }}>
+                    <span className="nf-setting-desc">{t('settings.attachTemperature')}：<strong>{attach.attach_temperature}</strong></span>
+                    <input
+                      type="range" min={0} max={2} step={0.1}
+                      value={attach.attach_temperature}
+                      onChange={(e) => updateAttach({ attach_temperature: Number(e.target.value) })}
+                    />
+                  </label>
+                </div>
+
+                <label className="nf-setting-label" style={{ marginTop: 8 }}>
+                  <span className="nf-setting-desc">{t('settings.attachTheme')}</span>
+                  <select
+                    className="nf-setting-input"
+                    value={attach.attach_theme}
+                    onChange={(e) => updateAttach({ attach_theme: e.target.value })}
+                    style={{ marginTop: 2, width: 120 }}
+                  >
+                    <option value="dark">{t('settings.attachThemeDark')}</option>
+                    <option value="light">{t('settings.attachThemeLight')}</option>
+                  </select>
+                </label>
+
+                <label className="nf-setting-toggle" style={{ marginTop: 10 }}>
+                  <input
+                    type="checkbox"
+                    checked={!!attach.attach_save_folder}
+                    onChange={(e) =>
+                      updateAttach({ attach_save_folder: e.target.checked ? local.folderPath || '' : '' })
+                    }
+                  />
+                  <span>{t('settings.attachSave')}</span>
+                </label>
+                {attach.attach_save_folder !== '' && (
+                  <>
+                    <select
+                      className="nf-setting-input"
+                      value={attach.attach_save_folder}
+                      onChange={(e) => updateAttach({ attach_save_folder: e.target.value })}
+                      style={{ marginTop: 4 }}
+                    >
+                      {!attach.attach_save_folder && <option value="">{t('settings.attachSaveOff')}</option>}
+                      {local.folderPath && (
+                        <option value={local.folderPath}>
+                          {local.folderPath.split(/[\\/]/).pop() || local.folderPath}
+                        </option>
+                      )}
+                      {recentProjects
+                        .filter((p) => p.folderPath !== local.folderPath)
+                        .map((p) => (
+                          <option key={p.folderPath} value={p.folderPath}>
+                            {p.folderPath.split(/[\\/]/).pop() || p.folderPath}
+                          </option>
+                        ))}
+                      {!local.folderPath &&
+                        !recentProjects.some((p) => p.folderPath === attach.attach_save_folder) && (
+                          <option value={attach.attach_save_folder}>{attach.attach_save_folder}</option>
+                        )}
+                    </select>
+                    <span className="nf-setting-desc">{t('settings.attachSaveDesc')}</span>
+                  </>
+                )}
+
+                <label className="nf-setting-label" style={{ marginTop: 8 }}>
+                  <span className="nf-setting-desc">{t('settings.attachCopyDelay')}</span>
+                  <input
+                    type="number"
+                    className="nf-setting-input"
+                    value={attach.attach_copy_delay}
+                    onChange={(e) =>
+                      updateAttach({
+                        attach_copy_delay: Math.max(0.05, Math.min(2, Number(e.target.value) || 0.25)),
+                      })
+                    }
+                    min={0.05} max={2} step={0.05}
+                    style={{ marginTop: 2, width: 90 }}
+                  />
+                  <span className="nf-setting-desc">{t('settings.attachCopyDelayDesc')}</span>
+                </label>
+
+                <div className="nf-setting-test-row">
+                  <button className="nf-btn nf-btn-primary" onClick={handleAttachTest}>
+                    🪝 {t('settings.attachTest')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           {/* ── General settings ── */}

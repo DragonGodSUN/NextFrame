@@ -103,6 +103,14 @@ export function extractMode(content: string): string {
   return m ? m[1] : 'hint';
 }
 
+/** Icon for a record mode (💡 hint/memory · 📄 draft · 🧭 guide · 🪝 attach). */
+export function modeIcon(mode: string): string {
+  if (mode === 'draft') return '📄';
+  if (mode === 'guide') return '🧭';
+  if (mode === 'attach') return '🪝';
+  return '💡';
+}
+
 /** Parse timestamp from filename or content. */
 export function parseHintTime(name: string, modified: string): string {
   // Filename: 20260701_173045.md
