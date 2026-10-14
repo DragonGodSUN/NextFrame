@@ -2,7 +2,7 @@
 
 import pytest
 
-from attach.capture import CaptureBackend, capture_selection
+from attach.capture import CaptureBackend, capture_for_mode, capture_selection
 
 
 class FakeBackend(CaptureBackend):
@@ -10,7 +10,9 @@ class FakeBackend(CaptureBackend):
 
     ``copied`` simulates what the foreground app puts on the clipboard in
     response to the simulated Ctrl+C; an empty string means "nothing was
-    selected".
+    selected". After the selection is collapsed, real apps copy nothing
+    (``after_collapse=""``) while Obsidian puts the note NAME there —
+    pass ``after_collapse="未命名"`` to simulate that junk.
     """
 
     def __init__(
@@ -18,26 +20,37 @@ class FakeBackend(CaptureBackend):
         original: str = "old clipboard",
         copied: str = "选中的文字",
         fail_send: bool = False,
+        fail_select_all: bool = False,
         fail_read: bool = False,
         fail_restore: bool = False,
+        read_script: list[str] | None = None,
+        after_collapse: str = "",
     ) -> None:
         self.original = original
         self.copied = copied
         self.fail_send = fail_send
+        self.fail_select_all = fail_select_all
         self.fail_read = fail_read
         self.fail_restore = fail_restore
+        self.read_script = list(read_script) if read_script else None
+        self.after_collapse = after_collapse
         self.clipboard = original
+        self._copied = False
+        self._collapsed = False
         self.events: list[str] = []
 
     def read(self) -> str:
         if self.fail_read:
             raise OSError("clipboard locked")
         self.events.append("read")
+        if self.read_script:
+            return self.read_script.pop(0)
         return self.clipboard
 
     def write(self, text: str) -> None:
-        if self.fail_restore and self.events.count("read") >= 2:
-            # Only the final restore fails — the sentinel write must succeed.
+        # The final restore is the only write allowed to fail in fail_restore
+        # mode (the sentinel write must succeed for the round-trip to run).
+        if self.fail_restore and self._copied:
             raise OSError("clipboard locked")
         self.events.append(f"write:{text!r}")
         self.clipboard = text
@@ -46,7 +59,25 @@ class FakeBackend(CaptureBackend):
         if self.fail_send:
             raise OSError("simulated keys rejected")
         self.events.append("send")
-        self.clipboard = self.copied
+        self._copied = True
+        self.clipboard = self.after_collapse if self._collapsed else self.copied
+
+    def send_select_all(self) -> None:
+        if self.fail_select_all:
+            raise OSError("simulated keys rejected")
+        self.events.append("select_all")
+
+    def send_select_to_cursor(self) -> None:
+        if self.fail_select_all:
+            raise OSError("simulated keys rejected")
+        self.events.append("select_to_cursor")
+
+    def send_collapse_selection(self) -> None:
+        self.events.append("collapse")
+        self._collapsed = True
+
+    def send_collapse_left(self) -> None:
+        self.events.append("collapse_left")
 
 
 def test_selection_is_captured_and_clipboard_restored():
@@ -105,11 +136,192 @@ def test_failed_restore_does_not_raise():
     assert capture_selection(backend=backend) == "text"
 
 
+def test_slow_editor_gets_a_retry_read():
+    """A big document can still be mid-copy when the first read happens —
+    the capture must look once more before reporting failure."""
+    backend = FakeBackend(read_script=["old clipboard", "", "迟到的复制内容"])
+
+    result = capture_selection(backend=backend)
+
+    assert result == "迟到的复制内容"
+    # original + empty + retry + one collapse-diff copy
+    assert backend.events.count("read") == 4
+    assert backend.clipboard == "old clipboard"  # restored after the round-trip
+
+
+def test_still_fails_when_retry_is_also_empty():
+    backend = FakeBackend(read_script=["old", "", ""])
+
+    assert capture_selection(backend=backend) is None
+    assert backend.clipboard == "old"
+
+
+class TestCollapseDiff:
+    """Obsidian puts the note NAME on the clipboard for a no-selection
+    Ctrl+C — the collapse-diff must reject that junk."""
+
+    def test_obsidian_note_name_junk_rejected(self):
+        backend = FakeBackend(
+            original="old", copied="未命名", after_collapse="未命名"
+        )
+
+        result = capture_selection(backend=backend)
+
+        assert result is None  # junk — not user content
+        assert "collapse" in backend.events
+        assert "collapse_left" in backend.events  # caret nudge undone
+        assert backend.clipboard == "old"
+
+    def test_real_selection_survives_obsidian_junk(self):
+        backend = FakeBackend(
+            original="old", copied="真正的选区内容", after_collapse="未命名 1"
+        )
+
+        result = capture_selection(backend=backend)
+
+        assert result == "真正的选区内容"
+        assert backend.clipboard == "old"
+
+    def test_normal_apps_collapse_to_empty_and_pass(self):
+        """Real apps copy nothing after the selection is collapsed — the
+        diff sees a change and keeps the captured selection."""
+        backend = FakeBackend(copied="选中的文字", after_collapse="")
+
+        result = capture_selection(backend=backend)
+
+        assert result == "选中的文字"
+
+
 def test_default_backend_is_pyperclip():
     from attach.capture import PyperclipBackend
 
     backend = PyperclipBackend()
     assert isinstance(backend, CaptureBackend)
+
+
+class TestCaptureForMode:
+    """Selection always wins when one exists; cursor mode falls back to the
+    caret-to-doc-start selection only when the clipboard stayed empty."""
+
+    @pytest.fixture
+    def scripted(self, monkeypatch: pytest.MonkeyPatch) -> dict:
+        import attach.capture as cap
+
+        state = {"by_mode": {}, "calls": []}
+
+        def fake(copy_delay=0.25, backend=None, mode="selection"):
+            state["calls"].append(mode)
+            return state["by_mode"].get(mode)
+
+        monkeypatch.setattr(cap, "capture_selection", fake)
+        return state
+
+    def test_document_mode_skips_the_selection_probe(self, scripted) -> None:
+        scripted["by_mode"] = {"document": "整篇"}
+
+        text, eff = capture_for_mode(mode="document", backend=object())
+
+        assert (text, eff) == ("整篇", "document")
+        assert scripted["calls"] == ["document"]
+
+    def test_cursor_mode_prefers_a_live_selection(self, scripted) -> None:
+        scripted["by_mode"] = {"selection": "划线的内容"}
+
+        text, eff = capture_for_mode(mode="cursor", backend=object())
+
+        assert (text, eff) == ("划线的内容", "selection")
+        assert scripted["calls"] == ["selection"]  # never reached the combo
+
+    def test_cursor_mode_falls_back_to_caret_selection(self, scripted) -> None:
+        scripted["by_mode"] = {"cursor": "光标前文字"}
+
+        text, eff = capture_for_mode(mode="cursor", backend=object())
+
+        assert (text, eff) == ("光标前文字", "cursor")
+        assert scripted["calls"] == ["selection", "cursor"]
+
+    def test_cursor_mode_empty_everywhere_reports_cursor(self, scripted) -> None:
+        text, eff = capture_for_mode(mode="cursor", backend=object())
+
+        assert text is None
+        assert eff == "cursor"
+        assert scripted["calls"] == ["selection", "cursor"]
+
+    def test_selection_mode_never_falls_back(self, scripted) -> None:
+        text, eff = capture_for_mode(mode="selection", backend=object())
+
+        assert text is None
+        assert eff == "selection"
+        assert scripted["calls"] == ["selection"]
+
+    def test_unknown_mode_behaves_like_selection(self, scripted) -> None:
+        text, eff = capture_for_mode(mode="bogus", backend=object())
+
+        assert eff == "bogus"
+        assert scripted["calls"] == ["selection"]
+
+
+class TestFullDocumentMode:
+    def test_selects_all_copies_and_collapses(self):
+        backend = FakeBackend(original="old", copied="整篇文档的内容")
+
+        result = capture_selection(backend=backend, mode="document")
+
+        assert result == "整篇文档的内容"
+        # Ctrl+A goes out (after the sentinel write, before the copy); the
+        # selection is folded by the collapse-diff, clipboard restored after.
+        assert backend.events[1] == "write:''"
+        assert backend.events[2] == "select_all"
+        assert "collapse" in backend.events
+        assert backend.clipboard == "old"
+
+    def test_collapses_even_when_capture_fails(self):
+        """Ctrl+A went out but the copy failed — collapsing must still happen,
+        or the user's next keystroke replaces the entire document."""
+        backend = FakeBackend(fail_send=True)
+
+        assert capture_selection(backend=backend, mode="document") is None
+        assert "select_all" in backend.events
+        assert backend.events[-1] == "collapse"
+
+    def test_selection_mode_never_sends_select_all(self):
+        backend = FakeBackend()
+
+        capture_selection(backend=backend)
+
+        assert "select_all" not in backend.events
+        assert "select_to_cursor" not in backend.events
+
+
+class TestCursorMode:
+    def test_selects_to_cursor_and_collapses_back(self):
+        """Ctrl+Shift+Home selects from the caret to the document start; the
+        selection's right end IS the caret, so the fold returns the cursor
+        exactly where it was."""
+        backend = FakeBackend(original="old", copied="从文首到光标的文字")
+
+        result = capture_selection(backend=backend, mode="cursor")
+
+        assert result == "从文首到光标的文字"
+        assert backend.events[2] == "select_to_cursor"
+        assert "collapse" in backend.events
+        assert backend.clipboard == "old"
+
+    def test_collapses_even_when_capture_fails(self):
+        backend = FakeBackend(fail_send=True)
+
+        assert capture_selection(backend=backend, mode="cursor") is None
+        assert "select_to_cursor" in backend.events
+        assert backend.events[-1] == "collapse"
+
+    def test_unknown_mode_falls_back_to_plain_selection(self):
+        backend = FakeBackend()
+
+        result = capture_selection(backend=backend, mode="bogus")
+
+        assert result == "选中的文字"
+        assert "select_all" not in backend.events
+        assert "select_to_cursor" not in backend.events
 
 
 @pytest.mark.parametrize("delay", [0.05, 0.25])

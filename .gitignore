@@ -32,6 +32,10 @@ packaging/tiktoken_cache/
 .DS_Store
 Thumbs.db
 
+# 挂载运行 (attach) 运行时产物
+废纸篓/
+attach_ball.json
+
 # Config (user-specific)
 .nextframe/
 novels/

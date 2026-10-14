@@ -17,6 +17,7 @@ from .worker import (
     start,
     status,
     stop,
+    trigger_from_ball,
     trigger_now,
 )
 
@@ -27,5 +28,6 @@ __all__ = [
     "start",
     "status",
     "stop",
+    "trigger_from_ball",
     "trigger_now",
 ]

@@ -112,3 +112,10 @@
 
 .nf-reasoning-para { margin: 0 0 4px; line-height: 1.5; }
 .nf-reasoning-para:last-child { margin-bottom: 0; }
+
+/* Scrap bin capacity counter, next to the clear button */
+.nf-hist-capacity {
+  font-size: 11px;
+  color: var(--nf-text-faint);
+  margin-right: 4px;
+}

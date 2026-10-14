@@ -11,23 +11,17 @@ from pathlib import Path
 HINT_DIR = "_提示记录"
 
 
-def write_hint_record(
+def render_hint_markdown(
     *,
-    folder_path: str,
-    context: str,
-    hint_text: str,
+    ts: datetime,
     mode: str,
     temperature: float,
+    context: str,
+    hint_text: str,
     reasoning_text: str = "",
-) -> Path:
-    """Write one hint record and return its path."""
-    root = Path(folder_path).resolve()
-    hint_dir = root / HINT_DIR
-    hint_dir.mkdir(parents=True, exist_ok=True)
-
-    ts = datetime.now()
-    filepath = hint_dir / (ts.strftime("%Y%m%d_%H%M%S") + ".md")
-
+) -> str:
+    """The single source of the record template (hint files and the scrap
+    bin share it; the history panel regex-parses this shape)."""
     content = f"""# 提示记录 · {ts.strftime('%Y-%m-%d %H:%M:%S')}
 - 模式: {mode}
 - 温度: {temperature}
@@ -48,5 +42,30 @@ def write_hint_record(
 {body_header}
 {hint_text}
 """
-    filepath.write_text(content, encoding="utf-8")
+    return content
+
+
+def write_hint_record(
+    *,
+    folder_path: str,
+    context: str,
+    hint_text: str,
+    mode: str,
+    temperature: float,
+    reasoning_text: str = "",
+) -> Path:
+    """Write one hint record and return its path."""
+    root = Path(folder_path).resolve()
+    hint_dir = root / HINT_DIR
+    hint_dir.mkdir(parents=True, exist_ok=True)
+
+    ts = datetime.now()
+    filepath = hint_dir / (ts.strftime("%Y%m%d_%H%M%S") + ".md")
+    filepath.write_text(
+        render_hint_markdown(
+            ts=ts, mode=mode, temperature=temperature,
+            context=context, hint_text=hint_text, reasoning_text=reasoning_text,
+        ),
+        encoding="utf-8",
+    )
     return filepath

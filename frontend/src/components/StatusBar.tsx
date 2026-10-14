@@ -175,7 +175,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
             {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
           </button>
         )}
-        <span className="nf-status-version">beta-0.3.1</span>
+        <span className="nf-status-version">beta-0.3.2</span>
       </div>
 
       {/* The server is gone by now, so this cannot be dismissed by reloading —

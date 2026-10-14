@@ -211,7 +211,18 @@
     "attachTestAccepted": "Triggered — check the floating card on screen",
     "attachTestBusy": "A prediction is already running",
     "attachTestDisabled": "Attach mode is disabled",
-    "attachTestFailed": "Trigger failed — is the backend connected?"
+    "attachTestFailed": "Trigger failed — is the backend connected?",
+    "attachBallEnabled": "Floating ball launcher",
+    "attachBallDesc": "A draggable 🪝 ball always on screen: click it to predict, park it anywhere (position is remembered), right-click to hide (returns on restart or when toggled). The ball shows ⏳ while predicting.",
+    "attachContext": "Context source",
+    "attachContextSelection": "Selected text",
+    "attachContextDocument": "Whole document",
+    "attachContextDesc": "「Before cursor」simulates Ctrl+Shift+Home on the foreground app to grab everything before the caret (the cursor returns exactly to its place); 「Whole document」 uses Ctrl+A (caret ends at the text end). Both restore the clipboard and collapse the selection; context is trimmed to the last 4000 characters.",
+    "attachContextCursor": "Before cursor",
+    "attachScrap": "Scrap bin",
+    "attachScrapEnabled": "No project set? Predictions go to the scrap bin",
+    "attachScrapDesc": "When no save folder is configured, attach predictions land here (same markdown format as hint records) — browse them in the 🗑 tab of the history panel. Records beyond the capacity are pruned oldest-first.",
+    "attachScrapCapacity": "Capacity (records)"
   },
   "quickParams": {
     "title": "Quick Params",
@@ -249,7 +260,10 @@
     "emptyHint": "Press F2 to get hints — they'll be saved automatically",
     "context": "Context",
     "reasoning": "Reasoning",
-    "openFile": "Open File"
+    "openFile": "Open File",
+    "scraps": "Scrap bin",
+    "scrapEmpty": "The scrap bin is empty",
+    "scrapEmptyHint": "When no save folder is set, attach predictions land here automatically"
   },
   "draftMonitor": {
     "title": "Draft Monitor",

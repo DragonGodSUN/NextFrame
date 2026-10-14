@@ -53,6 +53,10 @@ interface AttachConfig {
   attach_copy_delay: number;
   attach_save_folder: string;
   attach_theme: string;
+  attach_ball_enabled: boolean;
+  attach_context: string;
+  attach_scrap_enabled: boolean;
+  attach_scrap_capacity: number;
 }
 
 const DEFAULT_ATTACH: AttachConfig = {
@@ -64,6 +68,10 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_copy_delay: 0.25,
   attach_save_folder: '',
   attach_theme: 'dark',
+  attach_ball_enabled: true,
+  attach_context: 'selection',
+  attach_scrap_enabled: true,
+  attach_scrap_capacity: 100,
 };
 
 export function SettingsPanel({ open, onClose }: Props) {
@@ -110,6 +118,10 @@ export function SettingsPanel({ open, onClose }: Props) {
           attach_copy_delay: resp.config.attach_copy_delay ?? DEFAULT_ATTACH.attach_copy_delay,
           attach_save_folder: resp.config.attach_save_folder ?? DEFAULT_ATTACH.attach_save_folder,
           attach_theme: resp.config.attach_theme || DEFAULT_ATTACH.attach_theme,
+          attach_ball_enabled: resp.config.attach_ball_enabled ?? DEFAULT_ATTACH.attach_ball_enabled,
+          attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
+          attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
+          attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
         });
       })
       .catch(() => { /* backend may be offline */ })
@@ -590,6 +602,16 @@ export function SettingsPanel({ open, onClose }: Props) {
               <span>{t('settings.attachEnabled')}</span>
             </label>
 
+            <label className="nf-setting-toggle" style={{ marginTop: 8 }}>
+              <input
+                type="checkbox"
+                checked={attach.attach_ball_enabled}
+                onChange={(e) => updateAttach({ attach_ball_enabled: e.target.checked })}
+              />
+              <span>悬浮球 {t('settings.attachBallEnabled')}</span>
+            </label>
+            <span className="nf-setting-desc">{t('settings.attachBallDesc')}</span>
+
             {attach.attach_enabled && (
               <>
                 <label className="nf-setting-label" style={{ marginTop: 10 }}>
@@ -606,6 +628,34 @@ export function SettingsPanel({ open, onClose }: Props) {
                   />
                   <span className="nf-setting-desc">{t('settings.attachHotkeyDesc')}</span>
                 </label>
+
+                <div style={{ marginTop: 8 }}>
+                  <span className="nf-setting-desc">{t('settings.attachContext')}</span>
+                  <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                    <button
+                      className={`nf-mode-btn ${attach.attach_context === 'selection' ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'selection' }); }}
+                      style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
+                    >
+                      {t('settings.attachContextSelection')}
+                    </button>
+                    <button
+                      className={`nf-mode-btn ${attach.attach_context === 'cursor' ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'cursor' }); }}
+                      style={{ flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
+                    >
+                      {t('settings.attachContextCursor')}
+                    </button>
+                    <button
+                      className={`nf-mode-btn ${attach.attach_context === 'document' ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'document' }); }}
+                      style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
+                    >
+                      {t('settings.attachContextDocument')}
+                    </button>
+                  </div>
+                  <span className="nf-setting-desc">{t('settings.attachContextDesc')}</span>
+                </div>
 
                 <div style={{ marginTop: 8 }}>
                   <span className="nf-setting-desc">{t('settings.attachMode')}</span>
@@ -698,6 +748,38 @@ export function SettingsPanel({ open, onClose }: Props) {
                     <span className="nf-setting-desc">{t('settings.attachSaveDesc')}</span>
                   </>
                 )}
+
+                <div className="nf-setting-subsection" style={{ marginTop: 10 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--nf-text-primary)' }}>
+                    🗑 {t('settings.attachScrap')}
+                  </div>
+                  <label className="nf-setting-toggle">
+                    <input
+                      type="checkbox"
+                      checked={attach.attach_scrap_enabled}
+                      onChange={(e) => updateAttach({ attach_scrap_enabled: e.target.checked })}
+                    />
+                    <span>{t('settings.attachScrapEnabled')}</span>
+                  </label>
+                  <span className="nf-setting-desc">{t('settings.attachScrapDesc')}</span>
+                  {attach.attach_scrap_enabled && (
+                    <label className="nf-setting-label" style={{ marginTop: 6 }}>
+                      <span className="nf-setting-desc">{t('settings.attachScrapCapacity')}</span>
+                      <input
+                        type="number"
+                        className="nf-setting-input"
+                        value={attach.attach_scrap_capacity}
+                        onChange={(e) =>
+                          updateAttach({
+                            attach_scrap_capacity: Math.max(1, Math.min(1000, Number(e.target.value) || 100)),
+                          })
+                        }
+                        min={1} max={1000} step={10}
+                        style={{ marginTop: 2, width: 90 }}
+                      />
+                    </label>
+                  )}
+                </div>
 
                 <label className="nf-setting-label" style={{ marginTop: 8 }}>
                   <span className="nf-setting-desc">{t('settings.attachCopyDelay')}</span>

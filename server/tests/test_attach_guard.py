@@ -63,6 +63,15 @@ class TestForegroundTitle:
 
         assert worker.should_yield() is True
 
+    def test_old_frontend_tab_title_yields(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Tabs opened before the page was renamed still show "frontend" —
+        they are NextFrame too and must not double-trigger."""
+        monkeypatch.setattr(
+            worker, "_foreground_title", lambda: "frontend - Google Chrome"
+        )
+
+        assert worker.should_yield() is True
+
 
 class TestNoteWebTrigger:
     def test_note_sets_monotonic_timestamp(self) -> None:

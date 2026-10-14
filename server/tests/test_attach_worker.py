@@ -15,6 +15,8 @@ class FakeOverlay:
     def __init__(self) -> None:
         self.events: list[dict] = []
         self.available = True
+        self.ball_visible: bool | None = None
+        self.ball_states: list[str] = []
 
     def ensure_started(self) -> bool:
         return True
@@ -24,6 +26,12 @@ class FakeOverlay:
 
     def close(self) -> None:
         self.events.append({"type": "close"})
+
+    def set_ball(self, visible: bool, theme: str = "dark") -> None:
+        self.ball_visible = visible
+
+    def ball_state(self, state: str) -> None:
+        self.ball_states.append(state)
 
 
 class FakeLLMClient:
@@ -80,13 +88,15 @@ def llm(monkeypatch: pytest.MonkeyPatch) -> type[FakeLLMClient]:
 
 @pytest.fixture
 def captured(monkeypatch: pytest.MonkeyPatch):
-    holder = {"text": "她在门后停了下来", "calls": 0}
+    holder = {"text": "她在门后停了下来", "calls": 0, "mode": None}
 
-    def fake_capture(copy_delay=0.25, backend=None):
+    def fake_capture_for_mode(copy_delay=0.25, backend=None, mode="selection"):
         holder["calls"] += 1
-        return holder["text"]
+        holder["mode"] = mode
+        text = holder["text"]
+        return (text, mode) if text is not None else (None, mode)
 
-    monkeypatch.setattr(worker, "capture_selection", fake_capture)
+    monkeypatch.setattr(worker, "capture_for_mode", fake_capture_for_mode)
     return holder
 
 
@@ -226,7 +236,68 @@ class TestPipelineFailures:
         assert "没有返回内容" in done.get("message", "")
 
 
+class TestForceAndCaptureModes:
+    def test_force_bypasses_the_yield_guard(self, overlay, llm, captured, cfg, monkeypatch) -> None:
+        monkeypatch.setattr(worker, "should_yield", lambda: True)
+
+        worker._pipeline(cfg, None, force=True)
+
+        assert llm.calls, "ball/API triggers must run even with a recent web trigger"
+
+    def test_document_mode_asks_capture_for_full_text(self, overlay, llm, captured, cfg) -> None:
+        cfg.attach_context = "document"
+
+        worker._pipeline(cfg, None)
+
+        assert captured["mode"] == "document"
+        assert llm.calls[0]["user"] == "她在门后停了下来"
+
+    def test_cursor_mode_asks_capture_for_text_before_caret(self, overlay, llm, captured, cfg) -> None:
+        cfg.attach_context = "cursor"
+
+        worker._pipeline(cfg, None)
+
+        assert captured["mode"] == "cursor"
+        assert llm.calls[0]["user"] == "她在门后停了下来"
+
+    def test_selection_mode_keeps_default_capture(self, overlay, llm, captured, cfg) -> None:
+        worker._pipeline(cfg, None)
+
+        assert captured["mode"] == "selection"
+
+    def test_bogus_context_value_falls_back_to_selection(self, overlay, llm, captured, cfg) -> None:
+        cfg.attach_context = "bogus"
+
+        worker._pipeline(cfg, None)
+
+        assert captured["mode"] == "selection"
+
+    def test_notice_wording_follows_the_mode(self, overlay, llm, captured, cfg) -> None:
+        captured["text"] = None
+
+        cfg.attach_context = "cursor"
+        worker._pipeline(cfg, None)
+        cursor_msg = _events_of_type(overlay, "notice")[0]["message"]
+
+        overlay.events.clear()
+        cfg.attach_context = "document"
+        worker._pipeline(cfg, None)
+        document_msg = _events_of_type(overlay, "notice")[0]["message"]
+
+        assert "光标前" in cursor_msg
+        assert "可抓取" in document_msg
+
+
 class TestRecordSaving:
+    @pytest.fixture(autouse=True)
+    def scrap_bin(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+        """Redirect the scrap bin to a temp dir for every saving test."""
+        from services import scrap_store
+
+        bin_dir = tmp_path / "废纸篓"
+        monkeypatch.setattr(scrap_store, "scrap_dir", lambda: bin_dir)
+        return bin_dir
+
     def test_record_written_with_attach_mode(
         self, overlay, llm, captured, cfg, tmp_path: Path
     ) -> None:
@@ -240,13 +311,55 @@ class TestRecordSaving:
         assert "夜里落雨" in content
         saved = _events_of_type(overlay, "saved")[0]
         assert saved["name"] == records[0].name
+        assert not saved.get("scrap")  # a real save, not a scrap
 
-    def test_no_record_without_save_folder(self, overlay, llm, captured, cfg) -> None:
+    def test_no_record_without_save_folder_or_bin(
+        self, overlay, llm, captured, cfg
+    ) -> None:
         cfg.attach_save_folder = ""
+        cfg.attach_scrap_enabled = False
 
         worker._pipeline(cfg, None)
 
         assert _events_of_type(overlay, "saved") == []
+
+    def test_unsaved_prediction_lands_in_scrap_bin(
+        self, overlay, llm, captured, cfg, scrap_bin: Path
+    ) -> None:
+        cfg.attach_save_folder = ""
+
+        worker._pipeline(cfg, None)
+
+        scraps = list(scrap_bin.glob("*.md"))
+        assert len(scraps) == 1
+        content = scraps[0].read_text(encoding="utf-8")
+        assert "- 模式: attach" in content
+        assert "夜里落雨" in content
+        saved = _events_of_type(overlay, "saved")[0]
+        assert saved["scrap"] is True
+        assert saved["name"] == scraps[0].name
+
+    def test_project_save_beats_the_scrap_bin(
+        self, overlay, llm, captured, cfg, scrap_bin: Path
+    ) -> None:
+        """With a save folder configured nothing goes to the bin."""
+        worker._pipeline(cfg, None)  # cfg has attach_save_folder set
+
+        assert list(scrap_bin.glob("*.md")) == []
+
+    def test_scrap_failure_does_not_break_the_card(
+        self, overlay, llm, captured, cfg, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from services import scrap_store
+
+        cfg.attach_save_folder = ""
+        monkeypatch.setattr(
+            scrap_store, "write_scrap", lambda **kw: (_ for _ in ()).throw(OSError("disk full"))
+        )
+
+        worker._pipeline(cfg, None)  # must not raise
+
+        assert _events_of_type(overlay, "done")  # card still completes
 
 
 class TestBusyAndTrigger:
@@ -285,21 +398,56 @@ class TestBusyAndTrigger:
         # busy must still be settable back — the pipeline's finally owns that.
         worker._state.busy = False
 
+    def test_trigger_from_ball_forces_and_flags_busy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(worker, "_state", worker._State())
+        overlay = FakeOverlay()
+        monkeypatch.setattr(worker._state, "overlay", overlay)
+
+        class FakeThread:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+            def start(self):
+                pass
+
+        monkeypatch.setattr(worker.threading, "Thread", FakeThread)
+        monkeypatch.setattr(
+            worker, "load_config", lambda: ConfigData(llm_api_key="sk")
+        )
+
+        assert worker.trigger_from_ball() == {"status": "accepted"}
+        assert worker._state.busy is True
+        assert overlay.ball_states == ["busy"]
+
+    def test_trigger_from_ball_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            worker, "load_config", lambda: ConfigData(attach_enabled=False)
+        )
+
+        assert worker.trigger_from_ball() == {"status": "disabled"}
+
 
 class TestRunPipelineAlwaysReleasesBusy:
     def test_busy_released_after_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(worker, "_state", worker._State())
-        monkeypatch.setattr(worker, "_pipeline", lambda cfg, ctx: None)  # instant success
+        overlay = FakeOverlay()
+        monkeypatch.setattr(worker._state, "overlay", overlay)
+        monkeypatch.setattr(
+            worker, "_pipeline", lambda cfg, ctx, force=False: None  # instant success
+        )
         worker._state.busy = True
 
         worker._run_pipeline(ConfigData(), None)
 
         assert worker._state.busy is False
+        assert overlay.ball_states[-1] == "idle"
 
     def test_busy_released_after_crash(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(worker, "_state", worker._State())
 
-        def boom(cfg, ctx):
+        def boom(cfg, ctx, force=False):
             raise RuntimeError("unexpected")
 
         monkeypatch.setattr(worker, "_pipeline", boom)
@@ -316,13 +464,18 @@ class TestHotkeyLifecycle:
         import sys
         import types
 
-        calls = {"added": [], "removed": []}
+        calls = {"added": [], "removed": [], "hooked": []}
 
         mod = types.ModuleType("keyboard")
+        mod.KEY_DOWN = "down"
+        mod.KEY_UP = "up"
         mod.add_hotkey = lambda combo, cb, **kw: (
             calls["added"].append(combo), object(),
         )[1]
         mod.remove_hotkey = lambda handle: calls["removed"].append(handle)
+        mod.hook = lambda cb, suppress=False: (
+            calls["hooked"].append(cb), lambda: calls["removed"].append("hook"),
+        )[1]
         mod.send = lambda combo: None
         monkeypatch.setitem(sys.modules, "keyboard", mod)
         return calls
@@ -337,7 +490,7 @@ class TestHotkeyLifecycle:
     def test_start_registers_the_hotkey(self, fake_keyboard, fresh) -> None:
         worker.start(ConfigData())  # default f2, enabled
 
-        assert fake_keyboard["added"] == ["f2"]
+        assert len(fake_keyboard["hooked"]) == 1  # single key → suppressing hook
         with worker._state.lock:
             assert worker._state.enabled is True
 
@@ -345,13 +498,29 @@ class TestHotkeyLifecycle:
         worker.start(ConfigData(attach_enabled=False))
 
         assert fake_keyboard["added"] == []
+        assert fake_keyboard["hooked"] == []
+        assert fresh.ball_visible is None  # untouched
+
+    def test_start_shows_ball_per_config(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_ball_enabled=False))
+        assert fresh.ball_visible is False
+
+        worker.start(ConfigData())  # default: ball on
+        assert fresh.ball_visible is True
+
+    def test_stop_hides_the_ball(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData())
+        worker.stop()
+
+        assert fresh.ball_visible is False
 
     def test_reload_changes_the_hotkey_live(self, fake_keyboard, fresh) -> None:
-        worker.reload_config(ConfigData())  # f2
-        worker.reload_config(ConfigData(attach_hotkey="alt+f2"))
+        worker.reload_config(ConfigData())  # f2 → suppressing hook
+        worker.reload_config(ConfigData(attach_hotkey="alt+f2"))  # combo
 
         assert fake_keyboard["removed"], "old hotkey must be unregistered"
-        assert fake_keyboard["added"] == ["f2", "alt+f2"]
+        assert fake_keyboard["added"] == ["alt+f2"]
+        assert len(fake_keyboard["hooked"]) == 1  # old hook replaced, new combo added
 
     def test_reload_stop_removes_hotkey_and_hides_card(self, fake_keyboard, fresh) -> None:
         worker.reload_config(ConfigData())
@@ -372,12 +541,52 @@ class TestHotkeyLifecycle:
     ) -> None:
         import sys
 
-        def bad_add(combo, cb, **kw):
+        def bad_hook(cb, suppress=False):
             raise ValueError("must be str")
 
-        sys.modules["keyboard"].add_hotkey = bad_add
+        sys.modules["keyboard"].hook = bad_hook
 
         worker.start(ConfigData(attach_hotkey="not a combo"))  # must not raise
 
         with worker._state.lock:
             assert worker._state.hotkey_handle is None
+
+
+class TestSuppressingHook:
+    """The single-key hook decides per keypress: swallow F2 and capture, or
+    pass it through to the NextFrame web UI (站内让位 at the key level)."""
+
+    @pytest.fixture
+    def handler(self, monkeypatch: pytest.MonkeyPatch):
+        fired = []
+        monkeypatch.setattr(worker, "_on_hotkey", lambda: fired.append(1))
+        monkeypatch.setattr(worker, "_foreground_is_web", lambda: False)
+        return worker._make_hook_handler("f2"), fired
+
+    def test_swallows_f2_and_triggers(self, handler) -> None:
+        from types import SimpleNamespace
+
+        h, fired = handler
+
+        assert h(SimpleNamespace(name="f2", event_type="down")) is False
+        assert fired == [1]
+
+    def test_passes_through_when_web_ui_is_focused(
+        self, handler, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        h, fired = handler
+        monkeypatch.setattr(worker, "_foreground_is_web", lambda: True)
+
+        assert h(SimpleNamespace(name="f2", event_type="down")) is True
+        assert fired == []
+
+    def test_ignores_other_keys_and_key_up(self, handler) -> None:
+        from types import SimpleNamespace
+
+        h, fired = handler
+
+        assert h(SimpleNamespace(name="a", event_type="down")) is True
+        assert h(SimpleNamespace(name="f2", event_type="up")) is True
+        assert fired == []

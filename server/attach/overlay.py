@@ -16,27 +16,34 @@ Communication with the worker thread goes through a ``queue.Queue``; only
 the overlay thread itself touches tkinter.
 """
 
+import json
 import logging
 import queue
 import threading
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 _SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+_CURSOR_CHAR = "▍"
 
 # How often the overlay thread drains the event queue. The Tk mainloop runs
 # in this thread; events from worker/hotkey threads arrive via the queue.
 _QUEUE_POLL_MS = 40
 
-# Catppuccin palettes, matching the app's two themes.
+# Catppuccin palettes, matching the app's two themes. ``chip_bg`` backs the
+# mode badge and the scrollbar, ``divider`` draws the hairline above the
+# footer.
 THEMES = {
     "dark": {
         "bg": "#181825", "surface": "#1e1e2e", "border": "#313244",
+        "chip_bg": "#313244", "divider": "#313244",
         "text": "#cdd6f4", "dim": "#9399b2", "faint": "#6c7086",
         "accent": "#89b4fa", "error": "#f38ba8", "ok": "#a6e3a1",
     },
     "light": {
         "bg": "#e6e9ef", "surface": "#eff1f5", "border": "#bcc0cc",
+        "chip_bg": "#ccd0da", "divider": "#bcc0cc",
         "text": "#4c4f69", "dim": "#7c7f93", "faint": "#9ca0b0",
         "accent": "#1e66f5", "error": "#d20f39", "ok": "#40a02b",
     },
@@ -65,6 +72,26 @@ def _prevent_focus(hwnd: int) -> None:
         pass
 
 
+def _round_corners(hwnd: int) -> None:
+    """Ask DWM for rounded window corners (Windows 11; silently ignored on
+    older systems). A borderless topmost window would otherwise keep its
+    sharp square corners."""
+    if not hwnd:
+        return
+    try:
+        import ctypes
+
+        dwmapi = ctypes.windll.dwmapi
+        DWMWA_WINDOW_CORNER_PREFERENCE = 33
+        DWMWCP_ROUND = 2
+        pref = ctypes.c_int(DWMWCP_ROUND)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), 4
+        )
+    except Exception:  # noqa: BLE001 — cosmetic only
+        pass
+
+
 class OverlayController:
     """Thread-safe facade. ``show()``/``close()`` only enqueue dicts; the
     overlay thread applies them. Safe to call from any thread."""
@@ -74,6 +101,9 @@ class OverlayController:
         self._ready: queue.Queue = queue.Queue()
         self._started = False
         self._available = False
+        # Set by the worker: called (on the overlay thread) when the ball is
+        # clicked. Checked at fire time, so late assignment is fine.
+        self.on_ball_trigger = None
 
     @property
     def available(self) -> bool:
@@ -101,6 +131,12 @@ class OverlayController:
     def close(self) -> None:
         self._queue.put({"type": "close"})
 
+    def set_ball(self, visible: bool, theme: str = "dark") -> None:
+        self._queue.put({"type": "ball_show" if visible else "ball_hide", "theme": theme})
+
+    def ball_state(self, state: str) -> None:
+        self._queue.put({"type": "ball_state", "state": state})
+
     # ── Overlay thread ───────────────────────────────────────────────────
 
     def _run(self) -> None:
@@ -115,10 +151,20 @@ class OverlayController:
             return
 
         self._ready.put(True)
-        # The card gets the enqueue callable so callbacks living on foreign
-        # threads (the global Esc hotkey) can only *enqueue* — tkinter must
-        # never be touched from outside this thread.
+        # The card and ball get the enqueue callable so callbacks living on
+        # foreign threads (the global Esc hotkey, ball clicks) can only
+        # *enqueue* — tkinter must never be touched from outside this thread.
         card = _Card(root, enqueue=self._queue.put)
+
+        def _fire_ball_click() -> None:
+            if self.on_ball_trigger is None:
+                return
+            try:
+                self.on_ball_trigger()
+            except Exception:  # noqa: BLE001 — the ball is a best-effort launcher
+                logger.exception("悬浮球触发预测失败")
+
+        ball = _Ball(root, enqueue=self._queue.put, on_click=_fire_ball_click)
 
         def _drain() -> None:
             while True:
@@ -127,7 +173,11 @@ class OverlayController:
                 except queue.Empty:
                     break
                 try:
-                    card.handle(event)
+                    kind = event.get("type", "")
+                    if kind.startswith("ball_"):
+                        ball.handle(event)
+                    else:
+                        card.handle(event)
                 except Exception:  # noqa: BLE001 — one bad event must not kill the UI
                     logger.exception(
                         "attach overlay failed to handle %s", event.get("type")
@@ -135,8 +185,8 @@ class OverlayController:
             root.after(_QUEUE_POLL_MS, _drain)
 
         root.after(_QUEUE_POLL_MS, _drain)
-        # mainloop is what keeps the window processing messages; without it
-        # the card paints black and Windows marks it "not responding".
+        # mainloop is what keeps the windows processing messages; without it
+        # they paint black and Windows marks them "not responding".
         try:
             root.mainloop()
         except Exception:  # noqa: BLE001 — interpreter is shutting down
@@ -145,7 +195,12 @@ class OverlayController:
 
 class _Card:
     """The actual tkinter widgets plus their per-show state. Created and only
-    ever touched from the overlay thread."""
+    ever touched from the overlay thread.
+
+    Layout (top → bottom): accent strip · title bar (drag) · mode chip ·
+    reasoning block (only when the model thinks) · streaming body with a
+    blinking ▍ cursor and a slim scrollbar · hairline · footer.
+    """
 
     def __init__(self, root, enqueue) -> None:
         import tkinter as tk
@@ -160,9 +215,12 @@ class _Card:
         self._streaming = False
         self._body_streamed = False
         self._theme_name = "dark"
+        self._blink_on = True
 
-        body_font = tkfont.nametofont("TkDefaultFont").copy()
-        body_font.configure(size=10, family="Microsoft YaHei UI")
+        ui_font = tkfont.nametofont("TkDefaultFont").copy()
+        ui_font.configure(family="Microsoft YaHei UI")
+        body_font = ui_font.copy()
+        body_font.configure(size=11)
 
         self.card = tk.Toplevel(root)
         self.card.withdraw()
@@ -170,60 +228,91 @@ class _Card:
         self.card.attributes("-topmost", True)
         self.card.configure(bg=THEMES["dark"]["border"])
 
-        outer = tk.Frame(self.card, bg=THEMES["dark"]["surface"], padx=1, pady=1)
+        # ── Accent strip: a thin brand line across the very top ──
+        self._strip = tk.Frame(self.card, height=3, bg=THEMES["dark"]["accent"])
+        self._strip.pack(fill="x")
+
+        outer = tk.Frame(self.card, bg=THEMES["dark"]["surface"])
         outer.pack(fill="both", expand=True)
 
         # ── Title bar: drag handle + spinner + close ──
-        titlebar = tk.Frame(outer, bg=THEMES["dark"]["surface"])
-        titlebar.pack(fill="x", padx=6, pady=(4, 0))
+        titlebar = tk.Frame(outer, bg=outer["bg"])
+        titlebar.pack(fill="x", padx=10, pady=(6, 0))
         self._title = tk.Label(
             titlebar, text="🪝 挂载运行", bg=titlebar["bg"],
-            fg=THEMES["dark"]["dim"], font=("Microsoft YaHei UI", 9),
+            fg=THEMES["dark"]["dim"], font=(ui_font.actual("family"), 9),
         )
         self._title.pack(side="left")
         self._status = tk.Label(
             titlebar, text="", bg=titlebar["bg"],
-            fg=THEMES["dark"]["accent"], font=("Microsoft YaHei UI", 9),
+            fg=THEMES["dark"]["accent"], font=(ui_font.actual("family"), 9),
         )
-        self._status.pack(side="left", padx=6)
-        close = tk.Label(
+        self._status.pack(side="right", padx=(0, 8))
+        self._close = tk.Label(
             titlebar, text="✕", bg=titlebar["bg"],
-            fg=THEMES["dark"]["faint"], font=("Microsoft YaHei UI", 10),
+            fg=THEMES["dark"]["faint"], font=(ui_font.actual("family"), 10),
             cursor="hand2",
         )
-        close.pack(side="right")
-        close.bind("<Button-1>", lambda e: self.handle({"type": "close"}))
-
-        # ── Mode row ──
-        self._mode = tk.Label(
-            outer, text="", bg=outer["bg"], fg=THEMES["dark"]["accent"],
-            font=("Microsoft YaHei UI", 10, "bold"), anchor="w",
+        self._close.pack(side="right")
+        self._close.bind("<Button-1>", lambda e: self.handle({"type": "close"}))
+        self._close.bind(
+            "<Enter>",
+            lambda e: self._close.configure(fg=THEMES[self._theme_name]["text"]),
         )
-        self._mode.pack(fill="x", padx=8, pady=(4, 2))
+        self._close.bind(
+            "<Leave>",
+            lambda e: self._close.configure(fg=THEMES[self._theme_name]["faint"]),
+        )
 
-        # ── Reasoning area (dimmed, only packed when the model thinks) ──
+        # ── Mode chip ──
+        self._chip = tk.Label(
+            outer, text="", bg=THEMES["dark"]["chip_bg"], fg=THEMES["dark"]["accent"],
+            font=(ui_font.actual("family"), 9, "bold"), padx=8, pady=2,
+        )
+        self._chip.pack(anchor="w", padx=10, pady=(4, 2))
+
+        # ── Reasoning block (dimmed, only packed when the model thinks) ──
+        self._reasoning_header = tk.Label(
+            outer, text="🧠 思考", bg=outer["bg"], fg=THEMES["dark"]["faint"],
+            font=(ui_font.actual("family"), 8), anchor="w",
+        )
         self._reasoning = tk.Text(
             outer, wrap="char", state="disabled", relief="flat",
             bg=outer["bg"], fg=THEMES["dark"]["faint"],
-            font=("Microsoft YaHei UI", 8), padx=6, pady=2, height=3,
+            font=(ui_font.actual("family"), 9), padx=2, pady=2, height=3,
         )
         self._apply_text_guards(self._reasoning)
 
-        # ── Main prediction text ──
-        self._body = tk.Text(
-            outer, width=36, height=8, wrap="char", state="disabled",
-            relief="flat", bg=outer["bg"], fg=THEMES["dark"]["text"],
-            font=body_font, padx=8, pady=4, spacing1=2, spacing3=2,
+        # ── Main prediction text + slim scrollbar ──
+        body_wrap = tk.Frame(outer, bg=outer["bg"])
+        body_wrap.pack(fill="both", expand=True, padx=10, pady=(2, 4))
+        self._scroll = tk.Scrollbar(
+            body_wrap, width=8, troughcolor=THEMES["dark"]["surface"],
+            bg=THEMES["dark"]["chip_bg"], activerelief="flat",
         )
+        self._body = tk.Text(
+            body_wrap, width=40, height=9, wrap="char", state="disabled",
+            relief="flat", bg=outer["bg"], fg=THEMES["dark"]["text"],
+            font=body_font, padx=2, pady=4,
+            spacing1=2, spacing2=2, spacing3=2,
+            selectbackground=outer["bg"], selectforeground=THEMES["dark"]["text"],
+            insertwidth=0,
+            yscrollcommand=self._scroll.set,
+        )
+        self._scroll.configure(command=self._body.yview)
         self._apply_text_guards(self._body)
-        self._body.pack(fill="both", expand=True, padx=2)
+        self._scroll.pack(side="right", fill="y")
+        self._body.pack(side="left", fill="both", expand=True)
+        self._body.tag_configure("cursor_tag", foreground=THEMES["dark"]["accent"])
 
-        # ── Footer ──
+        # ── Hairline + footer ──
+        self._footer_div = tk.Frame(outer, height=1, bg=THEMES["dark"]["divider"])
+        self._footer_div.pack(fill="x", padx=10)
         self._footer = tk.Label(
             outer, text="", bg=outer["bg"], fg=THEMES["dark"]["faint"],
-            font=("Microsoft YaHei UI", 8), anchor="w",
+            font=(ui_font.actual("family"), 8), anchor="w",
         )
-        self._footer.pack(fill="x", padx=8, pady=(2, 5))
+        self._footer.pack(fill="x", padx=10, pady=(4, 7))
 
         # Dragging: grab anywhere on the title bar.
         for widget in (titlebar, self._title, self._status):
@@ -261,8 +350,8 @@ class _Card:
         """Position the card, clamped to the visible screen."""
         sw = self.card.winfo_screenwidth()
         sh = self.card.winfo_screenheight()
-        w = max(self.card.winfo_width(), 380)
-        h = max(self.card.winfo_height(), 220)
+        w = max(self.card.winfo_width(), 420)
+        h = max(self.card.winfo_height(), 240)
         self.card.geometry(f"+{max(0, min(x, sw - w))}+{max(0, min(y, sh - 80))}")
 
     # ── Event handling ───────────────────────────────────────────────────
@@ -292,10 +381,18 @@ class _Card:
                 text="按 Esc 或点 ✕ 关闭", fg=THEMES[self._theme_name]["faint"]
             )
         elif kind == "saved":
-            self._footer.configure(
-                text=f"已存入 _提示记录/{event.get('name', '')}",
-                fg=THEMES[self._theme_name]["ok"],
-            )
+            if event.get("scrap"):
+                # No project configured — the prediction fell into the scrap
+                # bin. Dimmer than a real save; it is a courtesy copy.
+                self._footer.configure(
+                    text=f"已丢入废纸篓 · {event.get('name', '')}",
+                    fg=THEMES[self._theme_name]["faint"],
+                )
+            else:
+                self._footer.configure(
+                    text=f"已存入 _提示记录/{event.get('name', '')}",
+                    fg=THEMES[self._theme_name]["ok"],
+                )
 
     # ── Card lifecycle ───────────────────────────────────────────────────
 
@@ -313,64 +410,69 @@ class _Card:
         self._theme_name = theme_name
         self._reset_after_jobs()
 
-        self.card.configure(bg=c["border"])
-        # Title/mode/footer live on frames whose bg must follow the theme too.
-        for child in self.card.winfo_children():
-            self._recolor_tree(child, c)
-        self._title.configure(fg=c["dim"])
-        self._status.configure(fg=c["accent"])
-        self._mode.configure(fg=c["accent"])
-        self._footer.configure(fg=c["faint"], text="生成中…  Esc 关闭")
-        self._body.configure(bg=c["surface"], fg=c["text"])
-        self._reasoning.configure(bg=c["surface"], fg=c["faint"])
-
+        self._recolor(c)
         self._body.configure(state="normal")
         self._body.delete("1.0", "end")
         self._body.configure(state="disabled")
         self._reasoning.configure(state="normal")
         self._reasoning.delete("1.0", "end")
         self._reasoning.configure(state="disabled")
-        self._reasoning.pack_forget()
+        self._hide_reasoning()
 
-        self._mode.configure(
+        self._chip.configure(
             text=_MODE_LABELS.get(event.get("mode", "hint"), _MODE_LABELS["hint"])
         )
         self._body_streamed = False
         self._set_streaming(True)
         self._show(event.get("x"), event.get("y"))
 
-    def _recolor_tree(self, widget, c: dict) -> None:
-        try:
+    def _recolor(self, c: dict) -> None:
+        """Apply the palette to every widget. Explicit list instead of a tree
+        walk, so special surfaces (accent strip, chip, scrollbar) keep their
+        own colours."""
+        self.card.configure(bg=c["border"])
+        self._strip.configure(bg=c["accent"])
+        for widget in (self._title, self._status, self._close):
             widget.configure(bg=c["surface"])
-        except Exception:  # noqa: BLE001 — Text widgets are recoloured explicitly
-            pass
-        for child in widget.winfo_children():
-            self._recolor_tree(child, c)
+        self._title.configure(fg=c["dim"])
+        self._close.configure(fg=c["faint"])
+        self._chip.configure(bg=c["chip_bg"], fg=c["accent"])
+        self._reasoning_header.configure(bg=c["surface"], fg=c["faint"])
+        self._reasoning.configure(bg=c["surface"], fg=c["faint"])
+        self._body.configure(
+            bg=c["surface"], fg=c["text"],
+            selectbackground=c["surface"], selectforeground=c["text"],
+        )
+        self._body.tag_configure("cursor_tag", foreground=c["accent"])
+        self._scroll.configure(
+            bg=c["chip_bg"], troughcolor=c["surface"], activebackground=c["accent"]
+        )
+        self._footer_div.configure(bg=c["divider"])
+        self._footer.configure(bg=c["surface"])
 
     def _start_notice(self, event: dict) -> None:
-        """Small transient message (e.g. 「未检测到选中文字」), auto-closes."""
+        """Small transient message (e.g. 「未检测到选中文本」), auto-closes."""
         theme_name = event.get("theme") if event.get("theme") in THEMES else "dark"
         c = THEMES[theme_name]
         self._theme_name = theme_name
         self._reset_after_jobs()
 
-        self.card.configure(bg=c["border"])
-        for child in self.card.winfo_children():
-            self._recolor_tree(child, c)
-        self._title.configure(fg=c["dim"])
-        self._status.configure(text="")
-        self._mode.configure(text=event.get("message", ""), fg=c["text"])
-        self._footer.configure(text="")
-        self._reasoning.pack_forget()
-        self._body.configure(state="normal", fg=c["text"])
+        self._recolor(c)
+        self._chip.configure(text="ℹ️ 提示")
+        self._body.configure(state="normal")
         self._body.delete("1.0", "end")
+        self._body.insert("1.0", event.get("message", ""))
         self._body.configure(state="disabled")
+        self._hide_reasoning()
         self._body_streamed = False
         self._set_streaming(False)
-        self._status.configure(text="")
+        self._footer.configure(text="")
+
         self._show(event.get("x"), event.get("y"))
+        # Long enough to actually read the guidance; short enough to stay a
+        # transient nudge rather than something that must be dismissed.
         self._after_ids.append(
-            self._root.after(1500, lambda: self.handle({"type": "close"}))
+            self._root.after(3000, lambda: self.handle({"type": "close"}))
         )
 
     def _show(self, x: int | None = None, y: int | None = None) -> None:
@@ -386,7 +488,9 @@ class _Card:
                 hwnd = ctypes.windll.user32.GetParent(self.card.winfo_id())
             except Exception:  # noqa: BLE001 — non-Windows has no ctypes windll
                 pass
-            _prevent_focus(hwnd or self.card.winfo_id())
+            hwnd = hwnd or self.card.winfo_id()
+            _prevent_focus(hwnd)
+            _round_corners(hwnd)
             self._register_esc()
 
         self.card.update_idletasks()
@@ -407,7 +511,14 @@ class _Card:
 
     def _show_reasoning(self) -> None:
         if not self._reasoning.winfo_ismapped():
-            self._reasoning.pack(fill="x", padx=2, before=self._body)
+            self._reasoning_header.pack(
+                fill="x", padx=10, pady=(4, 0), before=self._footer_div
+            )
+            self._reasoning.pack(fill="x", padx=10, pady=(0, 2), before=self._footer_div)
+
+    def _hide_reasoning(self) -> None:
+        self._reasoning_header.pack_forget()
+        self._reasoning.pack_forget()
 
     def _append(self, widget, text: str) -> None:
         if not text:
@@ -415,16 +526,37 @@ class _Card:
         if widget is self._body:
             self._body_streamed = True
         widget.configure(state="normal")
+        if widget is self._body:
+            self._remove_cursor_char(widget)
         widget.insert("end", text)
+        if widget is self._body:
+            widget.insert("end", _CURSOR_CHAR, "cursor_tag")
         widget.see("end")
         widget.configure(state="disabled")
 
+    @staticmethod
+    def _remove_cursor_char(widget) -> None:
+        """Drop the previous ▍. Tag-addressed on purpose: a mark placed at
+        ``end-1c`` actually lands on Tk's auto-inserted trailing newline —
+        *after* the cursor char — so mark-based deletion silently kept every
+        old ▍ and one appeared after every streamed chunk."""
+        try:
+            widget.delete("cursor_tag.first", "cursor_tag.last")
+        except Exception:  # noqa: BLE001 — tag empty/not created yet
+            pass
+
     def _set_streaming(self, on: bool) -> None:
+        was = self._streaming
         self._streaming = on
-        if on:
+        if on and not was:
+            self._blink_on = True
             self._spin()
-        elif self._body_streamed:
-            self._status.configure(text="✓")
+            self._blink()
+        elif not on:
+            self._remove_cursor_char(self._body)
+            if was or self._body_streamed:
+                self._body.see("end")
+            self._status.configure(text="✓" if self._body_streamed else "")
 
     def _spin(self) -> None:
         if not self._streaming:
@@ -434,6 +566,17 @@ class _Card:
         )
         self._spinner_i += 1
         self._after_ids.append(self._root.after(90, self._spin))
+
+    def _blink(self) -> None:
+        """Blink the streaming cursor between accent and surface colour."""
+        if not self._streaming:
+            return
+        self._blink_on = not self._blink_on
+        c = THEMES[self._theme_name]
+        self._body.tag_configure(
+            "cursor_tag", foreground=c["accent"] if self._blink_on else c["surface"]
+        )
+        self._after_ids.append(self._root.after(450, self._blink))
 
     # ── Global Esc while visible ─────────────────────────────────────────
 
@@ -461,3 +604,200 @@ class _Card:
         except Exception:  # noqa: BLE001
             pass
         self._esc_handle = None
+
+
+_BALL_SIZE = 44
+# Magic colour turned fully transparent (Windows only): the ball window is a
+# square, the visible circle is drawn on a Canvas on top of it.
+_TRANSPARENT_KEY = "#010203"
+_BALL_DRAG_THRESHOLD = 4
+
+
+def _ball_position_file() -> Path | None:
+    try:
+        import runtime
+
+        return Path(runtime.writable_root()) / "attach_ball.json"
+    except Exception:  # noqa: BLE001 — persistence is optional
+        return None
+
+
+class _Ball:
+    """Small always-on-top launcher ball.
+
+    Click (no drag) fires the prediction pipeline; dragging moves the ball
+    and persists its position to ``<writable_root>/attach_ball.json``. The
+    window is non-activating like the card, so clicking it never steals
+    focus from the editor. Right-click hides it for the session — the
+    settings toggle is the durable source of truth.
+    """
+
+    def __init__(self, root, enqueue, on_click) -> None:
+        import tkinter as tk
+
+        self._root = root
+        self._enqueue = enqueue
+        self._on_click = on_click
+        self._size = _BALL_SIZE
+        self._visible = False
+        self._busy = False
+        self._theme_name = "dark"
+
+        self.win = tk.Toplevel(root)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.configure(bg=_TRANSPARENT_KEY)
+        try:
+            self.win.attributes("-transparentcolor", _TRANSPARENT_KEY)
+        except Exception:  # noqa: BLE001 — non-Windows: square ball, still works
+            pass
+
+        self.canvas = tk.Canvas(
+            self.win,
+            width=self._size,
+            height=self._size,
+            bg=_TRANSPARENT_KEY,
+            highlightthickness=0,
+        )
+        self.canvas.pack()
+        self._circle = None
+        self._glyph = None
+
+        self.canvas.bind("<Button-1>", self._press)
+        self.canvas.bind("<B1-Motion>", self._motion)
+        self.canvas.bind("<ButtonRelease-1>", self._release)
+        self.win.bind("<Button-3>", lambda e: self._enqueue({"type": "ball_hide"}))
+
+        pos = self._load_position()
+        if pos is None:
+            pos = self._default_position()
+        self._place(*pos)
+        self._draw()
+
+    # ── Appearance ───────────────────────────────────────────────────────
+
+    def _draw(self) -> None:
+        c = THEMES[self._theme_name]
+        if self._circle is None:
+            self._circle = self.canvas.create_oval(
+                2, 2, self._size - 2, self._size - 2,
+                fill=c["surface"], outline=c["accent"], width=2,
+            )
+            self._glyph = self.canvas.create_text(
+                self._size // 2, self._size // 2,
+                text="🪝", font=("Segoe UI Emoji", 17),
+            )
+        else:
+            self.canvas.itemconfigure(
+                self._circle, fill=c["surface"], outline=c["accent"]
+            )
+        self.canvas.itemconfigure(self._glyph, text="⏳" if self._busy else "🪝")
+
+    # ── Visibility / placement ───────────────────────────────────────────
+
+    def handle(self, event: dict) -> None:
+        kind = event.get("type", "")
+        if kind == "ball_show":
+            if event.get("theme") in THEMES:
+                self._theme_name = event["theme"]
+            self._draw()
+            self._show()
+        elif kind == "ball_hide":
+            self._hide()
+        elif kind == "ball_state":
+            self._busy = event.get("state") == "busy"
+            self._draw()
+        elif kind == "ball_click":
+            self._on_click()
+
+    def _show(self) -> None:
+        if self._visible:
+            self._place_clamped()
+            self.win.lift()
+            return
+        self.win.deiconify()
+        self._visible = True
+        hwnd = 0
+        try:
+            import ctypes
+
+            hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id())
+        except Exception:  # noqa: BLE001 — non-Windows
+            pass
+        _prevent_focus(hwnd or self.win.winfo_id())
+        self._place_clamped()
+        self.win.lift()
+
+    def _hide(self) -> None:
+        if self._visible:
+            self.win.withdraw()
+            self._visible = False
+
+    def _default_position(self) -> tuple[int, int]:
+        sw = self.win.winfo_screenwidth()
+        sh = self.win.winfo_screenheight()
+        return sw - self._size - 24, sh // 2 - self._size // 2
+
+    def _place(self, x: int, y: int) -> None:
+        self.win.geometry(f"+{x}+{y}")
+
+    def _place_clamped(self) -> None:
+        """Keep the ball on screen after a resolution change etc."""
+        self.win.update_idletasks()
+        sw = self.win.winfo_screenwidth()
+        sh = self.win.winfo_screenheight()
+        x = min(max(0, self.win.winfo_x()), sw - self._size)
+        y = min(max(0, self.win.winfo_y()), sh - self._size)
+        self._place(x, y)
+
+    # ── Drag vs click ────────────────────────────────────────────────────
+
+    def _press(self, event) -> None:
+        self._grab = (
+            event.x_root - self.win.winfo_x(),
+            event.y_root - self.win.winfo_y(),
+        )
+        self._origin = (self.win.winfo_x(), self.win.winfo_y())
+        self._moved = False
+
+    def _motion(self, event) -> None:
+        x = event.x_root - self._grab[0]
+        y = event.y_root - self._grab[1]
+        if (
+            abs(x - self._origin[0]) > _BALL_DRAG_THRESHOLD
+            or abs(y - self._origin[1]) > _BALL_DRAG_THRESHOLD
+        ):
+            self._moved = True
+        if self._moved:
+            self._place(x, y)
+
+    def _release(self, event) -> None:
+        if self._moved:
+            self._save_position()
+        else:
+            self._enqueue({"type": "ball_click"})
+
+    # ── Position persistence ─────────────────────────────────────────────
+
+    def _load_position(self) -> tuple[int, int] | None:
+        f = _ball_position_file()
+        if f is None or not f.exists():
+            return None
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            return int(data["x"]), int(data["y"])
+        except Exception:  # noqa: BLE001 — corrupt file → default spot
+            return None
+
+    def _save_position(self) -> None:
+        f = _ball_position_file()
+        if f is None:
+            return
+        try:
+            f.write_text(
+                json.dumps({"x": self.win.winfo_x(), "y": self.win.winfo_y()}),
+                encoding="utf-8",
+            )
+        except Exception:  # noqa: BLE001
+            pass

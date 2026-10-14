@@ -10,6 +10,8 @@
 #   tiktoken>=0.7.0           Token 计数
 #   pydantic>=2.0.0           数据验证
 #   python-dotenv             .env 环境变量加载
+#   keyboard>=0.13.5          挂载运行：全局热键监听/按键注入
+#   pyperclip>=1.8.0          挂载运行：剪贴板读写
 
 # ── Node.js 根级 ──
 # npm install

@@ -9,11 +9,60 @@ Only text is captured and only text is restored; clipboard images or file
 lists are lost for the duration of the round-trip.
 """
 
+import sys
 import time
 
 
+# ── Windows extended-key injection ──────────────────────────────────────────
+# The `keyboard` library injects extended keys (Home/End/arrows) WITHOUT the
+# KEYEVENTF_EXTENDEDKEY flag, so Shift+Home arrives as a bare caret move —
+# no selection ever forms and the cursor-mode capture comes back empty
+# (reproduced and verified: shift+letter works, shift+extended never does).
+# keybd_event with wVk + scan code + the extended flag is what actually
+# produces the selection.
+_KEYEVENTF_EXTENDEDKEY = 0x0001
+_KEYEVENTF_KEYUP = 0x0002
+_VK_SHIFT, _VK_CONTROL = 0x10, 0x11
+_VK_HOME, _VK_RIGHT, _VK_LEFT = 0x24, 0x27, 0x25
+_SCAN_HOME, _SCAN_RIGHT, _SCAN_LEFT = 0x47, 0x4D, 0x4B
+_SCAN_SHIFT, _SCAN_CONTROL = 0x2A, 0x1D
+_EXT_KEY_NAMES = {_VK_HOME: "home", _VK_RIGHT: "right", _VK_LEFT: "left"}
+
+
+def _extended_combo(vk: int, scan: int, *, ctrl: bool = False, shift: bool = False) -> None:
+    """Hold (Ctrl+)(Shift)+<extended key>, with the extended flag set."""
+    if sys.platform != "win32":
+        import keyboard
+
+        combo = ("ctrl+" if ctrl else "") + ("shift+" if shift else "") + _EXT_KEY_NAMES[vk]
+        keyboard.send(combo)
+        return
+    import ctypes
+    import time as _time
+
+    user32 = ctypes.windll.user32
+
+    def _key(vk_: int, scan_: int, flags_: int = 0) -> None:
+        user32.keybd_event(vk_, scan_, flags_, 0)
+
+    if ctrl:
+        _key(_VK_CONTROL, _SCAN_CONTROL)
+    if shift:
+        _key(_VK_SHIFT, _SCAN_SHIFT)
+    _time.sleep(0.03)
+    _key(vk, scan, _KEYEVENTF_EXTENDEDKEY)
+    _time.sleep(0.03)
+    _key(vk, scan, _KEYEVENTF_EXTENDEDKEY | _KEYEVENTF_KEYUP)
+    _time.sleep(0.03)
+    if shift:
+        _key(_VK_SHIFT, _SCAN_SHIFT, _KEYEVENTF_KEYUP)
+    if ctrl:
+        _key(_VK_CONTROL, _SCAN_CONTROL, _KEYEVENTF_KEYUP)
+    _time.sleep(0.05)
+
+
 class CaptureBackend:
-    """The three platform operations capture_selection needs.
+    """The platform operations capture_selection needs.
 
     Tests substitute a fake; production builds one over pyperclip + keyboard.
     """
@@ -25,6 +74,18 @@ class CaptureBackend:
         raise NotImplementedError
 
     def send_copy(self) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def send_select_all(self) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def send_select_to_cursor(self) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def send_collapse_selection(self) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def send_collapse_left(self) -> None:  # pragma: no cover
         raise NotImplementedError
 
 
@@ -46,16 +107,58 @@ class PyperclipBackend(CaptureBackend):
 
         keyboard.send("ctrl+c")
 
+    def send_select_all(self) -> None:
+        import keyboard
+
+        keyboard.send("ctrl+a")
+
+    def send_select_to_cursor(self) -> None:
+        # Ctrl+Shift+Home: select from the caret to the document start.
+        # Must inject the extended flag — see _extended_combo above.
+        _extended_combo(_VK_HOME, _SCAN_HOME, ctrl=True, shift=True)
+
+    def send_collapse_selection(self) -> None:
+        # Right arrow collapses an active selection to its right end:
+        #   cursor mode   → the original caret position (the selection ran
+        #                   from the caret to the document start, so its
+        #                   right end IS the caret);
+        #   document mode → the end of the text (where the author continues).
+        # Without a selection it nudges the caret one char right — the
+        # capture flow undoes that with send_collapse_left when its
+        # collapse-diff check concludes there was no real selection.
+        _extended_combo(_VK_RIGHT, _SCAN_RIGHT)
+
+    def send_collapse_left(self) -> None:
+        _extended_combo(_VK_LEFT, _SCAN_LEFT)
+
+
+# Capture modes. "selection" grabs the live selection; "document" grabs the
+# whole text; "cursor" grabs everything before the caret — the exact point
+# the prediction should continue from.
+CAPTURE_MODES = ("selection", "document", "cursor")
+
 
 def capture_selection(
     copy_delay: float = 0.25,
     backend: CaptureBackend | None = None,
+    mode: str = "selection",
 ) -> str | None:
-    """Return the selected text in the foreground app, or None.
+    """Return the text to use as context, or None.
 
     None means either the round-trip failed (clipboard inaccessible) or the
-    app had nothing selected — the sentinel never got replaced. Callers show
-    the same brief notice for both.
+    app had nothing to capture — the sentinel never got replaced. Callers
+    show the same brief notice for both.
+
+    Every non-empty result goes through a **collapse-diff check**: collapse
+    the (possible) selection and copy again. A real selection disappears on
+    collapse so the two copies differ; position-independent junk does not.
+    The junk case is real: Obsidian puts the note NAME (「未命名 1」) on the
+    clipboard for a Ctrl+C with no selection, which would otherwise be
+    captured as if it were context.
+
+    Whenever a select-combo (Ctrl+A / Ctrl+Shift+Home) was sent and the
+    capture then failed, the selection is still folded so the user's next
+    keystroke can never replace a swath of text.
     """
     backend = backend or PyperclipBackend()
 
@@ -65,13 +168,30 @@ def capture_selection(
     except Exception:  # noqa: BLE001 — unreadable clipboard must not kill the run
         original = ""
 
+    select_combo_sent = False
+    selected = ""
     try:
         # Empty sentinel: only a genuine copy from the app can fill it, so
-        # whatever we read back afterwards is the live selection.
+        # whatever we read back afterwards is the live selection/document.
         backend.write("")
+        if mode == "document":
+            backend.send_select_all()
+            select_combo_sent = True
+        elif mode == "cursor":
+            backend.send_select_to_cursor()
+            select_combo_sent = True
+        if select_combo_sent:
+            # Give the editor a beat to finish the selection before the copy
+            # lands, or fast keystrokes can overtake it.
+            time.sleep(0.08)
         backend.send_copy()
         time.sleep(copy_delay)
         selected = backend.read()
+        if not selected:
+            # Slow editors (huge documents, IME lag) may still be mid-copy —
+            # grant one extra window before declaring failure.
+            time.sleep(max(copy_delay, 0.3))
+            selected = backend.read()
     except Exception:  # noqa: BLE001
         selected = ""
     finally:
@@ -79,7 +199,83 @@ def capture_selection(
             backend.write(original)
         except Exception:  # noqa: BLE001 — restoring is best-effort
             pass
+        # Failure paths skip the collapse-diff below — fold the combo's
+        # selection here so a stray keystroke cannot wipe text.
+        if select_combo_sent and not selected.strip():
+            try:
+                backend.send_collapse_selection()
+            except Exception:  # noqa: BLE001
+                pass
 
-    if selected and selected.strip():
-        return selected
-    return None
+    if not (selected and selected.strip()):
+        return None
+
+    # ── Collapse-diff: a real selection, or position-independent junk? ──
+    # Chromium-based editors (Obsidian) apply the collapse keystroke
+    # asynchronously, so the diff runs up to two rounds with a full wait:
+    # a real selection disappears on the first collapse, while junk (the
+    # note name) repeats forever. Each fruitless round nudges the caret —
+    # undone immediately with the Left key.
+    again: str | None = ""
+    junk = False
+    try:
+        for _ in range(2):
+            backend.write("")
+            backend.send_collapse_selection()
+            time.sleep(max(copy_delay, 0.3))
+            backend.send_copy()
+            time.sleep(min(copy_delay, 0.2))
+            again = backend.read()
+            if again != selected:
+                break
+            try:
+                backend.send_collapse_left()
+            except Exception:  # noqa: BLE001
+                pass
+        junk = again == selected
+    except Exception:  # noqa: BLE001 — verification is best-effort
+        junk = False
+    finally:
+        try:
+            backend.write(original)
+        except Exception:  # noqa: BLE001
+            pass
+
+    if junk:
+        return None
+
+    return selected
+
+
+def capture_for_mode(
+    copy_delay: float = 0.25,
+    backend: CaptureBackend | None = None,
+    mode: str = "selection",
+) -> tuple[str | None, str]:
+    """Capture context for a configured attach mode; returns (text, mode).
+
+    Selection always wins when one exists — a mouse 划线 is the user's
+    strongest signal of intent, so "cursor" tries a plain copy FIRST and
+    only falls back to the caret-to-doc-start selection when the clipboard
+    stayed empty. Consequences worth knowing:
+
+      - "selection" keeps the old behaviour (plain copy, no fallback).
+      - "document" ignores selections entirely (explicit full-doc intent).
+      - in editors whose Ctrl+C copies the current line when nothing is
+        selected (VS Code), cursor mode gets that line instead of the
+        document prefix — treated as an acceptable context.
+    """
+    if mode == "document":
+        text = capture_selection(copy_delay=copy_delay, backend=backend, mode="document")
+        return text, "document"
+
+    text = capture_selection(copy_delay=copy_delay, backend=backend, mode="selection")
+    if text is not None:
+        return text, "selection"
+
+    if mode == "cursor":
+        text = capture_selection(copy_delay=copy_delay, backend=backend, mode="cursor")
+        if text is not None:
+            return text, "cursor"
+
+    return None, mode

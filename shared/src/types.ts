@@ -30,6 +30,14 @@ export interface ConfigData {
   attach_save_folder: string;
   /** Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte). */
   attach_theme: string;
+  /** Floating ball launcher: a small always-on-top ball; click = predict. */
+  attach_ball_enabled: boolean;
+  /** Context source: "selection" (选中文本) or "document" (当前文档全文). */
+  attach_context: string;
+  /** Scrap bin (废纸篓): unsaved predictions land here instead of vanishing. */
+  attach_scrap_enabled: boolean;
+  /** Max records kept in the bin; oldest are pruned. */
+  attach_scrap_capacity: number;
 }
 
 /** Live state of the 挂载运行 listener (GET /api/attach/status). */

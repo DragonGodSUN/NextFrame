@@ -38,6 +38,10 @@ class TestDefaults:
         assert cfg.attach_copy_delay == 0.25
         assert cfg.attach_save_folder == ""
         assert cfg.attach_theme == "dark"
+        assert cfg.attach_ball_enabled is True
+        assert cfg.attach_context == "selection"
+        assert cfg.attach_scrap_enabled is True
+        assert cfg.attach_scrap_capacity == 100
 
     def test_attach_fields_persist_in_config_json(self, config_home: Path) -> None:
         cfg = ConfigData(
@@ -49,6 +53,10 @@ class TestDefaults:
             attach_copy_delay=0.4,
             attach_save_folder=r"D:\我的小说",
             attach_theme="light",
+            attach_ball_enabled=False,
+            attach_context="cursor",
+            attach_scrap_enabled=False,
+            attach_scrap_capacity=250,
         )
 
         config_service.save_config(cfg)
@@ -62,6 +70,10 @@ class TestDefaults:
         assert loaded.attach_copy_delay == 0.4
         assert loaded.attach_save_folder == r"D:\我的小说"
         assert loaded.attach_theme == "light"
+        assert loaded.attach_ball_enabled is False
+        assert loaded.attach_context == "cursor"
+        assert loaded.attach_scrap_enabled is False
+        assert loaded.attach_scrap_capacity == 250
 
     def test_config_json_with_only_attach_fields_loads(self, config_home: Path) -> None:
         """A config.json written by a newer build carries the attach keys;

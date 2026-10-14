@@ -60,6 +60,16 @@ class ConfigData(BaseModel):
     attach_save_folder: str = Field(default="")
     # Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte).
     attach_theme: str = Field(default="dark")
+    # Floating ball launcher: a small always-on-top ball; click = predict.
+    attach_ball_enabled: bool = Field(default=True)
+    # Context source: "selection" (选中文本, default) or "document"
+    # (当前文档全文 via Ctrl+A — the selection is collapsed to the doc end
+    # afterwards so a stray keystroke cannot wipe it).
+    attach_context: str = Field(default="selection")
+    # Scrap bin (废纸篓): when no save folder is configured, predictions land
+    # here instead of being lost. Capacity prunes oldest records.
+    attach_scrap_enabled: bool = Field(default=True)
+    attach_scrap_capacity: int = Field(default=100, ge=1, le=1000)
 
     @classmethod
     def with_env_key(cls) -> "ConfigData":

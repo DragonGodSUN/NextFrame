@@ -211,7 +211,18 @@
     "attachTestAccepted": "已触发，看屏幕右下角的悬浮预测卡",
     "attachTestBusy": "已有一次预测在进行中",
     "attachTestDisabled": "挂载运行未启用",
-    "attachTestFailed": "触发失败，后端未连接"
+    "attachTestFailed": "触发失败，后端未连接",
+    "attachBallEnabled": "悬浮球启动器",
+    "attachBallDesc": "屏幕上常驻一颗可拖动的 🪝 悬浮球：单击即触发预测，拖到顺手的位置（位置会记住），右键隐藏（下次启动或重新开关后恢复）。预测进行中球面变为 ⏳。",
+    "attachContext": "上下文来源",
+    "attachContextSelection": "选中的文字",
+    "attachContextDocument": "当前文档全文",
+    "attachContextDesc": "「光标前文字」对前台应用模拟 Ctrl+Shift+Home 抓取光标前内容（完成后光标精确回到原位）；「全文」用 Ctrl+A 抓取整篇（光标落到文末）。两者都会恢复原剪贴板、自动折叠选区；上下文超 4000 字取末尾部分。",
+    "attachContextCursor": "光标前文字",
+    "attachScrap": "废纸篓",
+    "attachScrapEnabled": "未指定项目时，预测自动存入废纸篓",
+    "attachScrapDesc": "没有选择保存项目时，挂载预测不会消失，而是落在这里（与提示记录同格式），历史面板的 🗑 标签页可查看。超出容量自动清理最旧的记录。",
+    "attachScrapCapacity": "容量（条）"
   },
   "quickParams": {
     "title": "参数调节",
@@ -249,7 +260,10 @@
     "emptyHint": "按 F2 获取提示后会自动记录",
     "context": "上下文",
     "reasoning": "推理过程",
-    "openFile": "打开文件"
+    "openFile": "打开文件",
+    "scraps": "废纸篓",
+    "scrapEmpty": "废纸篓是空的",
+    "scrapEmptyHint": "未指定保存项目时，挂载运行的预测会自动存入这里"
   },
   "draftMonitor": {
     "title": "草稿生成监视器",
