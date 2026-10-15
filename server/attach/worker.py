@@ -23,7 +23,7 @@ import threading
 import time
 
 from models.config import ConfigData
-from services.config_service import load_config
+from services.config_service import load_config, save_config
 from services.llm_client import LLMClient, LLMError
 from services.prompt_service import get_prompt
 from services.settings_service import build_settings_prefix, load_settings
@@ -186,12 +186,17 @@ def start(cfg: ConfigData) -> None:
     if not cfg.attach_enabled:
         return
     _state.overlay.on_ball_trigger = trigger_from_ball
+    _state.overlay.on_ball_config = apply_ball_config
+    _state.overlay.on_quit = quit_from_ball
     _state.overlay.ensure_started()
     with _state.lock:
         already = _state.hotkey == cfg.attach_hotkey and _state.hotkey_handle is not None
     if not already:
         _register_hotkey(cfg.attach_hotkey)
-    _state.overlay.set_ball(cfg.attach_ball_enabled, cfg.attach_theme)
+    _state.overlay.set_ball(
+        cfg.attach_ball_enabled, cfg.attach_theme, cfg.attach_ball_size,
+        cfg.attach_mode, cfg.attach_context,
+    )
     with _state.lock:
         _state.enabled = True
 
@@ -269,6 +274,39 @@ def trigger_from_ball() -> dict:
         return {"status": "disabled"}
     accepted = _request_trigger(cfg, context=None, force=True)
     return {"status": "accepted" if accepted else "busy"}
+
+
+def apply_ball_config(patch: dict) -> None:
+    """悬浮球右键菜单的快捷配置：persist the patch, then hot-reload — the
+    exact path a settings-panel save takes, so hotkey/theme/ball refresh for
+    free. Validation errors (config bounds) are swallowed into the log."""
+    try:
+        current = load_config()
+        data = current.model_dump()
+        data.update(patch)
+        updated = ConfigData(**data)
+        if updated == current:
+            return
+        save_config(updated)
+        reload_config(updated)
+        logger.info("悬浮球菜单更新配置: %s", patch)
+    except Exception:  # noqa: BLE001 — a menu choice must never crash anything
+        logger.exception("悬浮球菜单配置失败: %s", patch)
+
+
+def _schedule_app_exit() -> None:
+    """The real process exit, imported lazily: main already imports this
+    package, so a top-level import would be circular."""
+    from main import _schedule_exit
+
+    _schedule_exit(0.6)
+
+
+def quit_from_ball() -> None:
+    """悬浮球「⏻ 退出」二次确认后的最终动作：shut the whole process down —
+    same path as the status bar ⏻ button and /api/quit."""
+    logger.info("悬浮球菜单触发退出")
+    _schedule_app_exit()
 
 
 def _notify_overlay(event: dict) -> None:

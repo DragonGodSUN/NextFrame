@@ -54,13 +54,14 @@ interface AttachConfig {
   attach_save_folder: string;
   attach_theme: string;
   attach_ball_enabled: boolean;
+  attach_ball_size: number;
   attach_context: string;
   attach_scrap_enabled: boolean;
   attach_scrap_capacity: number;
 }
 
 const DEFAULT_ATTACH: AttachConfig = {
-  attach_enabled: true,
+  attach_enabled: false, // privacy: off until explicitly confirmed on
   attach_hotkey: 'f2',
   attach_mode: 'hint',
   attach_word_count: 100,
@@ -69,6 +70,7 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_save_folder: '',
   attach_theme: 'dark',
   attach_ball_enabled: true,
+  attach_ball_size: 44,
   attach_context: 'selection',
   attach_scrap_enabled: true,
   attach_scrap_capacity: 100,
@@ -85,6 +87,8 @@ export function SettingsPanel({ open, onClose }: Props) {
   const [llmLoading, setLlmLoading] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [revealing, setRevealing] = useState(false);
+  // 开启挂载运行前的隐私确认弹窗（关闭无需确认）。
+  const [attachConfirmOpen, setAttachConfirmOpen] = useState(false);
 
   // Load LLM config from backend when panel opens
   useEffect(() => {
@@ -119,6 +123,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           attach_save_folder: resp.config.attach_save_folder ?? DEFAULT_ATTACH.attach_save_folder,
           attach_theme: resp.config.attach_theme || DEFAULT_ATTACH.attach_theme,
           attach_ball_enabled: resp.config.attach_ball_enabled ?? DEFAULT_ATTACH.attach_ball_enabled,
+          attach_ball_size: resp.config.attach_ball_size ?? DEFAULT_ATTACH.attach_ball_size,
           attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
           attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
           attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
@@ -223,6 +228,16 @@ export function SettingsPanel({ open, onClose }: Props) {
 
   const updateAttach = (patch: Partial<AttachConfig>) => {
     setAttach((prev) => ({ ...prev, ...patch }));
+  };
+
+  // Enabling attach is a privacy-relevant decision (global hotkey +
+  // clipboard capture), so it asks first; turning it off is immediate.
+  const handleAttachEnabledChange = (checked: boolean) => {
+    if (checked && !attach.attach_enabled) {
+      setAttachConfirmOpen(true);
+    } else {
+      updateAttach({ attach_enabled: checked });
+    }
   };
 
   // 挂载热键：直接按键采集，输出 keyboard 库的组合串（如 alt+f2）。
@@ -593,11 +608,13 @@ export function SettingsPanel({ open, onClose }: Props) {
             <div className="nf-setting-section-title">🪝 {t('settings.attach')}</div>
             <span className="nf-setting-desc">{t('settings.attachDesc')}</span>
 
+            <div className="nf-setting-warning">⚠️ {t('settings.attachWarning')}</div>
+
             <label className="nf-setting-toggle" style={{ marginTop: 10 }}>
               <input
                 type="checkbox"
                 checked={attach.attach_enabled}
-                onChange={(e) => updateAttach({ attach_enabled: e.target.checked })}
+                onChange={(e) => handleAttachEnabledChange(e.target.checked)}
               />
               <span>{t('settings.attachEnabled')}</span>
             </label>
@@ -611,6 +628,29 @@ export function SettingsPanel({ open, onClose }: Props) {
               <span>悬浮球 {t('settings.attachBallEnabled')}</span>
             </label>
             <span className="nf-setting-desc">{t('settings.attachBallDesc')}</span>
+
+            {attach.attach_enabled && attach.attach_ball_enabled && (
+              <div style={{ marginTop: 8 }}>
+                <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
+                <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                  {([32, 44, 56] as const).map((size, i) => (
+                    <button
+                      key={size}
+                      className={`nf-mode-btn ${attach.attach_ball_size === size ? 'active' : ''}`}
+                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_ball_size: size }); }}
+                      style={{
+                        flex: 1, textAlign: 'center', fontSize: 12,
+                        borderLeft: i > 0 ? 'none' : undefined,
+                        borderRadius: i === 0 ? '4px 0 0 4px' : i === 2 ? '0 4px 4px 0' : 0,
+                      }}
+                    >
+                      {t(`settings.attachBallSize${size === 32 ? 'S' : size === 44 ? 'M' : 'L'}`)}
+                    </button>
+                  ))}
+                </div>
+                <span className="nf-setting-desc">{t('settings.attachBallSizeDesc')}</span>
+              </div>
+            )}
 
             {attach.attach_enabled && (
               <>
@@ -940,6 +980,34 @@ export function SettingsPanel({ open, onClose }: Props) {
           <button className="nf-btn nf-btn-confirm" onClick={handleSave}>{t('settings.save')}</button>
         </div>
       </div>
+
+      {attachConfirmOpen && (
+        <div className="nf-modal-overlay" onClick={() => setAttachConfirmOpen(false)}>
+          <div className="nf-modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="nf-modal-header">
+              <span className="nf-modal-icon">🪝</span>
+              <span className="nf-modal-title">{t('settings.attachEnableTitle')}</span>
+            </div>
+            <div className="nf-setting-warning" style={{ marginTop: 0 }}>
+              ⚠️ {t('settings.attachWarning')}
+            </div>
+            <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
+              {t('settings.attachEnableBody')}
+            </span>
+            <div className="nf-btn-row" style={{ marginTop: 14 }}>
+              <button className="nf-btn nf-btn-cancel" onClick={() => setAttachConfirmOpen(false)}>
+                {t('confirmModal.cancel')}
+              </button>
+              <button
+                className="nf-btn nf-btn-confirm"
+                onClick={() => { updateAttach({ attach_enabled: true }); setAttachConfirmOpen(false); }}
+              >
+                ✅ {t('settings.attachEnableConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

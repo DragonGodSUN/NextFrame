@@ -1,0 +1,81 @@
+/* 🪝 挂载运行快捷面板 — anchored above the status-bar hook button. */
+.nf-aq-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1490;
+  background: transparent;
+}
+
+.nf-aq {
+  position: fixed;
+  right: 12px;
+  bottom: 38px; /* 28px status bar + 10px gap */
+  width: 320px;
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  z-index: 1500;
+  background: var(--nf-surface);
+  border: 1px solid var(--nf-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--nf-modal-shadow);
+  color: var(--nf-text);
+  font-size: 13px;
+}
+
+.nf-aq-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nf-text-heading);
+  margin-bottom: 8px;
+}
+
+.nf-aq-close {
+  background: none;
+  border: none;
+  color: var(--nf-text-faint);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.nf-aq-close:hover {
+  color: var(--nf-text);
+  background: var(--nf-surface-hover);
+}
+
+.nf-aq-loading {
+  padding: 18px 0;
+  text-align: center;
+  color: var(--nf-text-faint);
+}
+
+.nf-aq-row {
+  display: block;
+  margin-top: 10px;
+}
+
+.nf-aq-confirm {
+  background: var(--nf-surface-hover);
+  border: 1px solid var(--nf-border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 8px;
+}
+
+.nf-aq-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nf-border);
+}
+
+/* 状态栏 🪝 的关闭态：置灰提示入口仍可用 */
+.nf-status-btn.nf-attach-off {
+  opacity: 0.45;
+}

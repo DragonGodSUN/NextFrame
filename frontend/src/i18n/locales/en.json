@@ -33,7 +33,13 @@
     "quitConfirm": "Confirm?",
     "quitDone": "NextFrame has quit",
     "quitDoneDesc": "You can close this page. To start again, double-click NextFrame.exe.",
-    "attachOn": "Attach mode enabled (global hotkey {{hotkey}})"
+    "attachOn": "Attach mode enabled (global hotkey {{hotkey}})",
+    "attachOff": "Attach mode is off · click to configure"
+  },
+  "attachQuick": {
+    "title": "Attach mode",
+    "openFull": "Full settings →",
+    "applyFailed": "Save failed — check the backend connection"
   },
   "hintCard": {
     "generating": "Generating Hint…",
@@ -213,7 +219,16 @@
     "attachTestDisabled": "Attach mode is disabled",
     "attachTestFailed": "Trigger failed — is the backend connected?",
     "attachBallEnabled": "Floating ball launcher",
-    "attachBallDesc": "A draggable 🪝 ball always on screen: click it to predict, park it anywhere (position is remembered), right-click to hide (returns on restart or when toggled). The ball shows ⏳ while predicting.",
+    "attachWarning": "Privacy notice: when enabled, NextFrame registers a system-wide hotkey (F2 by default). Triggering it in any app simulates one Ctrl+C to read your current selection (~0.25s, the original clipboard is restored right after) and shows the prediction in a floating card on top of the screen. Predictions are never written into any document; you can turn this off anytime in settings or the ball's right-click menu.",
+    "attachEnableTitle": "Enable attach mode?",
+    "attachEnableBody": "By enabling it you acknowledge the behaviour described above. No confirmation is needed to turn it off — use the settings panel or the ball's right-click menu anytime.",
+    "attachEnableConfirm": "Enable attach mode",
+    "attachBallDesc": "A draggable 🪝 ball always on screen: click it to predict, park it anywhere (position is remembered). Right-click opens a quick-config menu (predict / mode / context / ball size / theme / disable attach / quit NextFrame) — changes apply and persist immediately. Hovering shows a usage tooltip; the ball turns ⏳ with a spinning arc while predicting.",
+    "attachBallSize": "Ball size",
+    "attachBallSizeS": "S",
+    "attachBallSizeM": "M",
+    "attachBallSizeL": "L",
+    "attachBallSizeDesc": "Three diameters (32/44/56 px), applied as soon as settings are saved; the remembered position is unaffected.",
     "attachContext": "Context source",
     "attachContextSelection": "Selected text",
     "attachContextDocument": "Whole document",

@@ -32,6 +32,8 @@ export interface ConfigData {
   attach_theme: string;
   /** Floating ball launcher: a small always-on-top ball; click = predict. */
   attach_ball_enabled: boolean;
+  /** Ball diameter in px (28–88; settings panel offers 32/44/56 presets). */
+  attach_ball_size: number;
   /** Context source: "selection" (选中文本) or "document" (当前文档全文). */
   attach_context: string;
   /** Scrap bin (废纸篓): unsaved predictions land here instead of vanishing. */

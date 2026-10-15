@@ -96,6 +96,17 @@
   font-size: 11px;
   color: var(--nf-text-faint);
 }
+/* 挂载运行的隐私警告框：醒目但不刺眼 */
+.nf-setting-warning {
+  background: var(--nf-warn-bg);
+  border: 1px solid var(--nf-warn-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--nf-text);
+  margin-top: 10px;
+}
 .nf-setting-input-row {
   display: flex;
   gap: 6px;

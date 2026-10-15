@@ -47,7 +47,10 @@ class ConfigData(BaseModel):
     # ── 挂载运行 (attach): system-wide prediction in any document tool ──
     # A global hotkey (default F2) captures the selected text in whatever
     # editor the user is in and streams a read-only prediction card.
-    attach_enabled: bool = Field(default=True)
+    # OFF by default: it hooks a system-wide key and touches the clipboard —
+    # enabling it is an explicit, confirmed user decision (设置面板有隐私警告
+    # + 开启确认，悬浮球菜单也可随时关闭).
+    attach_enabled: bool = Field(default=False)
     # keyboard-library combo string: "f2", "alt+f2", "ctrl+shift+space"…
     attach_hotkey: str = Field(default="f2")
     # "hint" (续写提示) or "guide" (写作建议)
@@ -62,6 +65,8 @@ class ConfigData(BaseModel):
     attach_theme: str = Field(default="dark")
     # Floating ball launcher: a small always-on-top ball; click = predict.
     attach_ball_enabled: bool = Field(default=True)
+    # Ball diameter in px. The settings panel offers S/M/L presets (32/44/56).
+    attach_ball_size: int = Field(default=44, ge=28, le=88)
     # Context source: "selection" (选中文本, default) or "document"
     # (当前文档全文 via Ctrl+A — the selection is collapsed to the doc end
     # afterwards so a stray keystroke cannot wipe it).

@@ -33,6 +33,7 @@ NON_LLM_FIELDS = {
     "attach_save_folder",
     "attach_theme",
     "attach_ball_enabled",
+    "attach_ball_size",
     "attach_context",
     "attach_scrap_enabled",
     "attach_scrap_capacity",

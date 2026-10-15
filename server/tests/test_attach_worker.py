@@ -16,6 +16,9 @@ class FakeOverlay:
         self.events: list[dict] = []
         self.available = True
         self.ball_visible: bool | None = None
+        self.ball_size: int | None = None
+        self.ball_mode: str | None = None
+        self.ball_context: str | None = None
         self.ball_states: list[str] = []
 
     def ensure_started(self) -> bool:
@@ -27,8 +30,14 @@ class FakeOverlay:
     def close(self) -> None:
         self.events.append({"type": "close"})
 
-    def set_ball(self, visible: bool, theme: str = "dark") -> None:
+    def set_ball(
+        self, visible: bool, theme: str = "dark", size: int | None = None,
+        mode: str | None = None, context: str | None = None,
+    ) -> None:
         self.ball_visible = visible
+        self.ball_size = size
+        self.ball_mode = mode
+        self.ball_context = context
 
     def ball_state(self, state: str) -> None:
         self.ball_states.append(state)
@@ -383,7 +392,8 @@ class TestBusyAndTrigger:
 
         monkeypatch.setattr(worker.threading, "Thread", FakeThread)
         monkeypatch.setattr(
-            worker, "load_config", lambda: ConfigData(llm_api_key="sk")
+            worker, "load_config",
+        lambda: ConfigData(attach_enabled=True, llm_api_key="sk")
         )
 
         assert worker.trigger_now() == {"status": "accepted"}
@@ -414,7 +424,8 @@ class TestBusyAndTrigger:
 
         monkeypatch.setattr(worker.threading, "Thread", FakeThread)
         monkeypatch.setattr(
-            worker, "load_config", lambda: ConfigData(llm_api_key="sk")
+            worker, "load_config",
+        lambda: ConfigData(attach_enabled=True, llm_api_key="sk")
         )
 
         assert worker.trigger_from_ball() == {"status": "accepted"}
@@ -488,7 +499,7 @@ class TestHotkeyLifecycle:
         return overlay
 
     def test_start_registers_the_hotkey(self, fake_keyboard, fresh) -> None:
-        worker.start(ConfigData())  # default f2, enabled
+        worker.start(ConfigData(attach_enabled=True))  # default f2
 
         assert len(fake_keyboard["hooked"]) == 1  # single key → suppressing hook
         with worker._state.lock:
@@ -502,28 +513,47 @@ class TestHotkeyLifecycle:
         assert fresh.ball_visible is None  # untouched
 
     def test_start_shows_ball_per_config(self, fake_keyboard, fresh) -> None:
-        worker.start(ConfigData(attach_ball_enabled=False))
+        worker.start(ConfigData(attach_enabled=True, attach_ball_enabled=False))
         assert fresh.ball_visible is False
 
-        worker.start(ConfigData())  # default: ball on
+        worker.start(ConfigData(attach_enabled=True))  # ball on
         assert fresh.ball_visible is True
 
+    def test_start_passes_the_ball_size(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True, attach_ball_size=56))
+        assert fresh.ball_size == 56
+
+        worker.start(ConfigData(attach_enabled=True))  # default 44
+        assert fresh.ball_size == 44
+
+    def test_start_passes_mode_and_context_for_the_menu(
+        self, fake_keyboard, fresh
+    ) -> None:
+        worker.start(ConfigData(attach_enabled=True, attach_mode="guide", attach_context="cursor"))
+        assert fresh.ball_mode == "guide"
+        assert fresh.ball_context == "cursor"
+
+    def test_start_wires_the_config_callback(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True))
+        assert worker._state.overlay.on_ball_config is worker.apply_ball_config
+        assert worker._state.overlay.on_quit is worker.quit_from_ball
+
     def test_stop_hides_the_ball(self, fake_keyboard, fresh) -> None:
-        worker.start(ConfigData())
+        worker.start(ConfigData(attach_enabled=True))
         worker.stop()
 
         assert fresh.ball_visible is False
 
     def test_reload_changes_the_hotkey_live(self, fake_keyboard, fresh) -> None:
-        worker.reload_config(ConfigData())  # f2 → suppressing hook
-        worker.reload_config(ConfigData(attach_hotkey="alt+f2"))  # combo
+        worker.reload_config(ConfigData(attach_enabled=True))  # f2 → suppressing hook
+        worker.reload_config(ConfigData(attach_enabled=True, attach_hotkey="alt+f2"))  # combo
 
         assert fake_keyboard["removed"], "old hotkey must be unregistered"
         assert fake_keyboard["added"] == ["alt+f2"]
         assert len(fake_keyboard["hooked"]) == 1  # old hook replaced, new combo added
 
     def test_reload_stop_removes_hotkey_and_hides_card(self, fake_keyboard, fresh) -> None:
-        worker.reload_config(ConfigData())
+        worker.reload_config(ConfigData(attach_enabled=True))
         worker.reload_config(ConfigData(attach_enabled=False))
 
         assert worker._state.enabled is False
@@ -531,7 +561,7 @@ class TestHotkeyLifecycle:
         assert {"type": "close"} in fresh.events
 
     def test_status_reports_state(self, fake_keyboard, fresh) -> None:
-        worker.start(ConfigData(attach_hotkey="f4"))
+        worker.start(ConfigData(attach_enabled=True, attach_hotkey="f4"))
         info = worker.status()
 
         assert info == {"enabled": True, "hotkey": "f4", "busy": False, "overlay": True}
@@ -590,3 +620,145 @@ class TestSuppressingHook:
         assert h(SimpleNamespace(name="a", event_type="down")) is True
         assert h(SimpleNamespace(name="f2", event_type="up")) is True
         assert fired == []
+
+
+class TestApplyBallConfig:
+    """The right-click menu's quick-config path: patch → persist → reload."""
+
+    @pytest.fixture
+    def fake_keyboard(self, monkeypatch: pytest.MonkeyPatch) -> dict:
+        """Same fake as TestHotkeyLifecycle: reload must not touch the real
+        global keyboard hook."""
+        import sys
+        import types
+
+        calls = {"added": [], "removed": [], "hooked": []}
+
+        mod = types.ModuleType("keyboard")
+        mod.KEY_DOWN = "down"
+        mod.KEY_UP = "up"
+        mod.add_hotkey = lambda combo, cb, **kw: (
+            calls["added"].append(combo), object(),
+        )[1]
+        mod.remove_hotkey = lambda handle: calls["removed"].append(handle)
+        mod.hook = lambda cb, suppress=False: (
+            calls["hooked"].append(cb), lambda: calls["removed"].append("hook"),
+        )[1]
+        mod.send = lambda combo: None
+        monkeypatch.setitem(sys.modules, "keyboard", mod)
+        return calls
+
+    @pytest.fixture
+    def fresh(self, monkeypatch: pytest.MonkeyPatch) -> FakeOverlay:
+        monkeypatch.setattr(worker, "_state", worker._State())
+        overlay = FakeOverlay()
+        monkeypatch.setattr(worker._state, "overlay", overlay)
+        return overlay
+
+    def test_patches_persist_and_hot_reload(
+        self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: dict = {}
+        monkeypatch.setattr(
+            worker, "load_config", lambda: ConfigData(attach_enabled=True)
+        )
+        monkeypatch.setattr(worker, "save_config", lambda cfg: saved.update(cfg.model_dump()))
+
+        worker.apply_ball_config({"attach_mode": "guide", "attach_ball_size": 56})
+
+        assert saved["attach_mode"] == "guide"
+        assert saved["attach_ball_size"] == 56
+        assert saved["attach_hotkey"] == "f2"  # untouched fields ride along
+        # reload re-showed the ball with the new values
+        assert fresh.ball_mode == "guide"
+        assert fresh.ball_size == 56
+
+    def test_untouched_patch_is_a_noop(
+        self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list = []
+        monkeypatch.setattr(worker, "load_config", lambda: ConfigData())
+        monkeypatch.setattr(worker, "save_config", lambda cfg: calls.append(cfg))
+
+        worker.apply_ball_config({"attach_mode": "hint"})  # already the default
+
+        assert calls == []
+        assert fresh.ball_visible is None  # no reload happened
+
+    def test_invalid_patch_is_swallowed(
+        self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list = []
+        monkeypatch.setattr(worker, "load_config", lambda: ConfigData())
+        monkeypatch.setattr(worker, "save_config", lambda cfg: calls.append(cfg))
+
+        worker.apply_ball_config({"attach_ball_size": 5000})  # out of bounds
+
+        assert calls == []
+        assert fresh.ball_visible is None
+
+
+class TestBallPrivacyActions:
+    """悬浮球的隐私动作：关闭挂载（走配置路径）与退出（二次确认后）。"""
+
+    @pytest.fixture
+    def fake_keyboard(self, monkeypatch: pytest.MonkeyPatch) -> dict:
+        import sys
+        import types
+
+        calls = {"added": [], "removed": [], "hooked": []}
+
+        mod = types.ModuleType("keyboard")
+        mod.KEY_DOWN = "down"
+        mod.KEY_UP = "up"
+        mod.add_hotkey = lambda combo, cb, **kw: (
+            calls["added"].append(combo), object(),
+        )[1]
+        mod.remove_hotkey = lambda handle: calls["removed"].append(handle)
+        mod.hook = lambda cb, suppress=False: (
+            calls["hooked"].append(cb), lambda: calls["removed"].append("hook"),
+        )[1]
+        mod.send = lambda combo: None
+        monkeypatch.setitem(sys.modules, "keyboard", mod)
+        return calls
+
+    @pytest.fixture
+    def fresh(self, monkeypatch: pytest.MonkeyPatch) -> FakeOverlay:
+        monkeypatch.setattr(worker, "_state", worker._State())
+        overlay = FakeOverlay()
+        monkeypatch.setattr(worker._state, "overlay", overlay)
+        return overlay
+
+    def test_disable_via_config_patch_stops_everything(
+        self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """悬浮球菜单「🔒 关闭挂载运行」= apply_ball_config({"attach_enabled": False}):
+        persist → hot-reload stops the hook and hides the ball."""
+        saved: dict = {}
+        monkeypatch.setattr(
+            worker, "load_config", lambda: ConfigData(attach_enabled=True)
+        )
+        monkeypatch.setattr(worker, "save_config", lambda cfg: saved.update(cfg.model_dump()))
+        worker.start(ConfigData(attach_enabled=True))  # hook live, then turned off
+
+        worker.apply_ball_config({"attach_enabled": False})
+
+        assert saved["attach_enabled"] is False
+        with worker._state.lock:
+            assert worker._state.enabled is False
+        assert fake_keyboard["removed"], "global hook must be torn down"
+        assert fresh.ball_visible is False
+
+    def test_quit_from_ball_schedules_exit(
+        self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        exits: list[float] = []
+        monkeypatch.setattr(worker, "_schedule_app_exit", lambda: exits.append(1))
+
+        worker.quit_from_ball()
+
+        assert exits == [1]
+
+    def test_start_wires_the_quit_callback(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True))
+        assert worker._state.overlay.on_quit is worker.quit_from_ball

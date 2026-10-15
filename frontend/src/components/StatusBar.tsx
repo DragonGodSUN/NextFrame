@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getClient } from '../api/client';
 import { useApp, useDispatch } from '../context/AppContext';
+import { AttachQuickPanel } from './AttachQuickPanel';
 import './StatusBar.css';
 
 interface Props {
@@ -22,6 +23,8 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   // 挂载运行 (attach) listener state, refreshed alongside the health poll.
   const [attachEnabled, setAttachEnabled] = useState(false);
   const [attachHotkey, setAttachHotkey] = useState('');
+  // 🪝 点击直接弹出快捷配置面板（不再跳转完整设置）。
+  const [attachQuickOpen, setAttachQuickOpen] = useState(false);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -129,12 +132,17 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
       </div>
 
       <div className="nf-statusbar-right">
-        {/* 挂载运行 (attach) is listening — click to jump into settings */}
-        {backendOk && attachEnabled && (
+        {/* 挂载运行 (attach) — always present: dimmed while disabled (default
+            off), lit while listening. Either way it pops the quick panel. */}
+        {backendOk && (
           <button
-            className="nf-status-btn"
-            onClick={onSettingsOpen}
-            title={t('statusBar.attachOn', { hotkey: attachHotkey.toUpperCase() })}
+            className={`nf-status-btn ${attachEnabled ? '' : 'nf-attach-off'}`}
+            onClick={() => setAttachQuickOpen(true)}
+            title={
+              attachEnabled
+                ? t('statusBar.attachOn', { hotkey: attachHotkey.toUpperCase() })
+                : t('statusBar.attachOff')
+            }
           >
             🪝
           </button>
@@ -177,6 +185,14 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
         )}
         <span className="nf-status-version">beta-0.3.2</span>
       </div>
+
+      {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认 */}
+      <AttachQuickPanel
+        open={attachQuickOpen}
+        onClose={() => setAttachQuickOpen(false)}
+        onOpenFullSettings={onSettingsOpen}
+        onChanged={checkAttach}
+      />
 
       {/* The server is gone by now, so this cannot be dismissed by reloading —
           it just tells the user the tab is safe to close. */}
