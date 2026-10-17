@@ -1,7 +1,8 @@
 """Configuration API router."""
 
 import os
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import ValidationError
 
 from models.config import ConfigData, ConfigResponse
 from services.config_service import load_config, save_config, get_real_api_key
@@ -66,3 +67,31 @@ async def update_config(config: ConfigData):
         pass
 
     return ConfigResponse.from_config(config)
+
+
+@router.patch("", response_model=ConfigResponse)
+async def patch_config(patch: dict):
+    """Apply a partial config update — one changed field, nothing else.
+
+    The quick panel used to PUT a whole ``ConfigData`` snapshot. Any change
+    made elsewhere while that snapshot was open (most importantly 「🔒 关闭挂载
+    运行」 from the floating ball) was silently reverted by the next click —
+    which could re-enable 挂载运行 and its global hotkey without the user
+    asking. Merging the patch server-side makes the last writer win only for
+    the field it actually touched.
+    """
+    current = load_config()
+    merged = current.model_dump()
+    unknown = sorted(set(patch) - set(merged))
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown config fields: {', '.join(unknown)}",
+        )
+    merged.update(patch)
+    try:
+        updated = ConfigData(**merged)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return await update_config(updated)

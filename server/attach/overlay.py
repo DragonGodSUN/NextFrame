@@ -18,6 +18,7 @@ the overlay thread itself touches tkinter.
 
 import json
 import logging
+import math
 import queue
 import threading
 from pathlib import Path
@@ -50,6 +51,27 @@ THEMES = {
 }
 
 _MODE_LABELS = {"hint": "💡 续写", "guide": "🧭 建议"}
+
+# Context-source wording, shared by the ball tooltip and the right-click menu.
+_CONTEXT_LABELS = {
+    "selection": "选中文字",
+    "cursor": "光标前文字",
+    "document": "全文",
+}
+# Compact variants for the card chip (single small-font line).
+_CARD_CONTEXT_LABELS = {
+    "selection": "选中",
+    "cursor": "光标前",
+    "document": "全文",
+}
+
+# Card geometry persistence: where the user put the card and how big they
+# dragged it survives restarts, so every prediction opens in the same spot.
+_CARD_STATE_FILE = "attach_card.json"
+_CARD_MIN_W, _CARD_MIN_H = 340, 180
+# The three ball sizes the menu and the quick panel offer. The mouse wheel
+# steps through these, so the UI always shows one of them as active.
+_BALL_PRESETS = (32, 44, 56)
 
 
 def _prevent_focus(hwnd: int) -> None:
@@ -110,6 +132,10 @@ class OverlayController:
         # Called after the ball's quit double-confirmation — the worker points
         # this at the real process exit.
         self.on_quit = None
+        # Called when the card is dismissed (Esc / ✕ / notice timeout). The
+        # worker uses it to abort an in-flight generation, so closing the card
+        # actually stops the token spend instead of only hiding the window.
+        self.on_close = None
 
     @property
     def available(self) -> bool:
@@ -170,7 +196,15 @@ class OverlayController:
         # The card and ball get the enqueue callable so callbacks living on
         # foreign threads (the global Esc hotkey, ball clicks) can only
         # *enqueue* — tkinter must never be touched from outside this thread.
-        card = _Card(root, enqueue=self._queue.put)
+        def _fire_card_close() -> None:
+            if self.on_close is None:
+                return
+            try:
+                self.on_close()
+            except Exception:  # noqa: BLE001 — a close hint must never crash the UI
+                logger.exception("挂载运行关闭回调失败")
+
+        card = _Card(root, enqueue=self._queue.put, on_close=_fire_card_close)
 
         def _fire_ball_click() -> None:
             if self.on_ball_trigger is None:
@@ -238,12 +272,13 @@ class _Card:
     blinking ▍ cursor and a slim scrollbar · hairline · footer.
     """
 
-    def __init__(self, root, enqueue) -> None:
+    def __init__(self, root, enqueue, on_close=None) -> None:
         import tkinter as tk
         from tkinter import font as tkfont
 
         self._root = root
         self._enqueue = enqueue  # thread-safe: puts into the controller queue
+        self._on_close = on_close
         self._visible = False
         self._esc_handle = None
         self._after_ids: list = []
@@ -252,6 +287,17 @@ class _Card:
         self._body_streamed = False
         self._theme_name = "dark"
         self._blink_on = True
+        # Remembered geometry (pixels). Pinned on every show so the window
+        # does not resize itself when the reasoning block appears mid-stream.
+        state = _load_card_state()
+        self._state = state
+        self._w = state["w"] if state else None
+        self._h = state["h"] if state else None
+        self._drag_offset = (0, 0)
+        self._drag_moved = False
+        self._resize_origin = None
+        self._resize_limit = None
+        self._resized = False
 
         ui_font = tkfont.nametofont("TkDefaultFont").copy()
         ui_font.configure(family="Microsoft YaHei UI")
@@ -344,17 +390,30 @@ class _Card:
         # ── Hairline + footer ──
         self._footer_div = tk.Frame(outer, height=1, bg=THEMES["dark"]["divider"])
         self._footer_div.pack(fill="x", padx=10)
+        footer_row = tk.Frame(outer, bg=outer["bg"])
+        footer_row.pack(fill="x", padx=10, pady=(4, 7))
+        self._footer_row = footer_row
         self._footer = tk.Label(
-            outer, text="", bg=outer["bg"], fg=THEMES["dark"]["faint"],
+            footer_row, text="", bg=outer["bg"], fg=THEMES["dark"]["faint"],
             font=(ui_font.actual("family"), 8), anchor="w",
         )
-        self._footer.pack(fill="x", padx=10, pady=(4, 7))
+        self._footer.pack(side="left", fill="x", expand=True)
+        # Bottom-right grip: the only resize affordance. A tiny ◢ in the
+        # footer keeps it discoverable without adding chrome.
+        self._grip = tk.Label(
+            footer_row, text="◢", bg=outer["bg"], fg=THEMES["dark"]["faint"],
+            font=(ui_font.actual("family"), 8), cursor="size_nw_se", padx=2,
+        )
+        self._grip.pack(side="right")
 
-        # Dragging: grab anywhere on the title bar.
+        # Dragging: grab anywhere on the title bar; the grip resizes.
         for widget in (titlebar, self._title, self._status):
             widget.bind("<Button-1>", self._drag_start)
             widget.bind("<B1-Motion>", self._drag_move)
-        self._drag_offset = (0, 0)
+            widget.bind("<ButtonRelease-1>", self._drag_end)
+        self._grip.bind("<Button-1>", self._resize_start)
+        self._grip.bind("<B1-Motion>", self._resize_move)
+        self._grip.bind("<ButtonRelease-1>", self._resize_end)
 
     # ── Guards: the card is look-only ────────────────────────────────────
 
@@ -376,19 +435,62 @@ class _Card:
             event.x_root - self.card.winfo_x(),
             event.y_root - self.card.winfo_y(),
         )
+        self._drag_moved = False
 
     def _drag_move(self, event) -> None:
         x = event.x_root - self._drag_offset[0]
         y = event.y_root - self._drag_offset[1]
+        self._drag_moved = True
         self._place(x, y)
 
+    def _drag_end(self, _event) -> None:
+        """Persist the drop position — the next prediction opens here."""
+        if getattr(self, "_drag_moved", False):
+            self._save_geometry()
+
+    # ── Resizing (bottom-right grip) ─────────────────────────────────────
+
+    def _resize_start(self, event) -> None:
+        vx, vy, vw, vh = _virtual_screen_bounds(self.card)
+        x, y = self.card.winfo_x(), self.card.winfo_y()
+        self._resize_origin = (event.x_root, event.y_root, self._w, self._h)
+        self._resized = False
+        # The window may grow until it touches the screen edge, never beyond.
+        self._resize_limit = (max(_CARD_MIN_W, vx + vw - x), max(_CARD_MIN_H, vy + vh - y))
+
+    def _resize_move(self, event) -> None:
+        if self._resize_origin is None:
+            return
+        ox, oy, ow, oh = self._resize_origin
+        max_w, max_h = self._resize_limit or (self._w, self._h)
+        w = max(_CARD_MIN_W, min(ow + event.x_root - ox, max_w))
+        h = max(_CARD_MIN_H, min(oh + event.y_root - oy, max_h))
+        self._resized = (int(w), int(h)) != (self._w, self._h)
+        self._w, self._h = int(w), int(h)
+        self.card.geometry(f"{self._w}x{self._h}")
+
+    def _resize_end(self, _event) -> None:
+        self._resize_origin = None
+        if getattr(self, "_resized", False):
+            self._save_geometry()
+
+    def _save_geometry(self) -> None:
+        # _w/_h are pinned on show; fall back to the live values defensively.
+        w = self._w or self.card.winfo_width()
+        h = self._h or self.card.winfo_height()
+        _save_card_state(self.card.winfo_x(), self.card.winfo_y(), w, h)
+        self._state = {
+            "x": self.card.winfo_x(), "y": self.card.winfo_y(),
+            "w": w, "h": h,
+        }
+
     def _place(self, x: int, y: int) -> None:
-        """Position the card, clamped to the visible screen."""
-        sw = self.card.winfo_screenwidth()
-        sh = self.card.winfo_screenheight()
-        w = max(self.card.winfo_width(), 420)
-        h = max(self.card.winfo_height(), 240)
-        self.card.geometry(f"+{max(0, min(x, sw - w))}+{max(0, min(y, sh - 80))}")
+        """Position the card, clamped to the *virtual* screen (all monitors)."""
+        w = self._w or max(self.card.winfo_width(), 420)
+        h = self._h or max(self.card.winfo_height(), 240)
+        vx, vy, vw, vh = _virtual_screen_bounds(self.card)
+        px, py = _clamp_rect(x, y, w, h, vx, vy, vw, vh)
+        self.card.geometry(f"+{px}+{py}")
 
     # ── Event handling ───────────────────────────────────────────────────
 
@@ -396,6 +498,10 @@ class _Card:
         kind = event.get("type", "")
         if kind == "close":
             self._hide()
+            # A notice's own timeout is not a user dismissal — do not let it
+            # abort a generation that is still streaming.
+            if not event.get("silent"):
+                self._notify_close()
         elif kind == "start":
             self._start_card(event)
         elif kind == "notice":
@@ -455,9 +561,9 @@ class _Card:
         self._reasoning.configure(state="disabled")
         self._hide_reasoning()
 
-        self._chip.configure(
-            text=_MODE_LABELS.get(event.get("mode", "hint"), _MODE_LABELS["hint"])
-        )
+        mode_label = _MODE_LABELS.get(event.get("mode", "hint"), _MODE_LABELS["hint"])
+        ctx_label = _CARD_CONTEXT_LABELS.get(event.get("context", ""), "")
+        self._chip.configure(text=f"{mode_label} · {ctx_label}" if ctx_label else mode_label)
         self._body_streamed = False
         self._set_streaming(True)
         self._show(event.get("x"), event.get("y"))
@@ -484,7 +590,19 @@ class _Card:
             bg=c["chip_bg"], troughcolor=c["surface"], activebackground=c["accent"]
         )
         self._footer_div.configure(bg=c["divider"])
+        self._footer_row.configure(bg=c["surface"])
         self._footer.configure(bg=c["surface"])
+        self._grip.configure(bg=c["surface"], fg=c["faint"])
+
+    def _notify_close(self) -> None:
+        """Tell the worker the card was dismissed, so a running stream can be
+        aborted (closing the card must stop the token spend, not just hide)."""
+        if self._on_close is None:
+            return
+        try:
+            self._on_close()
+        except Exception:  # noqa: BLE001 — the worker guards itself again
+            logger.exception("挂载运行关闭通知失败")
 
     def _start_notice(self, event: dict) -> None:
         """Small transient message (e.g. 「未检测到选中文本」), auto-closes."""
@@ -508,11 +626,12 @@ class _Card:
         # Long enough to actually read the guidance; short enough to stay a
         # transient nudge rather than something that must be dismissed.
         self._after_ids.append(
-            self._root.after(3000, lambda: self.handle({"type": "close"}))
+            self._root.after(3000, lambda: self.handle({"type": "close", "silent": True}))
         )
 
     def _show(self, x: int | None = None, y: int | None = None) -> None:
-        if not self._visible:
+        was_visible = self._visible
+        if not was_visible:
             self.card.deiconify()
             self._visible = True
             # An overrideredirect Toplevel's real HWND is the parent of the
@@ -530,8 +649,24 @@ class _Card:
             self._register_esc()
 
         self.card.update_idletasks()
-        px = x if x is not None else self.card.winfo_pointerx() + 16
-        py = y if y is not None else self.card.winfo_pointery() + 16
+        # Pin the size explicitly. Otherwise the window grows on its own the
+        # moment the reasoning block packs, which yanks the card around while
+        # the user is reading.
+        if self._w is None or self._h is None:
+            self._w = max(_CARD_MIN_W, self.card.winfo_reqwidth())
+            self._h = max(_CARD_MIN_H, self.card.winfo_reqheight())
+        self.card.geometry(f"{self._w}x{self._h}")
+
+        if x is not None and y is not None:
+            px, py = x, y
+        elif was_visible:
+            # Re-triggered while open: stay where the user put it.
+            px, py = self.card.winfo_x(), self.card.winfo_y()
+        elif self._state is not None:
+            # Remembered spot from the last session.
+            px, py = self._state["x"], self._state["y"]
+        else:
+            px, py = self.card.winfo_pointerx() + 16, self.card.winfo_pointery() + 16
         self._place(px, py)
         self.card.lift()
 
@@ -654,7 +789,9 @@ _BALL_DRAG_THRESHOLD = 4
 _BALL_TIP_DELAY_MS = 600
 # The quit double-confirmation popup dismisses itself after this long.
 _BALL_QUIT_TIMEOUT_MS = 8000
-_BALL_TIP_TEXT = "单击 预测 · 拖动 换位 · 右键 菜单"
+# The usage line under the status line in the hover tooltip. The first line
+# (current mode / context / size) is rebuilt at show time.
+_BALL_TIP_HOWTO = "单击 预测 · 滚轮 调大小 · 拖动 换位 · 右键 菜单"
 # Hover tint strength (surface → accent) and how much the disc darkens
 # while pressed (the "sink" feel).
 _BALL_HOVER_TINT = 0.16
@@ -689,21 +826,28 @@ def _virtual_screen_bounds(win) -> tuple[int, int, int, int]:
     return 0, 0, win.winfo_screenwidth(), win.winfo_screenheight()
 
 
+def _clamp_rect(
+    x: int, y: int, w: int, h: int, vx: int, vy: int, vw: int, vh: int
+) -> tuple[int, int]:
+    """Keep a ``w``×``h`` window fully inside the screen rectangle. A screen
+    smaller than the window pins it to the screen origin."""
+    right = vx + max(0, vw - w)
+    bottom = vy + max(0, vh - h)
+    return max(vx, min(x, right)), max(vy, min(y, bottom))
+
+
 def _clamp_into_bounds(
     x: int, y: int, size: int, vx: int, vy: int, vw: int, vh: int
 ) -> tuple[int, int]:
-    """Keep a ``size``-square window fully inside the screen rectangle. A
-    screen smaller than the window pins it to the screen origin."""
-    right = vx + max(0, vw - size)
-    bottom = vy + max(0, vh - size)
-    return max(vx, min(x, right)), max(vy, min(y, bottom))
+    """Square-window convenience wrapper around :func:`_clamp_rect`."""
+    return _clamp_rect(x, y, size, size, vx, vy, vw, vh)
 
 
 def _blend(a: str, b: str, t: float) -> str:
     """Mix two ``#rrggbb`` colours (t=0 → a, t=1 → b, values clamped).
 
     Canvas items have no alpha channel, so every soft shade the ball needs
-    (halo ring, gloss, inner shade, comet tail) is pre-blended here.
+    (halo ring, gloss, belly, bubbles) is pre-blended here.
     """
     def chan(i: int) -> int:
         lo, hi = int(a[i:i + 2], 16), int(b[i:i + 2], 16)
@@ -715,24 +859,189 @@ def _blend(a: str, b: str, t: float) -> str:
     return out
 
 
-def _ball_position_file() -> Path | None:
+# ── The fish launcher's geometry ────────────────────────────────────────────
+# Every point is normalized to the ball's square canvas (0..1), then scaled by
+# the configured diameter. Keeping the outline as data lets the same fish be
+# painted at 32/44/56 px and unit-tested without a display.
+
+# Fat teardrop body: snout on the left, tail base on the right. ``smooth``
+# polygons make Tk spline through these points, so the silhouette stays round.
+_FISH_BODY = (
+    (0.07, 0.50),   # snout
+    (0.15, 0.31),
+    (0.32, 0.21),
+    (0.50, 0.23),
+    (0.64, 0.31),
+    (0.70, 0.42),   # tail base, upper
+    (0.70, 0.58),   # tail base, lower
+    (0.62, 0.70),
+    (0.46, 0.81),   # fat belly
+    (0.26, 0.80),
+    (0.13, 0.68),
+)
+# Lighter belly patch, tucked fully inside the body outline.
+_FISH_BELLY = (
+    (0.20, 0.54),
+    (0.27, 0.70),
+    (0.44, 0.77),
+    (0.59, 0.70),
+    (0.64, 0.56),
+    (0.46, 0.58),
+    (0.30, 0.55),
+)
+# Tail fan, rotated around the pivot for the wag.
+_FISH_TAIL = (
+    (0.69, 0.43),
+    (0.90, 0.22),
+    (0.84, 0.50),   # notch
+    (0.90, 0.78),
+    (0.69, 0.57),
+)
+_FISH_TAIL_PIVOT = (0.70, 0.50)
+# Dorsal fin on the back, a pectoral fin on the flank (drawn over the body,
+# so it gives the flat 2D shape some depth) and a ventral fin under the belly.
+_FISH_DORSAL = ((0.30, 0.255), (0.355, 0.105), (0.445, 0.135), (0.505, 0.245))
+_FISH_PECTORAL = ((0.245, 0.56), (0.335, 0.615), (0.255, 0.705))
+_FISH_VENTRAL = ((0.30, 0.76), (0.27, 0.90), (0.43, 0.80))
+# Face: eye with pupil + glint, a smile at the snout, and a blush.
+_FISH_EYE_BOX = (0.19, 0.355, 0.335, 0.485)
+_FISH_PUPIL_BOX = (0.237, 0.405, 0.297, 0.470)
+_FISH_GLINT_BOX = (0.245, 0.392, 0.272, 0.419)
+_FISH_CHEEK_BOX = (0.145, 0.575, 0.245, 0.665)
+_FISH_GLOSS_BOX = (0.235, 0.265, 0.445, 0.345)
+# A smooth three-point line reads as a smile far better than an arc at 32 px.
+_FISH_MOUTH = ((0.075, 0.520), (0.110, 0.575), (0.155, 0.525))
+# Blinking: 2 frames with the eye closed, then 70-120 frames open.
+_BALL_BLINK_CLOSED_FRAMES = 2
+_BALL_BLINK_OPEN_FRAMES = (70, 120)
+# Animation cadence — one frame per tick, only while the ball is visible.
+_BALL_ANIM_MS = 60
+
+
+def _fish_points(
+    points, size: int, *, dy: float = 0.0, scale: float = 1.0
+) -> list[float]:
+    """Normalized points → flat canvas coordinates for a ``size``-pixel ball."""
+    out: list[float] = []
+    for x, y in points:
+        px = 0.5 + (x - 0.5) * scale
+        py = 0.5 + (y - 0.5) * scale
+        out.extend((px * size, py * size + dy))
+    return out
+
+
+def _fish_box(
+    box, size: int, *, dy: float = 0.0, scale: float = 1.0
+) -> tuple[float, float, float, float]:
+    """Normalized ``(x0, y0, x1, y1)`` → the 4 coords ``create_oval`` wants."""
+    x0, y0, x1, y1 = box
+    coords = _fish_points(
+        ((x0, y0), (x1, y1)), size, dy=dy, scale=scale
+    )
+    return coords[0], coords[1], coords[2], coords[3]
+
+
+def _rotate_about(
+    x: float, y: float, cx: float, cy: float, degrees: float
+) -> tuple[float, float]:
+    """Rotate a point around a pivot (canvas y grows downwards)."""
+    rad = math.radians(degrees)
+    cos_r, sin_r = math.cos(rad), math.sin(rad)
+    dx, dy = x - cx, y - cy
+    return cx + dx * cos_r - dy * sin_r, cy + dx * sin_r + dy * cos_r
+
+
+def _fish_tail_points(
+    size: int, wag_degrees: float, *, dy: float = 0.0, scale: float = 1.0
+) -> list[float]:
+    """The tail fan, waggling around its base."""
+    cx, cy = _FISH_TAIL_PIVOT
+    rotated = [
+        _rotate_about(x, y, cx, cy, wag_degrees) for x, y in _FISH_TAIL
+    ]
+    return _fish_points(rotated, size, dy=dy, scale=scale)
+
+
+def _fish_bubble_positions(
+    size: int, phase: float, count: int = 3
+) -> list[tuple[float, float, float]]:
+    """Bubbles rising from the fish's mouth while a prediction streams.
+
+    Each bubble loops bottom→top at its own offset; the radius shrinks as it
+    climbs so the stream reads as depth without needing real alpha.
+    """
+    out: list[tuple[float, float, float]] = []
+    for index in range(count):
+        t = ((phase / (2 * math.pi)) + index / count) % 1.0
+        # Rise just above the snout (not across the face — the fish is drawn
+        # below the bubbles, and a bubble over the mouth reads as a blemish).
+        x = size * (0.14 + 0.10 * t)
+        y = size * (0.33 - 0.30 * t)
+        radius = max(1.0, size * 0.042 * (1.0 - 0.45 * t))
+        out.append((x, y, radius))
+    return out
+
+
+def _state_file(name: str) -> Path | None:
+    """A writable-root file used to persist the overlays' own geometry."""
     try:
         import runtime
 
-        return Path(runtime.writable_root()) / "attach_ball.json"
+        return Path(runtime.writable_root()) / name
     except Exception:  # noqa: BLE001 — persistence is optional
         return None
 
 
-class _Ball:
-    """Small always-on-top launcher ball.
+def _ball_position_file() -> Path | None:
+    return _state_file("attach_ball.json")
 
-    Click (no drag) fires the prediction pipeline; dragging moves the ball
+
+def _card_state_file() -> Path | None:
+    return _state_file(_CARD_STATE_FILE)
+
+
+def _load_card_state() -> dict | None:
+    """Last card geometry ``{x, y, w, h}``, or None when never dragged."""
+    f = _card_state_file()
+    if f is None or not f.exists():
+        return None
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        x, y, w, h = (int(data[k]) for k in ("x", "y", "w", "h"))
+    except Exception:  # noqa: BLE001 — corrupt file → natural size at cursor
+        return None
+    return {
+        "x": x,
+        "y": y,
+        # A stale file from an older layout must not shrink the card into
+        # unusable territory.
+        "w": max(_CARD_MIN_W, w),
+        "h": max(_CARD_MIN_H, h),
+    }
+
+
+def _save_card_state(x: int, y: int, w: int, h: int) -> None:
+    f = _card_state_file()
+    if f is None:
+        return
+    try:
+        f.write_text(
+            json.dumps({"x": int(x), "y": int(y), "w": int(w), "h": int(h)}),
+            encoding="utf-8",
+        )
+    except Exception:  # noqa: BLE001 — geometry memory is a convenience
+        pass
+
+
+class _Ball:
+    """Small always-on-top launcher: a chubby animated fish.
+
+    Click (no drag) fires the prediction pipeline; dragging moves the fish
     and persists its position to ``<writable_root>/attach_ball.json``. The
     window is non-activating like the card, so clicking it never steals
-    focus from the editor. Hovering tints the ball and, after a short
-    pause, pops a usage tooltip; while a prediction runs a spinner arc
-    circles the ⏳ glyph.
+    focus from the editor. Hovering brightens the fish, adds a soft halo and,
+    after a short pause, pops a usage tooltip; while a prediction runs the
+    fish swims harder and blows bubbles.
 
     Right-click opens a cascading quick-config menu (模式 / 上下文 / 球大小 /
     配色 / 关闭挂载 / 退出): choices go through ``on_config`` — the worker
@@ -755,7 +1064,7 @@ class _Ball:
         self._visible = False
         self._busy = False
         self._hovered = False
-        self._hover_t = 0.0  # animated 0→1 while hovered (fill tween)
+        self._hover_t = 0.0  # animated 0→1 while hovered (body tint tween)
         self._hover_tween: str | None = None
         self._pressed = False
         self._theme_name = "dark"
@@ -766,8 +1075,15 @@ class _Ball:
         self._tip_after: str | None = None
         self._quit_win = None
         self._quit_after: str | None = None
-        self._spin_after: str | None = None
-        self._spin_angle = 0
+        # Idle animation: a frame ticker drives the tail wag / bob / blink.
+        self._anim_phase = 0.0
+        self._anim_after: str | None = None
+        self._blinking = 0
+        self._blink_in = 90
+        self._blink_seed = 0
+        # Mouse-wheel resize persists through on_config; debounced so a rapid
+        # scroll writes the config file once instead of once per notch.
+        self._size_save_after: str | None = None
 
         ui_font = tkfont.nametofont("TkDefaultFont").copy()
         ui_font.configure(family="Microsoft YaHei UI")
@@ -798,6 +1114,11 @@ class _Ball:
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._motion)
         self.canvas.bind("<ButtonRelease-1>", self._release)
+        # Wheel over the ball cycles S/M/L — the fastest way to size it without
+        # opening a menu. Also bound on the toplevel: on some Windows Tk builds
+        # the wheel event is delivered there rather than to the canvas.
+        self.canvas.bind("<MouseWheel>", self._wheel)
+        self.win.bind("<MouseWheel>", self._wheel)
         self.win.bind("<Button-3>", lambda e: self._enqueue({"type": "ball_menu"}))
 
         self._menu = tk.Menu(
@@ -835,88 +1156,231 @@ class _Ball:
         self.canvas.configure(width=size, height=size)
         self._place_clamped()
         self._draw()
-
-    def _hover_fill(self) -> str:
-        """Disc fill: surface tinted toward accent while hovered (animated),
-        darkened a touch while pressed."""
-        c = THEMES[self._theme_name]
-        fill = _blend(c["surface"], c["accent"], _BALL_HOVER_TINT * self._hover_t)
-        if self._pressed:
-            fill = _blend(fill, "#000000", _BALL_PRESSED_DARKEN)
-        return fill
+        # A visible tooltip shows the diameter; keep it truthful.
+        if self._tip is not None and self._tip.winfo_ismapped():
+            self._show_tip()
 
     def _draw(self) -> None:
-        """The bead: soft halo ring · accent-rimmed disc · inner shade on the
-        lower rim · gloss highlight on the upper-left · glyph · comet spinner
-        while busy. Layered back to front; corners stay transparent."""
+        """Paint the launcher: a chubby fish that wiggles its tail, blinks,
+        bobs gently — and blows bubbles while a prediction streams.
+
+        Everything is drawn back-to-front so the fins tuck under the body:
+        hover halo · tail · fins · body · belly · rim · gloss · cheek · eye ·
+        mouth · bubbles. Corners stay transparent, so the desktop shows only
+        the fish.
+        """
         c = THEMES[self._theme_name]
         s = self._size
         self.canvas.delete("all")
 
-        # 1px halo just outside the rim: visually softens the hard-edged
-        # canvas silhouette (real alpha is not available under
-        # -transparentcolor, so softness is painted, not blended).
-        self.canvas.create_oval(
-            1, 1, s - 2, s - 2, fill="",
-            outline=_blend(c["accent"], c["surface"], 0.45), width=1,
-        )
+        phase = self._anim_phase
+        busy = self._busy
+        # 大肥鱼 swims: tail wags, body bobs, and it works harder while busy.
+        wag = math.sin(phase) * (13.0 if busy else 9.0)
+        bob = math.sin(phase * 2.0) * max(1.0, s / 44.0)
+        if self._pressed:
+            bob += 1.0  # press sinks the fish a pixel
+        # Press squashes slightly; hover puffs the fish up a touch.
+        scale = 0.97 if self._pressed else 1.0 + 0.035 * self._hover_t
 
-        inset = 3 if self._pressed else 2
-        self.canvas.create_oval(
-            inset, inset, s - 1 - inset, s - 1 - inset,
-            fill=self._hover_fill(), outline=c["accent"], width=2,
-        )
-        # Inner shade along the bottom-right rim + gloss on the upper-left:
-        # together they give the disc its bead-like depth.
-        self.canvas.create_arc(
-            6, 6, s - 7, s - 7, start=-40, extent=100, style="arc",
-            outline=_blend(c["surface"], "#000000", 0.16), width=2,
-        )
-        self.canvas.create_oval(
-            s * 0.22, s * 0.14, s * 0.52, s * 0.34,
-            fill=_blend(c["surface"], "#ffffff", 0.22), outline="",
-        )
+        accent = c["accent"]
+        surface = c["surface"]
+        body = _blend(accent, surface, 0.22)
+        body = _blend(body, accent, _BALL_HOVER_TINT * self._hover_t)
+        if self._pressed:
+            body = _blend(body, "#000000", _BALL_PRESSED_DARKEN)
+        belly = _blend(body, "#ffffff", 0.40)
+        rim = _blend(accent, "#000000", 0.32)
+        fin = _blend(body, surface, 0.32)
+        fin_rim = _blend(rim, surface, 0.25)
+        eye_white = _blend("#ffffff", surface, 0.08)
+        pupil = c["bg"]
+        # A soft pink that stays cute on both palettes (the theme's error red
+        # turns muddy magenta when blended into the light theme's blue body).
+        cheek = _blend("#f5c2e7", body, 0.22)
+        bubble = _blend(accent, "#ffffff", 0.55)
 
-        self.canvas.create_text(
-            s // 2, s // 2,
-            text="⏳" if self._busy else "🪝",
-            font=("Segoe UI Emoji", max(11, s * 17 // 44)),
-        )
+        dy, k = bob, scale
 
-        if self._busy:
-            # Comet: a bright head arc with a shorter, dimmer tail trailing
-            # behind, both riding the rim.
-            self.canvas.create_arc(
-                2, 2, s - 3, s - 3, start=self._spin_angle, extent=70,
-                style="arc", outline=c["accent"], width=3,
-                tags=("busy_arc_main",),
+        # Hover halo: a faint ring fades in, so the fish still reads as a
+        # clickable launcher without drawing a disc behind it.
+        if self._hover_t > 0.01:
+            self.canvas.create_oval(
+                1, 1, s - 2, s - 2, fill="",
+                outline=_blend(surface, accent, 0.26 * self._hover_t), width=1,
             )
-            self.canvas.create_arc(
-                2, 2, s - 3, s - 3, start=(self._spin_angle - 65) % 360,
-                extent=30, style="arc",
-                outline=_blend(c["accent"], c["surface"], 0.5), width=3,
-                tags=("busy_arc_tail",),
+
+        # Tail and fins first: the body then covers their roots.
+        self.canvas.create_polygon(
+            _fish_tail_points(s, wag, dy=dy, scale=k),
+            fill=fin, outline=fin_rim, width=1, smooth=True,
+        )
+        self.canvas.create_polygon(
+            _fish_points(_FISH_DORSAL, s, dy=dy, scale=k),
+            fill=fin, outline=fin_rim, width=1, smooth=True,
+        )
+        self.canvas.create_polygon(
+            _fish_points(_FISH_VENTRAL, s, dy=dy, scale=k),
+            fill=fin, outline=fin_rim, width=1, smooth=True,
+        )
+
+        # Fat body, lighter belly, dark rim.
+        self.canvas.create_polygon(
+            _fish_points(_FISH_BODY, s, dy=dy, scale=k),
+            fill=body, outline="", smooth=True,
+        )
+        self.canvas.create_polygon(
+            _fish_points(_FISH_BELLY, s, dy=dy, scale=k),
+            fill=belly, outline="", smooth=True,
+        )
+        self.canvas.create_polygon(
+            _fish_points(_FISH_BODY, s, dy=dy, scale=k),
+            fill="", outline=rim, width=max(1, min(3, s // 40)), smooth=True,
+        )
+        # Pectoral fin sits on top of the flank for a bit of depth: darker
+        # than the belly, so it reads as a fin rather than a patch.
+        self.canvas.create_polygon(
+            _fish_points(_FISH_PECTORAL, s, dy=dy, scale=k),
+            fill=fin, outline=fin_rim, width=1, smooth=True,
+        )
+
+        # Gloss on the upper back + blush on the cheek.
+        self.canvas.create_oval(
+            *_fish_box(_FISH_GLOSS_BOX, s, dy=dy, scale=k),
+            fill=_blend(body, "#ffffff", 0.55), outline="",
+        )
+        self.canvas.create_oval(
+            *_fish_box(_FISH_CHEEK_BOX, s, dy=dy, scale=k),
+            fill=cheek, outline="",
+        )
+
+        # Eye: closed as a soft ‿ while blinking, otherwise sclera + pupil.
+        eye = _fish_box(_FISH_EYE_BOX, s, dy=dy, scale=k)
+        if self._blinking > 0:
+            ex0, ey0, ex1, ey1 = eye
+            mid_y = (ey0 + ey1) / 2
+            self.canvas.create_line(
+                ex0, mid_y, (ex0 + ex1) / 2, mid_y + max(1.0, s * 0.012), ex1, mid_y,
+                fill=pupil, width=max(1, min(3, s // 45)), smooth=True,
             )
-            self._kick_spin()
+        else:
+            self.canvas.create_oval(*eye, fill=eye_white, outline=rim, width=1)
+            self.canvas.create_oval(
+                *_fish_box(_FISH_PUPIL_BOX, s, dy=dy, scale=k),
+                fill=pupil, outline="",
+            )
+            self.canvas.create_oval(
+                *_fish_box(_FISH_GLINT_BOX, s, dy=dy, scale=k),
+                fill="#ffffff", outline="",
+            )
 
-    def _kick_spin(self) -> None:
-        if self._spin_after is None:
-            self._spin_after = self._root.after(70, self._spin_ball)
+        # Smile at the snout.
+        self.canvas.create_line(
+            *_fish_points(_FISH_MOUTH, s, dy=dy, scale=k),
+            fill=rim, width=max(1, min(3, s // 45)), smooth=True,
+        )
 
-    def _spin_ball(self) -> None:
-        """Rotate the comet one notch; stops itself once idle."""
-        self._spin_after = None
-        if not self._busy:
+        # Bubbles rising from the mouth while the model is generating.
+        if busy:
+            for bx, by, radius in _fish_bubble_positions(s, phase):
+                self.canvas.create_oval(
+                    bx - radius, by - radius + dy,
+                    bx + radius, by + radius + dy,
+                    fill=_blend(surface, bubble, 0.15), outline=bubble, width=1,
+                )
+
+    # ── Idle animation ───────────────────────────────────────────────────
+
+    def _start_anim(self) -> None:
+        """Start the frame ticker if it is not already running."""
+        if self._anim_after is None:
+            self._anim_after = self._root.after(_BALL_ANIM_MS, self._tick)
+
+    def _stop_anim(self) -> None:
+        if self._anim_after is not None:
+            try:
+                self._root.after_cancel(self._anim_after)
+            except Exception:  # noqa: BLE001 — already fired
+                pass
+            self._anim_after = None
+
+    def _tick(self) -> None:
+        self._anim_after = None
+        if not self._visible:
             return
-        self._spin_angle = (self._spin_angle + 30) % 360
+        # Busy swims faster: the tail speed doubles and bubbles start.
+        self._anim_phase = (self._anim_phase + (0.28 if self._busy else 0.13)) % (
+            2 * math.pi
+        )
+        self._tick_blink()
+        self._draw()
+        self._anim_after = self._root.after(_BALL_ANIM_MS, self._tick)
+
+    def _tick_blink(self) -> None:
+        """Blink every few seconds. The interval varies a little so it does
+        not look mechanical."""
+        if self._blinking > 0:
+            self._blinking -= 1
+            return
+        self._blink_in -= 1
+        if self._blink_in <= 0:
+            self._blinking = _BALL_BLINK_CLOSED_FRAMES
+            low, high = _BALL_BLINK_OPEN_FRAMES
+            self._blink_in = low + (self._blink_seed % (high - low))
+            self._blink_seed += 17
+
+    # ── Mouse-wheel resize ───────────────────────────────────────────────
+
+    def _size_label(self) -> str:
+        """Human label for the current diameter (preset name, else raw px)."""
+        preset = self._BALL_SIZE_LABELS.get(self._size)
+        return f"{preset} {self._size}" if preset else f"{self._size}px"
+
+    def _tip_text(self) -> str:
+        """Tooltip: live mode / context / size above the usage hints, so the
+        current configuration is readable without opening the menu."""
+        mode = _MODE_LABELS.get(self._mode, _MODE_LABELS["hint"])
+        ctx = _CONTEXT_LABELS.get(self._context, "")
+        head = f"{mode} · {ctx} · {self._size_label()}" if ctx else f"{mode} · {self._size_label()}"
+        return f"{head}\n{_BALL_TIP_HOWTO}"
+
+    def _wheel(self, event) -> str:
+        """Wheel up/down steps through the S/M/L presets (the menu's and the
+        quick panel's three sizes, so the picked one is always shown active)."""
+        delta = getattr(event, "delta", 0)
+        if not delta:
+            return "break"
+        idx = min(
+            range(len(_BALL_PRESETS)),
+            key=lambda i: abs(_BALL_PRESETS[i] - self._size),
+        )
+        idx = max(0, min(len(_BALL_PRESETS) - 1, idx + (1 if delta > 0 else -1)))
+        new_size = _BALL_PRESETS[idx]
+        if new_size == self._size:
+            return "break"
+        self._apply_size(new_size)
+        self._menu_vars["attach_ball_size"].set(str(new_size))
+        if self._tip is not None and self._tip.winfo_ismapped():
+            self._show_tip()  # refresh the label and re-anchor to the new size
+        self._schedule_size_save()
+        return "break"
+
+    def _schedule_size_save(self) -> None:
+        if self._size_save_after is not None:
+            try:
+                self._root.after_cancel(self._size_save_after)
+            except Exception:  # noqa: BLE001 — already fired
+                pass
+        self._size_save_after = self._root.after(450, self._save_size)
+
+    def _save_size(self) -> None:
+        self._size_save_after = None
+        if self._on_config is None:
+            return
         try:
-            self.canvas.itemconfigure("busy_arc_main", start=self._spin_angle)
-            self.canvas.itemconfigure(
-                "busy_arc_tail", start=(self._spin_angle - 65) % 360
-            )
-        except Exception:  # noqa: BLE001 — widget gone during shutdown
-            return
-        self._spin_after = self._root.after(70, self._spin_ball)
+            self._on_config({"attach_ball_size": self._size})
+        except Exception:  # noqa: BLE001 — a wheel tweak must never crash
+            logger.exception("悬浮球滚轮调大小保存失败")
 
     # ── Hover feedback + usage tooltip ───────────────────────────────────
 
@@ -975,7 +1439,7 @@ class _Ball:
             )
             self._tip_label.pack()
         c = THEMES[self._theme_name]
-        self._tip_label.configure(text=_BALL_TIP_TEXT, bg=c["surface"], fg=c["dim"])
+        self._tip_label.configure(text=self._tip_text(), bg=c["surface"], fg=c["dim"])
 
         self._tip.update_idletasks()
         tw, th = self._tip.winfo_reqwidth(), self._tip.winfo_reqheight()
@@ -1112,7 +1576,7 @@ class _Ball:
                 self._apply_size(event["size"])
             if event.get("mode") in _MODE_LABELS:
                 self._mode = event["mode"]
-            if event.get("context") in self._CONTEXT_LABELS:
+            if event.get("context") in self._MENU_CONTEXT_LABELS:
                 self._context = event["context"]
             self._draw()
             self._show()
@@ -1140,7 +1604,7 @@ class _Ball:
 
     # ── Right-click quick-config menu ────────────────────────────────────
 
-    _CONTEXT_LABELS = {
+    _MENU_CONTEXT_LABELS = {
         "selection": "选中的文字",
         "cursor": "光标前文字",
         "document": "当前文档全文",
@@ -1175,7 +1639,7 @@ class _Ball:
 
         groups = (
             ("模式", "attach_mode", _MODE_LABELS),
-            ("上下文", "attach_context", self._CONTEXT_LABELS),
+            ("上下文", "attach_context", self._MENU_CONTEXT_LABELS),
             ("球大小", "attach_ball_size", self._BALL_SIZE_LABELS),
             ("配色", "attach_theme", self._THEME_LABELS),
         )
@@ -1227,6 +1691,9 @@ class _Ball:
         """Post the cascade menu next to the ball. Runs on the overlay
         thread; tk_popup blocks in its own modal loop until dismissed, which
         the drain loop tolerates (queued events render right after)."""
+        # A lingering tooltip would sit on top of the menu (topmost windows
+        # keep their z-order), so drop it first.
+        self._cancel_tip()
         self._rebuild_menu()
         vx, vy, vw, vh = _virtual_screen_bounds(self.win)
         bx, by = self.win.winfo_x(), self.win.winfo_y()
@@ -1243,26 +1710,26 @@ class _Ball:
                 pass
 
     def _show(self) -> None:
-        if self._visible:
-            self._place_clamped()
-            self.win.lift()
-            return
-        self.win.deiconify()
-        self._visible = True
-        hwnd = 0
-        try:
-            import ctypes
+        if not self._visible:
+            self.win.deiconify()
+            self._visible = True
+            hwnd = 0
+            try:
+                import ctypes
 
-            hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id())
-        except Exception:  # noqa: BLE001 — non-Windows
-            pass
-        _prevent_focus(hwnd or self.win.winfo_id())
+                hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id())
+            except Exception:  # noqa: BLE001 — non-Windows
+                pass
+            _prevent_focus(hwnd or self.win.winfo_id())
         self._place_clamped()
         self.win.lift()
+        # The fish only animates while it is on screen.
+        self._start_anim()
 
     def _hide(self) -> None:
         self._cancel_tip()
         self._cancel_quit_confirm()
+        self._stop_anim()
         if self._visible:
             self.win.withdraw()
             self._visible = False

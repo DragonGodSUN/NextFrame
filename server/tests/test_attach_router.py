@@ -2,12 +2,18 @@
 config-save → live-reload wiring."""
 
 import pytest
+from fastapi import HTTPException
 
 import attach
 import attach.worker as worker
 import main
 from models.config import ConfigData
-from routers.attach_router import TriggerRequest, attach_status, attach_trigger
+from routers.attach_router import (
+    TriggerRequest,
+    attach_cancel,
+    attach_status,
+    attach_trigger,
+)
 
 
 class TestStatusEndpoint:
@@ -51,6 +57,22 @@ class TestTriggerEndpoint:
 
         assert result == {"status": "busy"}
         assert seen["context"] is None
+
+
+class TestCancelEndpoint:
+    async def test_reports_cancelled_when_a_run_was_active(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(attach, "cancel_current", lambda: True)
+
+        assert await attach_cancel() == {"status": "cancelled"}
+
+    async def test_reports_idle_when_nothing_was_running(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(attach, "cancel_current", lambda: False)
+
+        assert await attach_cancel() == {"status": "idle"}
 
 
 class TestStartupHook:
@@ -112,6 +134,60 @@ class TestConfigSaveReloadsAttach:
         resp = await config_router.update_config(ConfigData(llm_api_key="sk-abcdef123456"))
 
         assert resp.config.llm_api_key == "sk-a****3456"
+
+
+class TestConfigPatch:
+    """The quick panel patches single fields — a stale full-config PUT must
+    never re-enable 挂载运行 behind the user's back."""
+
+    async def test_patches_only_the_given_field(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from routers import config_router
+
+        saved: dict = {}
+        reloaded: list[ConfigData] = []
+        monkeypatch.setattr(
+            config_router, "load_config",
+            lambda: ConfigData(attach_enabled=True, attach_mode="hint", attach_hotkey="f4"),
+        )
+        monkeypatch.setattr(
+            config_router, "save_config",
+            lambda cfg, real_api_key=None: saved.update(cfg.model_dump()),
+        )
+        monkeypatch.setattr(attach, "reload_config", lambda cfg: reloaded.append(cfg))
+
+        resp = await config_router.patch_config({"attach_mode": "guide"})
+
+        assert saved["attach_mode"] == "guide"
+        assert saved["attach_hotkey"] == "f4", "untouched fields must ride along"
+        assert saved["attach_enabled"] is True
+        assert resp.config.attach_mode == "guide"
+        assert reloaded and reloaded[0].attach_mode == "guide"
+
+    async def test_unknown_field_is_rejected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from routers import config_router
+
+        monkeypatch.setattr(config_router, "load_config", lambda: ConfigData())
+
+        with pytest.raises(HTTPException) as exc:
+            await config_router.patch_config({"attach_ball_sizes": 44})
+
+        assert exc.value.status_code == 400
+
+    async def test_out_of_bounds_value_is_rejected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from routers import config_router
+
+        monkeypatch.setattr(config_router, "load_config", lambda: ConfigData())
+
+        with pytest.raises(HTTPException) as exc:
+            await config_router.patch_config({"attach_ball_size": 5000})
+
+        assert exc.value.status_code == 422
 
 
 class TestMiddlewarePathMatching:

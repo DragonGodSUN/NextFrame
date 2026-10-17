@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ConfigData } from '@nextframe/shared';
 import { getClient } from '../api/client';
+import { comboFromKeydown } from '../api/hotkey';
 import { useApp, useDispatch } from '../context/AppContext';
 import './AttachQuickPanel.css';
 
@@ -14,100 +16,190 @@ interface Props {
   onChanged?: () => void;
 }
 
+/** The three ball diameters both this panel and the ball's wheel offer. */
+const BALL_SIZES = [32, 44, 56] as const;
+
 /**
  * 🪝 挂载运行快捷面板 — popped up straight from the status-bar hook button,
- * no trip to the full settings panel. The whole ConfigData is kept in state
- * (updateConfig PUTs it back verbatim; the masked API key is preserved
- * server-side), while the UI only surfaces the attach fields. Every change
- * applies immediately — PUT /api/config hot-reloads the listener; only
- * *enabling* asks for an inline privacy confirmation, mirroring the
- * settings panel.
+ * no trip to the full settings panel. Every change is applied immediately as
+ * a **partial** PATCH: only the field that was touched is written, so a
+ * change made elsewhere in the meantime (e.g. 「🔒 关闭挂载运行」 from the
+ * ball) can never be reverted by a stale snapshot — which mattered most for
+ * `attach_enabled`, where a stale PUT could silently re-arm the global
+ * hotkey.
+ *
+ * Rendered through a portal into document.body: the status bar has
+ * `backdrop-filter`, which would otherwise become the containing block and
+ * stacking context for a `position: fixed` child, trapping the panel inside
+ * the 26px bar.
  */
 export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged }: Props) {
   const { settings } = useApp();
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [cfg, setCfg] = useState<ConfigData | null>(null);
-  const [applying, setApplying] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   // 开启确认（关闭无需确认）：拨到开先停在 pending，点确认才落库。
   const [enablePending, setEnablePending] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setEnablePending(false);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  // Applies are serialised so two fast clicks cannot race each other's PATCH.
+  const applyChain = useRef<Promise<void>>(Promise.resolve());
+
+  const toast = (message: string) => {
+    dispatch({ type: 'SET_TOAST', payload: message });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    // Replace the previous timer: an older toast must not wipe a newer one.
+    toastTimer.current = window.setTimeout(
+      () => dispatch({ type: 'SET_TOAST', payload: null }),
+      4000,
+    );
+  };
+
+  useEffect(() => () => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+  }, []);
+
+  const reload = () => {
+    setCfg(null);
+    setLoadError(false);
     getClient(settings.backendUrl)
       .getConfig()
       .then((resp) => setCfg(resp.config))
-      .catch(() => setCfg(null));
+      .catch(() => setLoadError(true));
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    // Reset first: showing the previous session's values while the GET is in
+    // flight made the panel look like it had already loaded.
+    setCfg(null);
+    setLoadError(false);
+    setEnablePending(false);
+    let cancelled = false;
+    closeBtnRef.current?.focus();
+    getClient(settings.backendUrl)
+      .getConfig()
+      .then((resp) => { if (!cancelled) setCfg(resp.config); })
+      .catch(() => { if (!cancelled) setLoadError(true); });
+    return () => { cancelled = true; };
   }, [open, settings.backendUrl]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Capture phase, so Esc closes the panel before the app's own Esc handler
+    // (focus mode) reacts behind it.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open, onClose]);
 
   if (!open) return null;
 
-  const apply = async (patch: Partial<ConfigData>) => {
-    if (!cfg || applying) return;
-    const next = { ...cfg, ...patch };
-    setCfg(next); // optimistic
-    setApplying(true);
-    try {
-      const resp = await getClient(settings.backendUrl).updateConfig(next);
-      setCfg(resp.config);
-      onChanged?.();
-    } catch {
-      dispatch({ type: 'SET_TOAST', payload: '❌ ' + t('attachQuick.applyFailed') });
-      setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 4000);
-      setCfg(cfg); // revert
-    } finally {
-      setApplying(false);
-    }
+  const apply = (patch: Partial<ConfigData>) => {
+    // Optimistic: the control answers the click immediately. A failure is
+    // reported and the state is re-read from the server below.
+    setCfg((prev) => (prev ? { ...prev, ...patch } : prev));
+    applyChain.current = applyChain.current.then(async () => {
+      try {
+        await getClient(settings.backendUrl).patchConfig(patch);
+        onChanged?.();
+      } catch {
+        toast(t('attachQuick.applyFailed'));
+        try {
+          const resp = await getClient(settings.backendUrl).getConfig();
+          setCfg(resp.config);
+        } catch { /* keep the optimistic state */ }
+      }
+    });
   };
 
   // 挂载热键：与设置面板相同的按键采集。
   const handleHotkeyKeyDown = (e: React.KeyboardEvent) => {
     e.preventDefault();
-    const main = e.key === ' ' ? 'space' : e.key.toLowerCase();
-    if (['control', 'shift', 'alt', 'meta', 'escape', 'tab', 'enter'].includes(main)) return;
-    const parts: string[] = [];
-    if (e.ctrlKey) parts.push('ctrl');
-    if (e.altKey) parts.push('alt');
-    if (e.shiftKey) parts.push('shift');
-    parts.push(main);
-    apply({ attach_hotkey: parts.join('+') });
+    e.stopPropagation();
+    const combo = comboFromKeydown(e);
+    if (combo) apply({ attach_hotkey: combo });
   };
 
   const handleTryIt = async () => {
+    if (!enabled) return;
     try {
       const resp = await fetch(`${settings.backendUrl}/api/attach/trigger`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        // A deterministic sample context makes 「试一下」 actually show a card
+        // from inside the app — a live clipboard capture would grab from this
+        // very window and normally come back empty.
+        body: JSON.stringify({ context: t('attachQuick.demoContext') }),
       });
+      if (!resp.ok) throw new Error(String(resp.status));
       const data = await resp.json();
       const key =
         data.status === 'accepted' ? 'settings.attachTestAccepted'
           : data.status === 'busy' ? 'settings.attachTestBusy'
             : data.status === 'disabled' ? 'settings.attachTestDisabled'
               : 'settings.attachTestFailed';
-      dispatch({ type: 'SET_TOAST', payload: t(key) });
+      toast(t(key));
     } catch {
-      dispatch({ type: 'SET_TOAST', payload: t('settings.attachTestFailed') });
+      toast(t('settings.attachTestFailed'));
     }
-    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 5000);
   };
 
   const enabled = !!cfg?.attach_enabled;
+  const activeSize = cfg
+    ? BALL_SIZES.reduce((best, size) =>
+        Math.abs(size - cfg.attach_ball_size) < Math.abs(best - cfg.attach_ball_size)
+          ? size
+          : best)
+    : 44;
 
-  return (
-    <>
+  const handleEnableToggle = (checked: boolean) => {
+    if (checked && !enabled) setEnablePending(true);
+    else {
+      setEnablePending(false);
+      apply({ attach_enabled: false });
+    }
+  };
+
+  const panel = (
+    <div className="nf-aq-root">
       <div className="nf-aq-backdrop" onClick={onClose} />
-      <div className="nf-aq" role="dialog">
+      <div
+        className="nf-aq"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nf-aq-title"
+      >
         <div className="nf-aq-header">
-          <span>🪝 {t('attachQuick.title')}</span>
-          <button className="nf-aq-close" onClick={onClose} title={t('confirmModal.cancel')}>✕</button>
+          <span id="nf-aq-title">🪝 {t('attachQuick.title')}</span>
+          <button
+            ref={closeBtnRef}
+            className="nf-aq-close"
+            onClick={onClose}
+            aria-label={t('attachQuick.close')}
+            title={t('attachQuick.close')}
+          >
+            ✕
+          </button>
         </div>
 
         <div className="nf-setting-warning">⚠️ {t('settings.attachWarning')}</div>
 
-        {!cfg ? (
+        {loadError ? (
+          <div className="nf-aq-loading nf-aq-error">
+            {t('attachQuick.loadFailed')}
+            <button className="nf-btn nf-btn-cancel" onClick={reload} style={{ marginTop: 8 }}>
+              {t('attachQuick.retry')}
+            </button>
+          </div>
+        ) : !cfg ? (
           <div className="nf-aq-loading">…</div>
         ) : (
           <>
@@ -116,10 +208,7 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
               <input
                 type="checkbox"
                 checked={enabled}
-                onChange={(e) => {
-                  if (e.target.checked && !enabled) setEnablePending(true);
-                  else apply({ attach_enabled: false });
-                }}
+                onChange={(e) => handleEnableToggle(e.target.checked)}
               />
               <span>{t('settings.attachEnabled')}</span>
             </label>
@@ -151,6 +240,8 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
                 onChange={() => { /* 按键采集，不做文本输入 */ }}
                 readOnly
                 placeholder="f2"
+                aria-label={t('settings.attachHotkey')}
+                title={t('settings.attachHotkeyDesc')}
                 style={{ width: 110, cursor: 'pointer', marginTop: 2 }}
               />
             </div>
@@ -158,17 +249,12 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
             {/* 模式 */}
             <div className="nf-aq-row">
               <span className="nf-setting-desc">{t('settings.attachMode')}</span>
-              <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                {(['hint', 'guide'] as const).map((m, i) => (
+              <div className="nf-aq-seg">
+                {(['hint', 'guide'] as const).map((m) => (
                   <button
                     key={m}
-                    className={`nf-mode-btn ${cfg.attach_mode === m ? 'active' : ''}`}
+                    className={cfg.attach_mode === m ? 'active' : ''}
                     onClick={() => apply({ attach_mode: m })}
-                    style={{
-                      flex: 1, textAlign: 'center', fontSize: 12,
-                      borderLeft: i > 0 ? 'none' : undefined,
-                      borderRadius: i === 0 ? '4px 0 0 4px' : '0 4px 4px 0',
-                    }}
                   >
                     {t(`settings.attachMode${m === 'hint' ? 'Hint' : 'Guide'}`)}
                   </button>
@@ -179,17 +265,12 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
             {/* 上下文来源 */}
             <div className="nf-aq-row">
               <span className="nf-setting-desc">{t('settings.attachContext')}</span>
-              <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                {(['selection', 'cursor', 'document'] as const).map((c, i) => (
+              <div className="nf-aq-seg">
+                {(['selection', 'cursor', 'document'] as const).map((c) => (
                   <button
                     key={c}
-                    className={`nf-mode-btn ${cfg.attach_context === c ? 'active' : ''}`}
+                    className={cfg.attach_context === c ? 'active' : ''}
                     onClick={() => apply({ attach_context: c })}
-                    style={{
-                      flex: 1, textAlign: 'center', fontSize: 12,
-                      borderLeft: i > 0 ? 'none' : undefined,
-                      borderRadius: i === 0 ? '4px 0 0 4px' : i === 2 ? '0 4px 4px 0' : 0,
-                    }}
                   >
                     {t(`settings.attachContext${c === 'selection' ? 'Selection' : c === 'cursor' ? 'Cursor' : 'Document'}`)}
                   </button>
@@ -204,39 +285,32 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
                 checked={cfg.attach_ball_enabled}
                 onChange={(e) => apply({ attach_ball_enabled: e.target.checked })}
               />
-              <span>🪝 {t('settings.attachBallEnabled')}</span>
+              <span>🐟 {t('settings.attachBallEnabled')}</span>
             </label>
-            <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-              {([32, 44, 56] as const).map((s, i) => (
-                <button
-                  key={s}
-                  className={`nf-mode-btn ${cfg.attach_ball_size === s ? 'active' : ''}`}
-                  onClick={() => apply({ attach_ball_size: s })}
-                  style={{
-                    flex: 1, textAlign: 'center', fontSize: 12,
-                    borderLeft: i > 0 ? 'none' : undefined,
-                    borderRadius: i === 0 ? '4px 0 0 4px' : i === 2 ? '0 4px 4px 0' : 0,
-                  }}
-                >
-                  {t(`settings.attachBallSize${s === 32 ? 'S' : s === 44 ? 'M' : 'L'}`)}
-                </button>
-              ))}
+            <div className="nf-aq-row">
+              <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
+              <div className="nf-aq-seg">
+                {BALL_SIZES.map((s) => (
+                  <button
+                    key={s}
+                    className={activeSize === s ? 'active' : ''}
+                    onClick={() => apply({ attach_ball_size: s })}
+                  >
+                    {t(`settings.attachBallSize${s === 32 ? 'S' : s === 44 ? 'M' : 'L'}`)}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 配色 */}
             <div className="nf-aq-row">
               <span className="nf-setting-desc">{t('settings.attachTheme')}</span>
-              <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                {(['dark', 'light'] as const).map((th, i) => (
+              <div className="nf-aq-seg">
+                {(['dark', 'light'] as const).map((th) => (
                   <button
                     key={th}
-                    className={`nf-mode-btn ${cfg.attach_theme === th ? 'active' : ''}`}
+                    className={cfg.attach_theme === th ? 'active' : ''}
                     onClick={() => apply({ attach_theme: th })}
-                    style={{
-                      flex: 1, textAlign: 'center', fontSize: 12,
-                      borderLeft: i > 0 ? 'none' : undefined,
-                      borderRadius: i === 0 ? '4px 0 0 4px' : '0 4px 4px 0',
-                    }}
                   >
                     {t(`settings.attachTheme${th === 'dark' ? 'Dark' : 'Light'}`)}
                   </button>
@@ -245,7 +319,12 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
             </div>
 
             <div className="nf-aq-footer">
-              <button className="nf-btn nf-btn-cancel" onClick={handleTryIt}>
+              <button
+                className="nf-btn nf-btn-cancel"
+                onClick={handleTryIt}
+                disabled={!enabled}
+                title={enabled ? undefined : t('settings.attachTestDisabled')}
+              >
                 {t('settings.attachTest')}
               </button>
               <button
@@ -258,6 +337,8 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
           </>
         )}
       </div>
-    </>
+    </div>
   );
+
+  return createPortal(panel, document.body);
 }

@@ -27,3 +27,13 @@ async def attach_status():
 @router.post("/trigger")
 async def attach_trigger(req: TriggerRequest):
     return attach.trigger_now(context=req.context)
+
+
+@router.post("/cancel")
+async def attach_cancel():
+    """Abort the running prediction, if any.
+
+    The card's Esc/✕ and a second click on the floating ball use the same
+    in-process path; this endpoint makes it available to the web UI as well.
+    """
+    return {"status": "cancelled" if attach.cancel_current() else "idle"}

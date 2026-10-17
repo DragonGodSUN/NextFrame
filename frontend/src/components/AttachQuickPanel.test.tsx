@@ -1,0 +1,172 @@
+/**
+ * Tests for the 🪝 挂载运行 quick panel.
+ *
+ * The panel is the only place that writes attach config without going
+ * through the full settings panel, so two behaviours matter most:
+ *   - writes are PARTIAL patches. A stale full-config PUT could silently
+ *     re-enable 挂载运行 (and its global hotkey) after the user turned it off
+ *     from the floating ball.
+ *   - it renders through a portal, so the status bar's backdrop-filter can
+ *     no longer trap the fixed panel and its backdrop inside the 26px bar.
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, fireEvent, waitFor, act, screen } from '@testing-library/react';
+
+import '../i18n';
+import { AttachQuickPanel } from './AttachQuickPanel';
+import { AppProvider } from '../context/AppContext';
+
+function config(overrides: Record<string, unknown> = {}) {
+  return {
+    attach_enabled: false,
+    attach_hotkey: 'f2',
+    attach_mode: 'hint',
+    attach_context: 'selection',
+    attach_ball_enabled: true,
+    attach_ball_size: 44,
+    attach_theme: 'dark',
+    attach_word_count: 100,
+    llm_api_key: 'sk-****',
+    ...overrides,
+  };
+}
+
+function mockFetch(responses: { config?: Record<string, unknown>; trigger?: string } = {}) {
+  const calls: Array<{ url: string; method: string; body: any }> = [];
+  (globalThis as any).fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+    const href = String(url);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    let body: any = undefined;
+    if (typeof init?.body === 'string') {
+      try { body = JSON.parse(init.body); } catch { body = init.body; }
+    }
+    calls.push({ url: href, method, body });
+
+    let payload: unknown = {};
+    if (href.includes('/api/attach/trigger')) {
+      payload = { status: responses.trigger ?? 'accepted' };
+    } else if (href.includes('/api/config')) {
+      payload = { config: responses.config ?? config() };
+    }
+    return { ok: true, json: async () => payload } as unknown as Response;
+  });
+  return calls;
+}
+
+interface PanelOverrides {
+  open?: boolean;
+  onClose?: () => void;
+  onOpenFullSettings?: () => void;
+  onChanged?: () => void;
+}
+
+async function renderPanel(props: PanelOverrides = {}) {
+  const onClose = vi.fn();
+  const onChanged = vi.fn();
+  let utils!: ReturnType<typeof render>;
+  await act(async () => {
+    utils = render(
+      <AppProvider>
+        <AttachQuickPanel
+          open
+          onClose={onClose}
+          onOpenFullSettings={() => {}}
+          onChanged={onChanged}
+          {...props}
+        />
+      </AppProvider>,
+    );
+  });
+  return { ...utils, onClose, onChanged };
+}
+
+beforeEach(() => {
+  (globalThis as any).fetch = vi.fn();
+});
+
+describe('AttachQuickPanel', () => {
+  it('renders through a portal outside the mounted tree', async () => {
+    mockFetch();
+    const { container } = await renderPanel();
+
+    // The panel lives on document.body, not under the component's container:
+    // this is what keeps it out of the status bar's stacking context.
+    expect(container.querySelector('.nf-aq')).toBeNull();
+    await waitFor(() => expect(document.body.querySelector('.nf-aq')).not.toBeNull());
+  });
+
+  it('patches only the field that changed', async () => {
+    const calls = mockFetch();
+    await renderPanel();
+
+    fireEvent.click(await screen.findByText('🧭 写作建议'));
+
+    await waitFor(() => {
+      const patch = calls.find((c) => c.url.includes('/api/config') && c.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(patch!.body).toEqual({ attach_mode: 'guide' });
+    });
+  });
+
+  it('never re-sends attach_enabled when another setting is tweaked', async () => {
+    // Regression: the state was disabled while the panel held a stale
+    // snapshot that still said true; a full PUT re-armed the global hotkey.
+    const calls = mockFetch({ config: config({ attach_enabled: false }) });
+    await renderPanel();
+
+    fireEvent.click(await screen.findByText('选中的文字'));
+
+    await waitFor(() => {
+      const patch = calls.find((c) => c.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(Object.keys(patch!.body)).toEqual(['attach_context']);
+    });
+  });
+
+  it('closes on Escape', async () => {
+    mockFetch();
+    const { onClose } = await renderPanel();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables 试一下 while attach is off', async () => {
+    const calls = mockFetch({ config: config({ attach_enabled: false }) });
+    await renderPanel();
+
+    const tryButton = await screen.findByText('试一下');
+    expect((tryButton as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(tryButton);
+
+    expect(calls.some((c) => c.url.includes('/api/attach/trigger'))).toBe(false);
+  });
+
+  it('sends a deterministic demo context when trying it while enabled', async () => {
+    const calls = mockFetch({ config: config({ attach_enabled: true }) });
+    await renderPanel();
+
+    fireEvent.click(await screen.findByText('试一下'));
+
+    await waitFor(() => {
+      const trigger = calls.find((c) => c.url.includes('/api/attach/trigger'));
+      expect(trigger).toBeTruthy();
+      // A real clipboard capture from inside the web UI usually returns
+      // nothing; the demo context makes the card actually appear.
+      expect(typeof trigger!.body?.context).toBe('string');
+      expect(trigger!.body.context.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('marks the nearest preset active for an off-preset ball size', async () => {
+    mockFetch({ config: config({ attach_ball_size: 48 }) });
+    await renderPanel();
+
+    const medium = await screen.findByText('中');
+    // 48 is closer to 44 than to 56, so 「中」 is the active segment.
+    expect(medium.className).toContain('active');
+  });
+});

@@ -35,6 +35,7 @@ Thumbs.db
 # 挂载运行 (attach) 运行时产物
 废纸篓/
 attach_ball.json
+attach_card.json
 
 # Config (user-specific)
 .nextframe/

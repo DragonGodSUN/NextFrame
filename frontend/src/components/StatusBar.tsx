@@ -41,11 +41,13 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   const checkAttach = useCallback(async () => {
     try {
       const resp = await fetch(`${settings.backendUrl}/api/attach/status`);
+      if (!resp.ok) return; // keep the last known state on a transient failure
       const data = await resp.json();
       setAttachEnabled(!!data.enabled);
       setAttachHotkey(data.hotkey || '');
     } catch {
-      setAttachEnabled(false);
+      // Backend unreachable: the indicator keeps its last known state instead
+      // of claiming the feature is off while a global hook may still be live.
     }
   }, [settings.backendUrl]);
 
@@ -138,9 +140,11 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
           <button
             className={`nf-status-btn ${attachEnabled ? '' : 'nf-attach-off'}`}
             onClick={() => setAttachQuickOpen(true)}
+            aria-label={t('statusBar.attachOff')}
+            aria-pressed={attachEnabled}
             title={
               attachEnabled
-                ? t('statusBar.attachOn', { hotkey: attachHotkey.toUpperCase() })
+                ? t('statusBar.attachOn', { hotkey: attachHotkey ? attachHotkey.toUpperCase() : '—' })
                 : t('statusBar.attachOff')
             }
           >
@@ -183,7 +187,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
             {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
           </button>
         )}
-        <span className="nf-status-version">beta-0.3.2</span>
+        <span className="nf-status-version">beta-0.3.3</span>
       </div>
 
       {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认 */}

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
+import { comboFromKeydown } from '../api/hotkey';
 import {
   saveGlobalConfig,
   saveProjectConfig,
@@ -243,14 +244,10 @@ export function SettingsPanel({ open, onClose }: Props) {
   // 挂载热键：直接按键采集，输出 keyboard 库的组合串（如 alt+f2）。
   const handleAttachHotkeyKeyDown = (e: React.KeyboardEvent) => {
     e.preventDefault();
-    const main = e.key === ' ' ? 'space' : e.key.toLowerCase();
-    if (['control', 'shift', 'alt', 'meta', 'escape', 'tab', 'enter'].includes(main)) return;
-    const parts: string[] = [];
-    if (e.ctrlKey) parts.push('ctrl');
-    if (e.altKey) parts.push('alt');
-    if (e.shiftKey) parts.push('shift');
-    parts.push(main);
-    updateAttach({ attach_hotkey: parts.join('+') });
+    // Do not let the recording also trigger the app's own Ctrl+S / Ctrl+H.
+    e.stopPropagation();
+    const combo = comboFromKeydown(e);
+    if (combo) updateAttach({ attach_hotkey: combo });
   };
 
   const showToast = (message: string, ms = 5000) => {
@@ -625,7 +622,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                 checked={attach.attach_ball_enabled}
                 onChange={(e) => updateAttach({ attach_ball_enabled: e.target.checked })}
               />
-              <span>悬浮球 {t('settings.attachBallEnabled')}</span>
+              <span>🐟 {t('settings.attachBallEnabled')}</span>
             </label>
             <span className="nf-setting-desc">{t('settings.attachBallDesc')}</span>
 

@@ -11,6 +11,7 @@ manuscript is still typed by the author.
 """
 
 from .worker import (
+    cancel_current,
     note_web_trigger,
     reload_config,
     should_yield,
@@ -22,6 +23,7 @@ from .worker import (
 )
 
 __all__ = [
+    "cancel_current",
     "note_web_trigger",
     "reload_config",
     "should_yield",

@@ -139,6 +139,14 @@ class TestHintPipeline:
         assert call["temperature"] == cfg.attach_temperature
         assert call["max_tokens"] == cfg.llm_max_tokens  # thinking off → no multiplier
 
+    def test_start_event_names_the_effective_context(
+        self, overlay, llm, captured, cfg
+    ) -> None:
+        # The card's chip reads "💡 续写 · 选中" from this field.
+        worker._pipeline(cfg, None)
+
+        assert _events_of_type(overlay, "start")[0]["context"] == "selection"
+
     def test_guide_mode_uses_guidance_prompt(self, overlay, llm, captured, cfg) -> None:
         cfg.attach_mode = "guide"
 
@@ -762,3 +770,94 @@ class TestBallPrivacyActions:
     def test_start_wires_the_quit_callback(self, fake_keyboard, fresh) -> None:
         worker.start(ConfigData(attach_enabled=True))
         assert worker._state.overlay.on_quit is worker.quit_from_ball
+
+    def test_start_wires_the_card_close_callback(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True))
+        assert worker._state.overlay.on_close is worker._cancel_from_card
+
+
+class TestCancel:
+    """Dismissing the card (Esc / ✕), clicking the busy ball, or turning the
+    feature off aborts the running generation instead of leaving it to burn
+    tokens into a hidden window."""
+
+    def test_cancel_without_a_run_is_false(self, overlay) -> None:
+        assert worker.cancel_current() is False
+        assert worker._state.cancel.is_set() is False
+
+    def test_cancel_marks_a_running_generation(self, overlay) -> None:
+        worker._state.busy = True
+
+        assert worker.cancel_current() is True
+        assert worker._state.cancel.is_set() is True
+
+    def test_trigger_from_ball_while_busy_cancels_and_hides_the_card(
+        self, overlay, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            worker, "load_config",
+            lambda: ConfigData(attach_enabled=True, llm_api_key="sk"),
+        )
+        worker._state.busy = True
+
+        assert worker.trigger_from_ball() == {"status": "cancelled"}
+        assert worker._state.cancel.is_set() is True
+        assert {"type": "close"} in overlay.events
+
+    def test_trigger_now_still_reports_busy_instead_of_cancelling(
+        self, overlay, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            worker, "load_config",
+            lambda: ConfigData(attach_enabled=True, llm_api_key="sk"),
+        )
+        worker._state.busy = True
+
+        assert worker.trigger_now() == {"status": "busy"}
+        assert worker._state.cancel.is_set() is False
+
+    def test_pipeline_aborts_before_capturing_when_already_cancelled(
+        self, overlay, llm, captured, cfg
+    ) -> None:
+        worker._state.cancel.set()
+
+        worker._pipeline(cfg, None)
+
+        assert captured["calls"] == 0
+        assert overlay.events == []
+
+    def test_cancel_mid_stream_stops_reading_and_persists_nothing(
+        self, overlay, llm, captured, cfg, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class CancellingClient(FakeLLMClient):
+            async def stream(self, **kw):
+                yield LLMChunk(text="夜里")
+                worker._state.cancel.set()
+                yield LLMChunk(text="落雨")
+                yield LLMChunk(done=True, full_text="夜里落雨", full_reasoning="")
+
+        monkeypatch.setattr(worker, "LLMClient", CancellingClient)
+        folder = Path(cfg.attach_save_folder)
+        before = set(folder.iterdir())
+
+        worker._pipeline(cfg, None)
+
+        assert set(folder.iterdir()) == before, "a cancelled run must not save"
+        assert _events_of_type(overlay, "start")  # but it did open the card
+        assert not _events_of_type(overlay, "done")
+        texts = "".join(e["text"] for e in _events_of_type(overlay, "text"))
+        assert texts == "夜里", "the chunk arriving after the cancel is dropped"
+
+    def test_stop_sets_cancel_so_a_hidden_stream_aborts(self, overlay) -> None:
+        worker._state.busy = True
+
+        worker.stop()
+
+        assert worker._state.cancel.is_set() is True
+
+    def test_card_close_callback_cancels(self, overlay) -> None:
+        worker._state.busy = True
+
+        worker._cancel_from_card()
+
+        assert worker._state.cancel.is_set() is True

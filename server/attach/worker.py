@@ -53,6 +53,11 @@ class _State:
         self.hotkey: str | None = None
         self.hotkey_handle = None
         self.busy = False
+        # Set by a dismiss/cancel request (card closed, ball clicked while
+        # busy, feature turned off). The streaming loop checks it after every
+        # chunk so a cancelled run stops spending tokens instead of only
+        # hiding the card.
+        self.cancel = threading.Event()
         self.last_web_trigger = 0.0
         self.overlay = OverlayController()
 
@@ -188,6 +193,7 @@ def start(cfg: ConfigData) -> None:
     _state.overlay.on_ball_trigger = trigger_from_ball
     _state.overlay.on_ball_config = apply_ball_config
     _state.overlay.on_quit = quit_from_ball
+    _state.overlay.on_close = _cancel_from_card
     _state.overlay.ensure_started()
     with _state.lock:
         already = _state.hotkey == cfg.attach_hotkey and _state.hotkey_handle is not None
@@ -216,6 +222,9 @@ def stop() -> None:
     with _state.lock:
         _remove_hotkey_locked()
         _state.enabled = False
+        # Turning the feature off mid-generation must stop the stream too,
+        # or the tokens keep burning with no card in sight.
+        _state.cancel.set()
     _state.overlay.set_ball(False)
     _state.overlay.close()
 
@@ -250,11 +259,32 @@ def _request_trigger(cfg: ConfigData, *, context: str | None, force: bool = Fals
         if _state.busy:
             return False
         _state.busy = True
+        _state.cancel.clear()
     _ball_state("busy")
     threading.Thread(
         target=_run_pipeline, args=(cfg, context, force), daemon=True, name="attach-run"
     ).start()
     return True
+
+
+def cancel_current() -> bool:
+    """Abort the running generation, if any. Returns whether one was running.
+
+    The streaming loop polls ``_state.cancel`` after every chunk; the request
+    body is closed with the generator, so the provider stops generating and
+    the tokens are not spent. Nothing is written to the project or the scrap
+    bin for a cancelled run.
+    """
+    with _state.lock:
+        if not _state.busy:
+            return False
+        _state.cancel.set()
+        return True
+
+
+def _cancel_from_card() -> None:
+    """The card was dismissed (Esc / ✕) — stop the stream behind it."""
+    cancel_current()
 
 
 def trigger_now(context: str | None = None) -> dict:
@@ -268,10 +298,17 @@ def trigger_now(context: str | None = None) -> dict:
 
 
 def trigger_from_ball() -> dict:
-    """Floating-ball click: same as the API trigger, minus any context."""
+    """Floating-ball click: start a prediction, or stop the running one.
+
+    While a prediction streams, the ball shows ⏳ — clicking it again is the
+    natural "stop that" gesture, so it cancels the generation and hides the
+    card instead of silently ignoring the click (the old behaviour)."""
     cfg = load_config()
     if not cfg.attach_enabled:
         return {"status": "disabled"}
+    if cancel_current():
+        _state.overlay.close()
+        return {"status": "cancelled"}
     accepted = _request_trigger(cfg, context=None, force=True)
     return {"status": "accepted" if accepted else "busy"}
 
@@ -331,6 +368,12 @@ def _run_pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> 
 
 def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None:
     theme = cfg.attach_theme
+    effective: str | None = None
+
+    # Dismissed before it began (e.g. the ball was clicked twice): nothing to
+    # capture, nothing to spend.
+    if _state.cancel.is_set():
+        return
 
     # ── 1. Yield to the web UI when it is the one being talked to ──
     if context is None and not force:
@@ -403,39 +446,66 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
     max_out = cfg.llm_max_tokens * 5 if thinking else cfg.llm_max_tokens
 
     # ── 4. Open the card and stream ──
-    _notify_overlay({"type": "start", "mode": cfg.attach_mode, "theme": theme})
+    if _state.cancel.is_set():
+        return
+    _notify_overlay({
+        "type": "start", "mode": cfg.attach_mode, "theme": theme,
+        "context": effective,
+    })
 
-    async def _stream() -> tuple[str, str]:
+    async def _stream() -> tuple[str, str, bool]:
         full_text = ""
         reasoning_accum = ""
+        cancelled = False
         client = LLMClient(cfg)
-        async for chunk in client.stream(
+        stream = client.stream(
             system=system_prompt, user=context,
             max_tokens=max_out, temperature=cfg.attach_temperature,
             timeout=None,
-        ):
-            if chunk.done:
-                # Some providers carry the whole reasoning on the terminal
-                # chunk instead of as deltas — push whatever was not shown.
-                missing = chunk.full_reasoning[len(reasoning_accum):]
-                if missing:
-                    _notify_overlay({"type": "reasoning", "text": missing})
-                return chunk.full_text, chunk.full_reasoning
-            if chunk.text:
-                full_text += chunk.text
-                _notify_overlay({"type": "text", "text": chunk.text})
-            if chunk.reasoning:
-                reasoning_accum += chunk.reasoning
-                _notify_overlay({"type": "reasoning", "text": chunk.reasoning})
-        return full_text, reasoning_accum
+        )
+        try:
+            async for chunk in stream:
+                # Dismissed (Esc / ✕ / ball click / feature off): stop reading
+                # and let the finally block close the response, so the provider
+                # stops generating instead of the tokens being spent unseen.
+                if _state.cancel.is_set():
+                    cancelled = True
+                    break
+                if chunk.done:
+                    # Some providers carry the whole reasoning on the terminal
+                    # chunk instead of as deltas — push whatever was not shown.
+                    missing = chunk.full_reasoning[len(reasoning_accum):]
+                    if missing:
+                        _notify_overlay({"type": "reasoning", "text": missing})
+                    return chunk.full_text, chunk.full_reasoning, False
+                if chunk.text:
+                    full_text += chunk.text
+                    _notify_overlay({"type": "text", "text": chunk.text})
+                if chunk.reasoning:
+                    reasoning_accum += chunk.reasoning
+                    _notify_overlay({"type": "reasoning", "text": chunk.reasoning})
+        finally:
+            aclose = getattr(stream, "aclose", None)
+            if aclose is not None:
+                try:
+                    await aclose()
+                except Exception:  # noqa: BLE001 — already finished/closed
+                    pass
+        return full_text, reasoning_accum, cancelled
 
     try:
-        full_text, full_reasoning = asyncio.run(_stream())
+        full_text, full_reasoning, cancelled = asyncio.run(_stream())
     except LLMError as exc:
         _notify_overlay({"type": "error", "message": str(exc), "theme": theme})
         return
     except Exception as exc:  # noqa: BLE001
         _notify_overlay({"type": "error", "message": f"生成失败: {exc}", "theme": theme})
+        return
+
+    if cancelled:
+        # The card is already hidden and nothing is persisted — a cancelled
+        # run must not leave a half-prediction in the scrap bin.
+        logger.info("挂载运行已取消 mode=%s", cfg.attach_mode)
         return
 
     if not full_text.strip():

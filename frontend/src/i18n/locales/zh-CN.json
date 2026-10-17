@@ -39,7 +39,11 @@
   "attachQuick": {
     "title": "挂载运行",
     "openFull": "完整设置 →",
-    "applyFailed": "保存失败，请检查后端连接"
+    "applyFailed": "保存失败，请检查后端连接",
+    "close": "关闭（Esc）",
+    "loadFailed": "读取配置失败",
+    "retry": "重试",
+    "demoContext": "她推开那扇沉重的木门，门后是更深的暗色，"
   },
   "hintCard": {
     "generating": "正在生成提示…",
@@ -223,7 +227,7 @@
     "attachEnableTitle": "开启挂载运行？",
     "attachEnableBody": "开启即表示你了解并同意上述行为。关闭无需确认，可随时在设置面板或悬浮球右键菜单中操作。",
     "attachEnableConfirm": "开启挂载运行",
-    "attachBallDesc": "屏幕上常驻一颗可拖动的 🪝 悬浮球：单击即触发预测，拖到顺手的位置（位置会记住）。右键弹出快捷配置菜单（立即预测 / 模式 / 上下文来源 / 球大小 / 配色 / 关闭挂载运行 / 退出 NextFrame），改动立即生效并保存；悬停会浮现操作提示，预测进行中球面变为 ⏳ 并有旋转光弧。",
+    "attachBallDesc": "屏幕上常驻一只可拖动的 🐟 大肥鱼：单击即触发预测，拖到顺手的位置（位置会记住）。它会摆尾、眨眼、轻轻浮动；预测时游得更快并吐泡泡。右键弹出快捷配置菜单（立即预测 / 模式 / 上下文来源 / 球大小 / 配色 / 关闭挂载运行 / 退出 NextFrame），改动立即生效并保存；悬停会浮现当前配置与操作提示。",
     "attachBallSize": "悬浮球大小",
     "attachBallSizeS": "小",
     "attachBallSizeM": "中",

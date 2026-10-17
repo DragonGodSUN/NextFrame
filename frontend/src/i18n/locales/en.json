@@ -39,7 +39,11 @@
   "attachQuick": {
     "title": "Attach mode",
     "openFull": "Full settings →",
-    "applyFailed": "Save failed — check the backend connection"
+    "applyFailed": "Save failed — check the backend connection",
+    "close": "Close (Esc)",
+    "loadFailed": "Could not load the configuration",
+    "retry": "Retry",
+    "demoContext": "She pushed the heavy wooden door open; beyond it the dark deepened,"
   },
   "hintCard": {
     "generating": "Generating Hint…",
@@ -223,7 +227,7 @@
     "attachEnableTitle": "Enable attach mode?",
     "attachEnableBody": "By enabling it you acknowledge the behaviour described above. No confirmation is needed to turn it off — use the settings panel or the ball's right-click menu anytime.",
     "attachEnableConfirm": "Enable attach mode",
-    "attachBallDesc": "A draggable 🪝 ball always on screen: click it to predict, park it anywhere (position is remembered). Right-click opens a quick-config menu (predict / mode / context / ball size / theme / disable attach / quit NextFrame) — changes apply and persist immediately. Hovering shows a usage tooltip; the ball turns ⏳ with a spinning arc while predicting.",
+    "attachBallDesc": "A draggable 🐟 fat fish always on screen: click it to predict, park it anywhere (position is remembered). It wags its tail, blinks and bobs gently; while predicting it swims faster and blows bubbles. Right-click opens a quick-config menu (predict / mode / context / ball size / theme / disable attach / quit NextFrame) — changes apply and persist immediately. Hovering shows the current configuration and usage hints.",
     "attachBallSize": "Ball size",
     "attachBallSizeS": "S",
     "attachBallSizeM": "M",

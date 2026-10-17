@@ -54,6 +54,21 @@ export class NextFrameClient {
     return this.put<ConfigResponse>('/api/config', config);
   }
 
+  /**
+   * Apply a partial config update: only the fields in `patch` change.
+   *
+   * Prefer this over `updateConfig` for one-field UI controls. A full PUT
+   * from a panel holding a stale snapshot silently reverts changes made
+   * elsewhere in the meantime.
+   */
+  async patchConfig(patch: Partial<ConfigData>): Promise<ConfigResponse> {
+    return this.request<ConfigResponse>('/api/config', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+  }
+
   // ── Scan ──
 
   async scan(folderPath: string): Promise<ScanResponse> {
