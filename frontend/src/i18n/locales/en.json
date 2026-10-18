@@ -34,7 +34,9 @@
     "quitDone": "NextFrame has quit",
     "quitDoneDesc": "You can close this page. To start again, double-click NextFrame.exe.",
     "attachOn": "Attach mode enabled (global hotkey {{hotkey}})",
-    "attachOff": "Attach mode is off · click to configure"
+    "attachOff": "Attach mode is off · click to configure",
+    "iconShown": "launcher icon shown",
+    "iconHidden": "launcher icon hidden"
   },
   "attachQuick": {
     "title": "Attach mode",
@@ -222,7 +224,8 @@
     "attachTestBusy": "A prediction is already running",
     "attachTestDisabled": "Attach mode is disabled",
     "attachTestFailed": "Trigger failed — is the backend connected?",
-    "attachBallEnabled": "Floating ball launcher",
+    "attachBallEnabled": "Show launcher icon",
+    "attachBallIndependent": "The icon is independent of Attach mode: turning the hook off keeps the icon (clicking it explains how to enable capture), and hiding the icon keeps the global hotkey. Normal predictions (F2 in the app, draft generation) also drive the icon's busy animation.",
     "attachWarning": "Privacy notice: when enabled, NextFrame registers a system-wide hotkey (F2 by default). Triggering it in any app simulates one Ctrl+C to read your current selection (~0.25s, the original clipboard is restored right after) and shows the prediction in a floating card on top of the screen. Predictions are never written into any document; you can turn this off anytime in settings or the ball's right-click menu.",
     "attachEnableTitle": "Enable attach mode?",
     "attachEnableBody": "By enabling it you acknowledge the behaviour described above. No confirmation is needed to turn it off — use the settings panel or the ball's right-click menu anytime.",

@@ -34,7 +34,9 @@
     "quitDone": "NextFrame 已退出",
     "quitDoneDesc": "可以关闭此页面了。要重新打开，双击 NextFrame.exe。",
     "attachOn": "挂载运行已启用（全局热键 {{hotkey}}）",
-    "attachOff": "挂载运行未开启 · 点击配置"
+    "attachOff": "挂载运行未开启 · 点击配置",
+    "iconShown": "悬浮图标已显示",
+    "iconHidden": "悬浮图标已隐藏"
   },
   "attachQuick": {
     "title": "挂载运行",
@@ -222,7 +224,8 @@
     "attachTestBusy": "已有一次预测在进行中",
     "attachTestDisabled": "挂载运行未启用",
     "attachTestFailed": "触发失败，后端未连接",
-    "attachBallEnabled": "悬浮球启动器",
+    "attachBallEnabled": "显示悬浮图标",
+    "attachBallIndependent": "图标与「挂载运行」相互独立：关闭挂载后图标仍可显示（点击会提示如何开启），关闭图标也不会停掉全局热键；正常预测（网页里按 F2 或生成草稿）也会让图标进入忙碌动画。",
     "attachWarning": "隐私提示：开启「挂载运行」后，NextFrame 将注册系统级全局热键（默认 F2），在任何应用中触发时模拟一次 Ctrl+C 读取你当前选中的文字（约 0.25 秒，随后自动恢复原剪贴板），并在屏幕最前方悬浮显示预测内容。预测内容不会写入任何文档；你随时可以在设置或悬浮球菜单中关闭。",
     "attachEnableTitle": "开启挂载运行？",
     "attachEnableBody": "开启即表示你了解并同意上述行为。关闭无需确认，可随时在设置面板或悬浮球右键菜单中操作。",

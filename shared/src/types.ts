@@ -59,8 +59,12 @@ export interface AttachPackListResponse {
 /** Live state of the 挂载运行 listener (GET /api/attach/status). */
 export interface AttachStatus {
   status: string;
+  /** Global hook (挂载运行) listening. */
   enabled: boolean;
+  /** Launcher icon shown — independent of `enabled`. */
+  icon: boolean;
   hotkey: string | null;
+  /** Any prediction running (mount-run or an in-app hint/draft request). */
   busy: boolean;
   overlay: boolean;
 }

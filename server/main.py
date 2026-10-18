@@ -54,7 +54,7 @@ from routers.scrap_router import router as scrap_router
 
 import attach
 
-VERSION = "0.3.4-beta"
+VERSION = "0.3.5-beta"
 
 app = FastAPI(
     title="NextFrame API",
@@ -92,22 +92,55 @@ app.include_router(scrap_router)
 # Every in-app hint/generate request records a timestamp, so the global
 # hotkey can stand aside when the web UI itself is handling F2 (站内让位) —
 # otherwise one keypress would open two prediction cards.
-_HINT_PATH_PREFIXES = ("/api/hint", "/api/generate")
+_PREDICTION_PATH_PREFIXES = ("/api/hint", "/api/generate")
+_HINT_PATH_PREFIXES = _PREDICTION_PATH_PREFIXES  # historical name, tests use it
 
 
 @app.middleware("http")
-async def _note_web_trigger(request, call_next):
-    if request.url.path.startswith(_HINT_PATH_PREFIXES):
-        attach.note_web_trigger()
-    return await call_next(request)
+async def _note_web_prediction(request, call_next):
+    """Record in-app predictions and drive the launcher icon's busy animation.
+
+    The hook (worker) is told when a prediction starts *and* when its response
+    body is finished streaming, so the floating icon animates for normal web
+    predictions too — not just for mount-run pipelines. Wrapping the body
+    iterator (instead of only the handler) keeps SSE hints busy until the
+    last frame, which is exactly how long the model is generating.
+    """
+    if not request.url.path.startswith(_PREDICTION_PATH_PREFIXES):
+        return await call_next(request)
+
+    attach.note_web_trigger()
+    attach.note_web_prediction_start()
+    try:
+        response = await call_next(request)
+    except Exception:
+        attach.note_web_prediction_end()
+        raise
+
+    body_iterator = getattr(response, "body_iterator", None)
+    if body_iterator is None:  # pragma: no cover - BaseHTTPMiddleware wraps all
+        attach.note_web_prediction_end()
+        return response
+
+    async def _tracked_body():
+        try:
+            async for chunk in body_iterator:
+                yield chunk
+        finally:
+            attach.note_web_prediction_end()
+
+    response.body_iterator = _tracked_body()
+    return response
 
 
 @app.on_event("startup")
 async def _start_attach() -> None:
-    """Bring up the global hotkey for 挂载运行.
+    """Bring up 挂载运行 and the floating launcher icon.
 
-    Fires for every serving mode (dev uvicorn --reload and the frozen exe
-    alike); failures are logged, never fatal — the app works without it.
+    Both are independent: the icon starts whenever it is enabled, even with
+    the global hotkey off. Fires for every serving mode (dev uvicorn --reload
+    and the frozen exe alike); failures are logged, never fatal — the app
+    works without either.
     """
     try:
         from services.config_service import load_config

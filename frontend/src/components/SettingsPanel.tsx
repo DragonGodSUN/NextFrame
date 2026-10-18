@@ -634,8 +634,9 @@ export function SettingsPanel({ open, onClose }: Props) {
               <span>🐟 {t('settings.attachBallEnabled')}</span>
             </label>
             <span className="nf-setting-desc">{t('settings.attachBallDesc')}</span>
+            <span className="nf-setting-desc">{t('settings.attachBallIndependent')}</span>
 
-            {attach.attach_enabled && attach.attach_ball_enabled && (
+            {attach.attach_ball_enabled && (
               <div style={{ marginTop: 8 }}>
                 <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
                 <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>

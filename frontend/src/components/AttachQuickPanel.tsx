@@ -285,7 +285,7 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
               </div>
             </div>
 
-            {/* 悬浮球 + 大小 */}
+            {/* 悬浮图标 + 大小（图标独立于挂载运行） */}
             <label className="nf-setting-toggle nf-aq-row">
               <input
                 type="checkbox"
@@ -294,6 +294,7 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
               />
               <span>🐟 {t('settings.attachBallEnabled')}</span>
             </label>
+            <span className="nf-setting-desc">{t('settings.attachBallIndependent')}</span>
             <div className="nf-aq-row">
               <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
               <div className="nf-aq-seg">

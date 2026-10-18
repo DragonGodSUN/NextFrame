@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.4 | **更新日期**: 2026-10-18
+**版本**: beta-0.3.5 | **更新日期**: 2026-10-18
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.4）
+### 当前状态（beta-0.3.5）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.4-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
-| 测试 | 后端 295 例、前端 121 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.4-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
-| 本轮改动 | 图标动画升级：标准化动画模组接口（`attach.packs`）+ 现代几何风「几何鱼」与「轨道环」两套模组、单色阶配色、图标更大（默认 72 / 档位 56·72·96），设置/快捷面板可切换模组 |
+| 版本 | `0.3.5-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
+| 测试 | 后端 307 例、前端 121 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.5-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
+| 本轮改动 | 图标与挂载运行分离（图标独立开关、只开图标不开热键、菜单隐藏图标、关闭挂载保留图标）+ 网页正常预测（F2 提示 / 草稿，含 SSE 流）与图标 busy 动画联动 |
 
 ### 常用命令
 
@@ -32,22 +32,51 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 1. **用户配置不在可写根**：`~/.nextframe/config.json` 是全局配置；环境变量 `NEXTFRAME_HOME` 只影响 `.env` / `projects/` / `logs/` / `attach_ball.json` / `attach_card.json`，**不影响 config**。用隔离目录做冒烟时，任何 `PUT/PATCH /api/config` 仍会改到真实配置。
 2. **挂载运行默认关闭**：开启涉及全局热键 + 模拟 Ctrl+C，任何入口都必须保留隐私警告与开启确认；`attach_enabled` 绝不能被旧配置快照静默写回（快捷面板因此只用 `PATCH /api/config` 逐字段保存）。
-3. **tkinter 单线程**：悬浮卡与图标都在 `attach-overlay` 线程里创建并操作；其他线程只能通过 `queue.Queue` 投递事件（`OverlayController.enqueue`），禁止直接碰控件。
-4. **窗口不抢焦点**：卡片/图标都是无边框置顶窗口，`WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`；Esc 关闭靠临时注册的全局热键，不要改成窗口内绑定。
-5. **色键透明 + 单色阶**：图标画在 `-transparentcolor` 窗口的 Canvas 上，所有颜色必须经 `attach.colors.blend()`；不要直接输出 `#010203`（透明键色）否则会抠洞。配色统一走 `attach.packs.base.tones()` 的同一色相阶（accent → surface/bg），不要引入互补高反差色（旧版的粉腮红就是反面教材）。
-6. **动画模组接口**：新动画包 = `server/attach/packs/<name>.py` 里一个带 `id` / `label` / `label_en` / `draw(ctx)` 的类，然后在 `packs/__init__.py` 注册。`draw` 只负责画一帧（overlay 负责清屏/尺寸/主题/ticker），坐标必须落在 `0..size`；注册后菜单、`GET /api/attach/packs`、设置与快捷面板自动出现。`test_attach_ball.py` 的伪 canvas 契约测试会遍历所有已注册模组 × 尺寸 × 主题 × 状态校验边界。
-7. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
-8. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
-9. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-10. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 的旧产物，发版时注意别拿错（可按需清理）。
+3. **图标与挂载运行是两个独立开关**：`attach_enabled`（全局热键/抓取）与 `attach_ball_enabled`（悬浮图标）互不控制；`worker.start()` 无论热键开关都会按图标开关启动 overlay/图标，热键另走注册/移除分支（`reload_config` 只在两者都关时才 `stop()`）。图标开着但挂载关闭时，点击图标只弹提示、**绝不抓剪贴板**；关闭图标也不得停掉热键。状态栏 `status()` 里 `enabled`=热键、`icon`=图标、`busy`=任一预测进行中。
+4. **tkinter 单线程**：悬浮卡与图标都在 `attach-overlay` 线程里创建并操作；其他线程只能通过 `queue.Queue` 投递事件（`OverlayController.enqueue`），禁止直接碰控件。
+5. **窗口不抢焦点**：卡片/图标都是无边框置顶窗口，`WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`；Esc 关闭靠临时注册的全局热键，不要改成窗口内绑定。
+6. **色键透明 + 单色阶**：图标画在 `-transparentcolor` 窗口的 Canvas 上，所有颜色必须经 `attach.colors.blend()`；不要直接输出 `#010203`（透明键色）否则会抠洞。配色统一走 `attach.packs.base.tones()` 的同一色相阶（accent → surface/bg），不要引入互补高反差色（旧版的粉腮红就是反面教材）。
+7. **动画模组接口**：新动画包 = `server/attach/packs/<name>.py` 里一个带 `id` / `label` / `label_en` / `draw(ctx)` 的类，然后在 `packs/__init__.py` 注册。`draw` 只负责画一帧（overlay 负责清屏/尺寸/主题/ticker），坐标必须落在 `0..size`；注册后菜单、`GET /api/attach/packs`、设置与快捷面板自动出现。`test_attach_ball.py` 的伪 canvas 契约测试会遍历所有已注册模组 × 尺寸 × 主题 × 状态校验边界。
+8. **图标 busy 状态来自两路预测**：挂载管线（`_state.busy`）与网页预测（`note_web_prediction_start/end` 计数）通过 `_sync_ball_state()` 合并；网页那路由 `main._note_web_prediction` 中间件包住响应 `body_iterator`，SSE 流要等最后一帧才结束 busy——改中间件时不要只包 handler，否则流式预测会提前熄灯。
+9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
+10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
+11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
+12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 / 0.3.4 的旧产物，发版时注意别拿错（可按需清理）。
 
 ### 下一步（建议优先级）
 
 1. 快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区。
 2. 设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动。
-3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新。
+3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新（图标/热键分离后更容易不一致）。
 4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；也可给模组加“动效强度/是否显示粒子”等参数。
 5. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+
+---
+
+## beta-0.3.5：图标与挂载运行分离 + 预测联动（🐟🔗）
+
+### 图标独立（与挂载运行解耦）
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 独立生命周期 | `worker.start()` 不再因 `attach_enabled` 提前返回：overlay/图标按 `attach_ball_enabled` 启停，全局热键单独注册/移除；`reload_config` 只在两者都关时才 `stop()` | ✅ |
+| 只开图标 | 挂载关、图标开：图标常驻；点击只弹提示卡说明如何开启抓取，**不触碰剪贴板**；挂载开、图标关：热键照常工作 | ✅ |
+| 开关入口 | 设置/快捷面板的开关改名为「🐟 显示悬浮图标」，并新增说明「图标与挂载运行相互独立」；设置面板的尺寸/动画区不再要求挂载开启 | ✅ |
+| 隐藏图标 | 图标右键菜单新增「🫥 隐藏图标」（持久化 + 提示从状态栏/设置恢复）；「🔒 关闭挂载运行（图标保留）」只在热键开启时出现 | ✅ |
+| 状态栏 | `GET /api/attach/status` 新增 `icon`；`busy` 改为「任一预测进行中」；状态栏按钮「挂载开」显示 🪝、「仅图标」显示 🐟，提示同时标注图标显示状态 | ✅ |
+
+### 正常预测 ↔ 图标动画联动
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 中间件 | [main.py](server/main.py) 的 `_note_web_prediction` 包住 `/api/hint*` 与 `/api/generate*`：继续记录站内让位时间戳，并 `note_web_prediction_start/end`；**包住响应的 `body_iterator`**，SSE 流要等最后一帧发完才结束 busy（只包 handler 会让流式预测提前熄灯） | ✅ |
+| worker 合并状态 | 新增 `web_predictions` 计数，与挂载管线 `busy` 通过 `_sync_ball_state()` 合并去重：图标只在整体 busy 翻转时收到一次 busy/idle；多个请求重叠、异常、取消都不会让图标卡在忙碌 | ✅ |
+| 覆盖范围 | 网页 F2 提示、指导、记忆上下文、草稿生成（含流式）全部计入；设置面板「试一下」同理 | ✅ |
+| 前端 | 状态栏 `AttachStatus.icon`；快捷/设置面板文案更新；无新增端点 | ✅ |
+
+### 测试
+| 范围 | 说明 | 状态 |
+|------|------|:--:|
+| 后端 | worker：只开图标不加钩子、只关挂载保留图标、只关图标保留钩子、两者都关才 stop、图标关闭时挂载仍开、挂载关闭时点击只弹提示；busy：网页预测计数/重叠/异常释放/与管线合并/重复 end 不越界；中间件：SSE 包裹到 body 结束、异常仍释放、无关路径不动；共 307 例 | ✅ |
+| 前端 | 121 例（类型与文案无回归） | ✅ |
 
 ---
 
@@ -588,6 +617,6 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | API 端点 | 44 个 |
 | 前端组件 | 17 个（另含 8 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 416 个（后端 295 / 前端 121） |
+| 测试用例 | 428 个（后端 307 / 前端 121） |
 | 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |

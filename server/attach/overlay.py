@@ -166,7 +166,7 @@ class OverlayController:
     def set_ball(
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
-        pack: str | None = None,
+        pack: str | None = None, attach_enabled: bool | None = None,
     ) -> None:
         event = {"type": "ball_show" if visible else "ball_hide", "theme": theme}
         if size is not None:
@@ -177,6 +177,8 @@ class OverlayController:
             event["context"] = context
         if pack is not None:
             event["pack"] = pack
+        if attach_enabled is not None:
+            event["attach_enabled"] = attach_enabled
         self._queue.put(event)
 
     def ball_state(self, state: str) -> None:
@@ -945,6 +947,9 @@ class _Ball:
         # Active animation pack id (resolved against the registry at draw time,
         # so an unknown/stale config value safely falls back to the default).
         self._pack_id = DEFAULT_PACK_ID
+        # Whether 挂载运行 (global hook) is on; the icon itself is independent,
+        # and the menu only offers "关闭挂载运行" when there is a hook to close.
+        self._attach_enabled = False
         self._tip = None
         self._tip_label = None
         self._tip_after: str | None = None
@@ -1351,6 +1356,8 @@ class _Ball:
                 self._context = event["context"]
             if event.get("pack"):
                 self._pack_id = get_pack(event["pack"]).id
+            if event.get("attach_enabled") is not None:
+                self._attach_enabled = bool(event["attach_enabled"])
             self._draw()
             self._show()
         elif kind == "ball_menu":
@@ -1441,21 +1448,39 @@ class _Ball:
 
         menu.add_separator()
         menu.add_command(
-            label="🔒 关闭挂载运行", **style, command=self._disable_attach,
+            label="🫥 隐藏图标", **style, command=self._hide_icon,
         )
+        if self._attach_enabled:
+            # The icon is independent: this only stops the global hook, the
+            # icon stays. With the hook already off there is nothing to close.
+            menu.add_command(
+                label="🔒 关闭挂载运行（图标保留）", **style,
+                command=self._disable_attach,
+            )
         menu.add_command(
             label="⏻ 退出 NextFrame…", **style,
             command=lambda: self._enqueue({"type": "ball_quit_request"}),
         )
 
+    def _hide_icon(self) -> None:
+        """Hide the launcher icon (config is the source of truth, so it stays
+        hidden after a restart until re-enabled)."""
+        if self._on_config is not None:
+            self._on_config({"attach_ball_enabled": False})
+        self._enqueue({
+            "type": "notice",
+            "message": "图标已隐藏 · 状态栏 🐟 / 设置面板「显示悬浮图标」可重新显示",
+            "theme": self._theme_name,
+        })
+
     def _disable_attach(self) -> None:
-        """Turn the whole feature off: patch → save → hot-reload stops the
-        hotkey and hides the ball; a notice points the way back."""
+        """Turn the global hook off: patch → save → hot-reload removes the
+        hotkey; the icon stays visible. A notice points the way back."""
         if self._on_config is not None:
             self._on_config({"attach_enabled": False})
         self._enqueue({
             "type": "notice",
-            "message": "挂载运行已关闭 · 设置 → 🪝 挂载运行 可重新开启",
+            "message": "挂载运行已关闭 · 图标仍保留；设置 → 🪝 挂载运行 可重新开启",
             "theme": self._theme_name,
         })
 

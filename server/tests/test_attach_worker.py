@@ -20,6 +20,7 @@ class FakeOverlay:
         self.ball_mode: str | None = None
         self.ball_context: str | None = None
         self.ball_pack: str | None = None
+        self.attach_enabled: bool | None = None
         self.ball_states: list[str] = []
 
     def ensure_started(self) -> bool:
@@ -34,13 +35,14 @@ class FakeOverlay:
     def set_ball(
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
-        pack: str | None = None,
+        pack: str | None = None, attach_enabled: bool | None = None,
     ) -> None:
         self.ball_visible = visible
         self.ball_size = size
         self.ball_mode = mode
         self.ball_context = context
         self.ball_pack = pack
+        self.attach_enabled = attach_enabled if attach_enabled is not None else self.attach_enabled
 
     def ball_state(self, state: str) -> None:
         self.ball_states.append(state)
@@ -460,11 +462,12 @@ class TestRunPipelineAlwaysReleasesBusy:
             worker, "_pipeline", lambda cfg, ctx, force=False: None  # instant success
         )
         worker._state.busy = True
+        worker._sync_ball_state()
 
         worker._run_pipeline(ConfigData(), None)
 
         assert worker._state.busy is False
-        assert overlay.ball_states[-1] == "idle"
+        assert overlay.ball_states == ["busy", "idle"]
 
     def test_busy_released_after_crash(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(worker, "_state", worker._State())
@@ -516,12 +519,24 @@ class TestHotkeyLifecycle:
         with worker._state.lock:
             assert worker._state.enabled is True
 
-    def test_start_disabled_is_a_noop(self, fake_keyboard, fresh) -> None:
-        worker.start(ConfigData(attach_enabled=False))
+    def test_start_with_only_the_icon_shows_it_but_adds_no_hook(
+        self, fake_keyboard, fresh
+    ) -> None:
+        # The icon is independent of 挂载运行: it can run alone.
+        worker.start(ConfigData(attach_enabled=False, attach_ball_enabled=True))
 
         assert fake_keyboard["added"] == []
         assert fake_keyboard["hooked"] == []
-        assert fresh.ball_visible is None  # untouched
+        assert fresh.ball_visible is True
+        assert worker.status()["enabled"] is False
+        assert worker.status()["icon"] is True
+
+    def test_start_with_both_off_hides_everything(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=False, attach_ball_enabled=False))
+
+        assert fake_keyboard["hooked"] == []
+        assert fresh.ball_visible is False
+        assert worker.status()["icon"] is False
 
     def test_start_shows_ball_per_config(self, fake_keyboard, fresh) -> None:
         worker.start(ConfigData(attach_enabled=True, attach_ball_enabled=False))
@@ -570,9 +585,26 @@ class TestHotkeyLifecycle:
         assert fake_keyboard["added"] == ["alt+f2"]
         assert len(fake_keyboard["hooked"]) == 1  # old hook replaced, new combo added
 
+    def test_reload_turning_off_attach_keeps_the_icon(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True, attach_ball_enabled=True))
+        worker.reload_config(ConfigData(attach_enabled=False, attach_ball_enabled=True))
+
+        assert worker._state.enabled is False
+        assert fake_keyboard["removed"], "hook must be torn down"
+        assert fresh.ball_visible is True, "the icon is independent"
+        assert worker.status()["icon"] is True
+
+    def test_reload_turning_off_the_icon_keeps_the_hook(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True, attach_ball_enabled=True))
+        worker.reload_config(ConfigData(attach_enabled=True, attach_ball_enabled=False))
+
+        assert fake_keyboard["hooked"], "the global hook stays registered"
+        assert worker._state.enabled is True
+        assert fresh.ball_visible is False, "the icon hides on its own"
+
     def test_reload_stop_removes_hotkey_and_hides_card(self, fake_keyboard, fresh) -> None:
-        worker.reload_config(ConfigData(attach_enabled=True))
-        worker.reload_config(ConfigData(attach_enabled=False))
+        worker.reload_config(ConfigData(attach_enabled=True, attach_ball_enabled=True))
+        worker.reload_config(ConfigData(attach_enabled=False, attach_ball_enabled=False))
 
         assert worker._state.enabled is False
         assert fake_keyboard["removed"]
@@ -582,7 +614,10 @@ class TestHotkeyLifecycle:
         worker.start(ConfigData(attach_enabled=True, attach_hotkey="f4"))
         info = worker.status()
 
-        assert info == {"enabled": True, "hotkey": "f4", "busy": False, "overlay": True}
+        assert info == {
+            "enabled": True, "icon": True, "hotkey": "f4",
+            "busy": False, "overlay": True,
+        }
 
     def test_bad_hotkey_string_does_not_crash(
         self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
@@ -594,7 +629,7 @@ class TestHotkeyLifecycle:
 
         sys.modules["keyboard"].hook = bad_hook
 
-        worker.start(ConfigData(attach_hotkey="not a combo"))  # must not raise
+        worker.start(ConfigData(attach_enabled=True, attach_hotkey="not a combo"))  # must not raise
 
         with worker._state.lock:
             assert worker._state.hotkey_handle is None
@@ -747,11 +782,11 @@ class TestBallPrivacyActions:
         monkeypatch.setattr(worker._state, "overlay", overlay)
         return overlay
 
-    def test_disable_via_config_patch_stops_everything(
+    def test_disable_attach_via_config_patch_keeps_the_icon(
         self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """悬浮球菜单「🔒 关闭挂载运行」= apply_ball_config({"attach_enabled": False}):
-        persist → hot-reload stops the hook and hides the ball."""
+        persist → hot-reload removes the hook; the independent icon stays."""
         saved: dict = {}
         monkeypatch.setattr(
             worker, "load_config", lambda: ConfigData(attach_enabled=True)
@@ -765,7 +800,8 @@ class TestBallPrivacyActions:
         with worker._state.lock:
             assert worker._state.enabled is False
         assert fake_keyboard["removed"], "global hook must be torn down"
-        assert fresh.ball_visible is False
+        assert fresh.ball_visible is True, "the icon is independent and stays"
+        assert worker.status()["icon"] is True
 
     def test_quit_from_ball_schedules_exit(
         self, fake_keyboard, fresh, monkeypatch: pytest.MonkeyPatch
@@ -871,3 +907,110 @@ class TestCancel:
         worker._cancel_from_card()
 
         assert worker._state.cancel.is_set() is True
+
+
+class TestIconIndependence:
+    """The launcher icon and 挂载运行 are separate features sharing the
+    overlay: each can be on without the other."""
+
+    @pytest.fixture
+    def fake_keyboard(self, monkeypatch: pytest.MonkeyPatch) -> dict:
+        import sys
+        import types
+
+        calls = {"added": [], "removed": [], "hooked": []}
+
+        mod = types.ModuleType("keyboard")
+        mod.KEY_DOWN = "down"
+        mod.KEY_UP = "up"
+        mod.add_hotkey = lambda combo, cb, **kw: (
+            calls["added"].append(combo), object(),
+        )[1]
+        mod.remove_hotkey = lambda handle: calls["removed"].append(handle)
+        mod.hook = lambda cb, suppress=False: (
+            calls["hooked"].append(cb), lambda: calls["removed"].append("hook"),
+        )[1]
+        mod.send = lambda combo: None
+        monkeypatch.setitem(sys.modules, "keyboard", mod)
+        return calls
+
+    def test_click_with_attach_off_explains_how_to_enable_it(
+        self, overlay, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(worker, "load_config", lambda: ConfigData(
+            attach_enabled=False, attach_ball_enabled=True, attach_theme="light",
+        ))
+
+        assert worker.trigger_from_ball() == {"status": "disabled"}
+
+        notices = [e for e in overlay.events if e.get("type") == "notice"]
+        assert notices and "挂载运行未启用" in notices[0]["message"]
+        # No pipeline, no capture: the privacy-sensitive path stays closed.
+        assert worker._state.busy is False
+
+    def test_turning_the_icon_off_leaves_the_hook_alone(
+        self, overlay, fake_keyboard, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: dict = {}
+        monkeypatch.setattr(worker, "load_config", lambda: ConfigData(
+            attach_enabled=True, attach_ball_enabled=True,
+        ))
+        monkeypatch.setattr(worker, "save_config", lambda cfg: saved.update(cfg.model_dump()))
+        worker.start(ConfigData(attach_enabled=True, attach_ball_enabled=True))
+        assert fake_keyboard["hooked"], "hook is live before the icon hides"
+
+        worker.apply_ball_config({"attach_ball_enabled": False})
+
+        assert saved["attach_ball_enabled"] is False
+        assert saved["attach_enabled"] is True
+        assert overlay.ball_visible is False
+        assert worker.status()["enabled"] is True, "hook keeps running"
+
+
+class TestWebPredictionSync:
+    """In-app (web) hints and drafts drive the icon's busy animation too."""
+
+    def test_web_prediction_flips_the_icon_busy_and_idle(self, overlay) -> None:
+        worker.note_web_prediction_start()
+
+        assert overlay.ball_states == ["busy"]
+        assert worker.status()["busy"] is True
+
+        worker.note_web_prediction_end()
+
+        assert overlay.ball_states == ["busy", "idle"]
+        assert worker.status()["busy"] is False
+
+    def test_overlapping_requests_keep_the_icon_busy_until_the_last_one(
+        self, overlay
+    ) -> None:
+        worker.note_web_prediction_start()
+        worker.note_web_prediction_start()
+        worker.note_web_prediction_end()
+
+        assert overlay.ball_states == ["busy"], "still one request running"
+
+        worker.note_web_prediction_end()
+
+        assert overlay.ball_states == ["busy", "idle"]
+
+    def test_a_mount_run_and_a_web_request_share_the_busy_state(
+        self, overlay, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        worker.note_web_prediction_start()
+        worker._state.busy = True
+        worker._sync_ball_state()
+        worker.note_web_prediction_end()
+        assert overlay.ball_states == ["busy"], "pipeline still running"
+
+        worker._state.busy = False
+        worker._sync_ball_state()
+        assert overlay.ball_states == ["busy", "idle"]
+
+    def test_extra_end_calls_do_not_go_negative(self, overlay) -> None:
+        worker.note_web_prediction_end()
+        worker.note_web_prediction_end()
+
+        with worker._state.lock:
+            assert worker._state.web_predictions == 0
+        assert overlay.ball_states == [], "idle → idle emits no event"

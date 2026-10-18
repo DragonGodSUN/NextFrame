@@ -23,6 +23,8 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   // 挂载运行 (attach) listener state, refreshed alongside the health poll.
   const [attachEnabled, setAttachEnabled] = useState(false);
   const [attachHotkey, setAttachHotkey] = useState('');
+  // Independent launcher icon state (can stay on with the hook off).
+  const [attachIcon, setAttachIcon] = useState(false);
   // 🪝 点击直接弹出快捷配置面板（不再跳转完整设置）。
   const [attachQuickOpen, setAttachQuickOpen] = useState(false);
 
@@ -45,6 +47,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
       const data = await resp.json();
       setAttachEnabled(!!data.enabled);
       setAttachHotkey(data.hotkey || '');
+      setAttachIcon(!!data.icon);
     } catch {
       // Backend unreachable: the indicator keeps its last known state instead
       // of claiming the feature is off while a global hook may still be live.
@@ -134,21 +137,23 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
       </div>
 
       <div className="nf-statusbar-right">
-        {/* 挂载运行 (attach) — always present: dimmed while disabled (default
-            off), lit while listening. Either way it pops the quick panel. */}
+        {/* 挂载运行 (attach) — always present: dimmed while the hook is off,
+            lit while listening; the fish shows the icon runs on its own.
+            Either way it pops the quick panel. */}
         {backendOk && (
           <button
-            className={`nf-status-btn ${attachEnabled ? '' : 'nf-attach-off'}`}
+            className={`nf-status-btn ${attachEnabled || attachIcon ? '' : 'nf-attach-off'}`}
             onClick={() => setAttachQuickOpen(true)}
-            aria-label={t('statusBar.attachOff')}
+            aria-label={attachEnabled ? t('statusBar.attachOn', { hotkey: attachHotkey ? attachHotkey.toUpperCase() : '—' }) : t('statusBar.attachOff')}
             aria-pressed={attachEnabled}
             title={
-              attachEnabled
+              (attachEnabled
                 ? t('statusBar.attachOn', { hotkey: attachHotkey ? attachHotkey.toUpperCase() : '—' })
-                : t('statusBar.attachOff')
+                : t('statusBar.attachOff'))
+              + ' · ' + (attachIcon ? t('statusBar.iconShown') : t('statusBar.iconHidden'))
             }
           >
-            🪝
+            {attachEnabled ? '🪝' : attachIcon ? '🐟' : '🪝'}
           </button>
         )}
         {/* Restart backend */}
@@ -187,7 +192,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
             {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
           </button>
         )}
-        <span className="nf-status-version">beta-0.3.4</span>
+        <span className="nf-status-version">beta-0.3.5</span>
       </div>
 
       {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认 */}

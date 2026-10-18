@@ -87,6 +87,77 @@ class TestPacksEndpoint:
             assert pack["id"] and pack["label"] and pack["label_en"]
 
 
+class TestWebPredictionMiddleware:
+    """In-app hint/draft requests must drive the launcher icon's busy state,
+    including SSE bodies, which only finish when the last frame is sent."""
+
+    @staticmethod
+    def _request(path: str):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(url=SimpleNamespace(path=path))
+
+    async def test_streaming_prediction_stays_busy_until_the_body_ends(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[str] = []
+        monkeypatch.setattr(attach, "note_web_trigger", lambda: calls.append("trigger"))
+        monkeypatch.setattr(attach, "note_web_prediction_start", lambda: calls.append("start"))
+        monkeypatch.setattr(attach, "note_web_prediction_end", lambda: calls.append("end"))
+
+        async def body():
+            yield b"frame-1"
+            yield b"frame-2"
+
+        class Response:
+            body_iterator = body()
+
+        async def call_next(_request):
+            return Response()
+
+        response = await main._note_web_prediction(
+            self._request("/api/hint/stream"), call_next
+        )
+        assert calls == ["trigger", "start"], "busy while the stream is pending"
+
+        frames = [chunk async for chunk in response.body_iterator]
+        assert frames == [b"frame-1", b"frame-2"]
+        assert calls == ["trigger", "start", "end"]
+
+    async def test_handler_failure_still_releases_the_icon(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[str] = []
+        monkeypatch.setattr(attach, "note_web_trigger", lambda: None)
+        monkeypatch.setattr(attach, "note_web_prediction_start", lambda: calls.append("start"))
+        monkeypatch.setattr(attach, "note_web_prediction_end", lambda: calls.append("end"))
+
+        async def call_next(_request):
+            raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError):
+            await main._note_web_prediction(self._request("/api/generate"), call_next)
+
+        assert calls == ["start", "end"]
+
+    async def test_unrelated_paths_are_untouched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[str] = []
+        monkeypatch.setattr(attach, "note_web_trigger", lambda: calls.append("trigger"))
+        monkeypatch.setattr(attach, "note_web_prediction_start", lambda: calls.append("start"))
+
+        class Response:
+            body_iterator = None
+
+        async def call_next(_request):
+            return Response()
+
+        await main._note_web_prediction(self._request("/api/files"), call_next)
+
+        assert calls == []
+
+
 class TestStartupHook:
     async def test_starts_attach_with_loaded_config(
         self, monkeypatch: pytest.MonkeyPatch

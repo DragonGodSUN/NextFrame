@@ -13,6 +13,8 @@ manuscript is still typed by the author.
 from . import packs
 from .worker import (
     cancel_current,
+    note_web_prediction_end,
+    note_web_prediction_start,
     note_web_trigger,
     reload_config,
     should_yield,
@@ -25,6 +27,8 @@ from .worker import (
 
 __all__ = [
     "cancel_current",
+    "note_web_prediction_end",
+    "note_web_prediction_start",
     "note_web_trigger",
     "packs",
     "reload_config",

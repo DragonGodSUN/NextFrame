@@ -49,7 +49,11 @@ class _State:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
+        # "enabled" = the global hotkey (挂载运行); "icon_enabled" = the
+        # floating launcher icon. They are independent features sharing the
+        # overlay thread, so the icon can stay on while the hook is off.
         self.enabled = False
+        self.icon_enabled = False
         self.hotkey: str | None = None
         self.hotkey_handle = None
         self.busy = False
@@ -59,6 +63,10 @@ class _State:
         # hiding the card.
         self.cancel = threading.Event()
         self.last_web_trigger = 0.0
+        # In-app (web) predictions currently streaming. They share the icon's
+        # busy animation with the mount-run pipeline.
+        self.web_predictions = 0
+        self._ball_state = "idle"
         self.overlay = OverlayController()
 
 
@@ -187,41 +195,54 @@ def _on_hotkey() -> None:
 # ── Lifecycle ────────────────────────────────────────────────────────────────
 
 def start(cfg: ConfigData) -> None:
-    """Start (or refresh) the listener and the floating ball. Idempotent."""
-    if not cfg.attach_enabled:
-        return
+    """Start/refresh whatever is enabled: the icon and/or the global hotkey.
+
+    The two features are independent — the overlay thread (card + icon) is
+    started whenever the icon is enabled, even with 挂载运行 off, and the
+    hotkey is installed and removed on its own. Idempotent.
+    """
     _state.overlay.on_ball_trigger = trigger_from_ball
     _state.overlay.on_ball_config = apply_ball_config
     _state.overlay.on_quit = quit_from_ball
     _state.overlay.on_close = _cancel_from_card
     _state.overlay.ensure_started()
-    with _state.lock:
-        already = _state.hotkey == cfg.attach_hotkey and _state.hotkey_handle is not None
-    if not already:
-        _register_hotkey(cfg.attach_hotkey)
+
+    if cfg.attach_enabled:
+        with _state.lock:
+            already = _state.hotkey == cfg.attach_hotkey and _state.hotkey_handle is not None
+        if not already:
+            _register_hotkey(cfg.attach_hotkey)
+    else:
+        # Turning the hook off must not take the icon with it.
+        with _state.lock:
+            _remove_hotkey_locked()
+
     _state.overlay.set_ball(
         cfg.attach_ball_enabled, cfg.attach_theme, cfg.attach_ball_size,
         cfg.attach_mode, cfg.attach_context, cfg.attach_ball_pack,
+        cfg.attach_enabled,
     )
     with _state.lock:
-        _state.enabled = True
+        _state.enabled = cfg.attach_enabled
+        _state.icon_enabled = cfg.attach_ball_enabled
 
 
 def reload_config(cfg: ConfigData) -> None:
-    """Apply a config save: re-register a changed hotkey, start or stop."""
-    if cfg.attach_enabled:
+    """Apply a config save: each feature starts/stops on its own."""
+    if cfg.attach_enabled or cfg.attach_ball_enabled:
         start(cfg)
     else:
         stop()
 
 
 def stop() -> None:
-    """Remove the hotkey, hide the ball and any open card. The overlay
+    """Remove the hotkey, hide the icon and any open card. The overlay
     thread is a daemon — it dies with the process, so no explicit shutdown
     here."""
     with _state.lock:
         _remove_hotkey_locked()
         _state.enabled = False
+        _state.icon_enabled = False
         # Turning the feature off mid-generation must stop the stream too,
         # or the tokens keep burning with no card in sight.
         _state.cancel.set()
@@ -233,8 +254,9 @@ def status() -> dict:
     with _state.lock:
         return {
             "enabled": _state.enabled,
+            "icon": _state.icon_enabled,
             "hotkey": _state.hotkey,
-            "busy": _state.busy,
+            "busy": _state.busy or _state.web_predictions > 0,
             "overlay": _state.overlay.available,
         }
 
@@ -246,6 +268,35 @@ def _ball_state(state: str) -> None:
         _state.overlay.ball_state(state)
     except Exception:  # noqa: BLE001 — the ball is a best-effort indicator
         pass
+
+
+def _sync_ball_state() -> None:
+    """Drive the icon's busy animation from *any* prediction.
+
+    A mount-run pipeline and in-app (web) hint/draft requests both count; the
+    icon only receives a state change when the combined busy flag flips.
+    """
+    with _state.lock:
+        active = _state.busy or _state.web_predictions > 0
+        state = "busy" if active else "idle"
+        if state == _state._ball_state:
+            return
+        _state._ball_state = state
+    _ball_state(state)
+
+
+def note_web_prediction_start() -> None:
+    """An in-app hint/draft request just started streaming."""
+    with _state.lock:
+        _state.web_predictions += 1
+    _sync_ball_state()
+
+
+def note_web_prediction_end() -> None:
+    """That request finished (or failed); release one busy slot."""
+    with _state.lock:
+        _state.web_predictions = max(0, _state.web_predictions - 1)
+    _sync_ball_state()
 
 
 def _request_trigger(cfg: ConfigData, *, context: str | None, force: bool = False) -> bool:
@@ -260,7 +311,7 @@ def _request_trigger(cfg: ConfigData, *, context: str | None, force: bool = Fals
             return False
         _state.busy = True
         _state.cancel.clear()
-    _ball_state("busy")
+    _sync_ball_state()
     threading.Thread(
         target=_run_pipeline, args=(cfg, context, force), daemon=True, name="attach-run"
     ).start()
@@ -298,13 +349,19 @@ def trigger_now(context: str | None = None) -> dict:
 
 
 def trigger_from_ball() -> dict:
-    """Floating-ball click: start a prediction, or stop the running one.
+    """Floating-icon click: start a prediction, or stop the running one.
 
-    While a prediction streams, the ball shows ⏳ — clicking it again is the
-    natural "stop that" gesture, so it cancels the generation and hides the
-    card instead of silently ignoring the click (the old behaviour)."""
+    The icon is independent of 挂载运行: with the hook off there is nothing to
+    capture the foreground text with, so the click explains how to enable it
+    instead of silently doing nothing. While a prediction streams, clicking
+    the icon cancels it (the natural "stop that" gesture)."""
     cfg = load_config()
     if not cfg.attach_enabled:
+        _notify_overlay({
+            "type": "notice",
+            "message": "挂载运行未启用 · 开启后图标才能抓取前台文字\n设置 → 🪝 挂载运行，或点击状态栏 🐟",
+            "theme": cfg.attach_theme,
+        })
         return {"status": "disabled"}
     if cancel_current():
         _state.overlay.close()
@@ -363,7 +420,7 @@ def _run_pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> 
     finally:
         with _state.lock:
             _state.busy = False
-        _ball_state("idle")
+        _sync_ball_state()
 
 
 def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None:
