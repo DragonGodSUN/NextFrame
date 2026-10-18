@@ -10,6 +10,7 @@ change.
 from dataclasses import dataclass
 
 from .base import BallPack, PackContext, box, circle_box, diamond, points, rotated, tones
+from .fairy import FairyPack
 from .geo_fish import GeoFishPack
 from .orbit import OrbitPack
 
@@ -26,7 +27,7 @@ class PackInfo:
 
 
 _PACKS: dict[str, BallPack] = {
-    pack.id: pack for pack in (GeoFishPack(), OrbitPack())
+    pack.id: pack for pack in (GeoFishPack(), OrbitPack(), FairyPack())
 }
 
 

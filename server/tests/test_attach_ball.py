@@ -205,6 +205,12 @@ class TestPackRegistry:
         # The interface is only proven if more than one pack exists.
         assert len(pack_ids()) >= 2
 
+    def test_fairy_pack_is_registered(self) -> None:
+        assert "fairy" in pack_ids()
+        pack = get_pack("fairy")
+        assert pack.label and pack.label_en
+        assert pack.id == "fairy"
+
 
 class TestPackContract:
     """Every registered pack must honour the drawing contract."""

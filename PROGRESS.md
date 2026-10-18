@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.5 | **更新日期**: 2026-10-18
+**版本**: beta-0.3.6 | **更新日期**: 2026-10-18
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.5）
+### 当前状态（beta-0.3.6）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.5-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
-| 测试 | 后端 307 例、前端 121 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.5-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
-| 本轮改动 | 图标与挂载运行分离（图标独立开关、只开图标不开热键、菜单隐藏图标、关闭挂载保留图标）+ 网页正常预测（F2 提示 / 草稿，含 SSE 流）与图标 busy 动画联动 |
+| 版本 | `0.3.6-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
+| 测试 | 后端 311 例、前端 121 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.6-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
+| 本轮改动 | 新增「Fairy 妖精」动画模组（绝区零 AI 助手视觉：蓝色全息圆环 / 白色光圈 / 扫描线与 HUD 断环）+ `assets/fairy/` 原创粉丝图标资产（SVG / PNG / ICO / 渲染脚本） |
 
 ### 常用命令
 
@@ -41,7 +41,8 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
 10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
 11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 / 0.3.4 的旧产物，发版时注意别拿错（可按需清理）。
+12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 / 0.3.4 / 0.3.5 的旧产物，发版时注意别拿错（可按需清理）。
+13. **Fairy 图标资产是粉丝向原创**：`assets/fairy/` 下的 SVG/PNG/ICO 是按公开视觉特征重绘的，没有使用官方素材；版权归 miHoYo，仅用于非商业个人项目。渲染脚本 `render-icon.ps1`（.NET System.Drawing，无第三方依赖）+ `build-ico.py`（PNG 条目打包 ICO）可随时重新生成；应用内的「Fairy 妖精」是同一造型的 tkinter Canvas 版本（`server/attach/packs/fairy.py`），两者比例/配色需一起改。
 
 ### 下一步（建议优先级）
 
@@ -49,7 +50,39 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 2. 设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动。
 3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新（图标/热键分离后更容易不一致）。
 4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；也可给模组加“动效强度/是否显示粒子”等参数。
-5. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+5. 可选：把 Fairy 设为默认动画包，或把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（目前保持 NextFrame 默认形象）。
+6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+
+---
+
+## beta-0.3.6：Fairy 图标（🧿 绝区零 AI 助手）
+
+### 资料调研（图标造型依据）
+| 来源 | 结论 |
+|------|------|
+| [绝区零 WIKI · Fairy](https://wiki.biligame.com/zzz/Fairy) | 角色全名「Ⅲ型总序式集成泛用人工智能」，HDD 系统 AI 助手；该页建模展示图的视觉为：深海军蓝圆形底板 + 蓝色全息辉光 + 白色厚光圈 + 深色核心与白色光点，表面有横向扫描线 |
+| [萌娘百科 · Fairy](https://moegirl.icu/Fairy(%E7%BB%9D%E5%8C%BA%E9%9B%B6)) | 补充设定：AI 姬、蓝瞳、毒舌自恋；确认「蓝色全息」是角色主视觉，而不是人形立绘 |
+| 造型取舍 | 图标采用「全息 AI 核心」而非人物剪影：小尺寸可读、与悬浮图标动效互补；所有形状重绘，不使用官方图片/切图 |
+
+### 图标资产（`assets/fairy/`）
+| 文件 | 说明 | 状态 |
+|------|------|:--:|
+| `fairy-icon.svg` | 512×512 矢量版（径向渐变、辉光滤镜、断环 dasharray、扫描线 clipPath） | ✅ |
+| `fairy-icon-512.png` | 512px 透明背景 PNG | ✅ |
+| `fairy-icon.ico` | 16/24/32/48/64/128/256 多尺寸 Windows 图标（PNG 压缩条目） | ✅ |
+| `render-icon.ps1` | .NET System.Drawing 无依赖渲染器（任意尺寸，PNG） | ✅ |
+| `build-ico.py` | 把多尺寸 PNG 打包为 ICO（仅标准库 struct） | ✅ |
+| `README.md` | 造型参考、版权说明、重新生成命令、接入方式 | ✅ |
+
+### 「Fairy 妖精」动画模组（`server/attach/packs/fairy.py`）
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 造型 | 圆形深色底板 + 蓝色辉光层 + 白色光圈 + 深色核心螺旋/光点 + HUD 断环；固定 Fairy 蓝配色（不随主题 accent 变），深底板保证浅色桌面上也可读 | ✅ |
+| 动态（空闲） | HUD 断环慢速旋转、扫描横条上下扫过、光圈光点轻微脉动、偶发闪烁切片 | ✅ |
+| 动态（预测中） | 断环加速、辉光增强、3 条 glitch 切片闪烁、两颗菱形卫星点沿轨道掠过 | ✅ |
+| 交互 | 悬停提亮 + 整体放大约 3% + 外侧两段旋转光环；按下缩小 3% 并压暗；不随主题切换变色 | ✅ |
+| 尺寸/契约 | 全几何归一化，44–128px 一致；未知尺寸/主题安全；伪 canvas 契约测试自动纳入（3 套模组 × 5 尺寸 × 2 主题 × 状态矩阵） | ✅ |
+| 测试 | 模组注册表断言 Fairy 已注册；后端 311 / 前端 121 全绿 | ✅ |
 
 ---
 
@@ -617,6 +650,6 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | API 端点 | 44 个 |
 | 前端组件 | 17 个（另含 8 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 428 个（后端 307 / 前端 121） |
+| 测试用例 | 432 个（后端 311 / 前端 121） |
 | 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |
