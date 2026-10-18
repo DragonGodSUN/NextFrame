@@ -23,6 +23,9 @@ import queue
 import threading
 from pathlib import Path
 
+from .colors import TRANSPARENT_KEY as _TRANSPARENT_KEY, blend as _blend
+from .packs import DEFAULT_PACK_ID, PackContext, available as available_packs, get_pack
+
 logger = logging.getLogger(__name__)
 
 _SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -69,9 +72,6 @@ _CARD_CONTEXT_LABELS = {
 # dragged it survives restarts, so every prediction opens in the same spot.
 _CARD_STATE_FILE = "attach_card.json"
 _CARD_MIN_W, _CARD_MIN_H = 340, 180
-# The three ball sizes the menu and the quick panel offer. The mouse wheel
-# steps through these, so the UI always shows one of them as active.
-_BALL_PRESETS = (32, 44, 56)
 
 
 def _prevent_focus(hwnd: int) -> None:
@@ -166,6 +166,7 @@ class OverlayController:
     def set_ball(
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
+        pack: str | None = None,
     ) -> None:
         event = {"type": "ball_show" if visible else "ball_hide", "theme": theme}
         if size is not None:
@@ -174,6 +175,8 @@ class OverlayController:
             event["mode"] = mode
         if context is not None:
             event["context"] = context
+        if pack is not None:
+            event["pack"] = pack
         self._queue.put(event)
 
     def ball_state(self, state: str) -> None:
@@ -777,25 +780,22 @@ class _Card:
         self._esc_handle = None
 
 
-_BALL_SIZE = 44
+# Default diameter and the three presets the wheel/menus/quick panel cycle
+# through. Bigger than the old bead, and the packs fill the window, so the
+# artwork reads noticeably larger.
+_BALL_SIZE = 72
+_BALL_PRESETS = (56, 72, 96)
 # Ball diameter bounds — the config field validates the same range.
-_BALL_MIN_SIZE = 28
-_BALL_MAX_SIZE = 88
-# Magic colour turned fully transparent (Windows only): the ball window is a
-# square, the visible circle is drawn on a Canvas on top of it.
-_TRANSPARENT_KEY = "#010203"
+_BALL_MIN_SIZE = 44
+_BALL_MAX_SIZE = 128
 _BALL_DRAG_THRESHOLD = 4
 # Hover this long before the usage tooltip pops up.
 _BALL_TIP_DELAY_MS = 600
 # The quit double-confirmation popup dismisses itself after this long.
 _BALL_QUIT_TIMEOUT_MS = 8000
 # The usage line under the status line in the hover tooltip. The first line
-# (current mode / context / size) is rebuilt at show time.
+# (mode / context / size / animation pack) is rebuilt at show time.
 _BALL_TIP_HOWTO = "单击 预测 · 滚轮 调大小 · 拖动 换位 · 右键 菜单"
-# Hover tint strength (surface → accent) and how much the disc darkens
-# while pressed (the "sink" feel).
-_BALL_HOVER_TINT = 0.16
-_BALL_PRESSED_DARKEN = 0.10
 # Hover tween: steps × interval ms between hover fill frames.
 _BALL_TWEEN_STEPS = 3
 _BALL_TWEEN_MS = 28
@@ -843,143 +843,12 @@ def _clamp_into_bounds(
     return _clamp_rect(x, y, size, size, vx, vy, vw, vh)
 
 
-def _blend(a: str, b: str, t: float) -> str:
-    """Mix two ``#rrggbb`` colours (t=0 → a, t=1 → b, values clamped).
-
-    Canvas items have no alpha channel, so every soft shade the ball needs
-    (halo ring, gloss, belly, bubbles) is pre-blended here.
-    """
-    def chan(i: int) -> int:
-        lo, hi = int(a[i:i + 2], 16), int(b[i:i + 2], 16)
-        return max(0, min(255, round(lo + (hi - lo) * t)))
-
-    out = f"#{chan(1):02x}{chan(3):02x}{chan(5):02x}"
-    if out == _TRANSPARENT_KEY:  # would punch a hole in the ball
-        out = "#010204"
-    return out
-
-
-# ── The fish launcher's geometry ────────────────────────────────────────────
-# Every point is normalized to the ball's square canvas (0..1), then scaled by
-# the configured diameter. Keeping the outline as data lets the same fish be
-# painted at 32/44/56 px and unit-tested without a display.
-
-# Fat teardrop body: snout on the left, tail base on the right. ``smooth``
-# polygons make Tk spline through these points, so the silhouette stays round.
-_FISH_BODY = (
-    (0.07, 0.50),   # snout
-    (0.15, 0.31),
-    (0.32, 0.21),
-    (0.50, 0.23),
-    (0.64, 0.31),
-    (0.70, 0.42),   # tail base, upper
-    (0.70, 0.58),   # tail base, lower
-    (0.62, 0.70),
-    (0.46, 0.81),   # fat belly
-    (0.26, 0.80),
-    (0.13, 0.68),
-)
-# Lighter belly patch, tucked fully inside the body outline.
-_FISH_BELLY = (
-    (0.20, 0.54),
-    (0.27, 0.70),
-    (0.44, 0.77),
-    (0.59, 0.70),
-    (0.64, 0.56),
-    (0.46, 0.58),
-    (0.30, 0.55),
-)
-# Tail fan, rotated around the pivot for the wag.
-_FISH_TAIL = (
-    (0.69, 0.43),
-    (0.90, 0.22),
-    (0.84, 0.50),   # notch
-    (0.90, 0.78),
-    (0.69, 0.57),
-)
-_FISH_TAIL_PIVOT = (0.70, 0.50)
-# Dorsal fin on the back, a pectoral fin on the flank (drawn over the body,
-# so it gives the flat 2D shape some depth) and a ventral fin under the belly.
-_FISH_DORSAL = ((0.30, 0.255), (0.355, 0.105), (0.445, 0.135), (0.505, 0.245))
-_FISH_PECTORAL = ((0.245, 0.56), (0.335, 0.615), (0.255, 0.705))
-_FISH_VENTRAL = ((0.30, 0.76), (0.27, 0.90), (0.43, 0.80))
-# Face: eye with pupil + glint, a smile at the snout, and a blush.
-_FISH_EYE_BOX = (0.19, 0.355, 0.335, 0.485)
-_FISH_PUPIL_BOX = (0.237, 0.405, 0.297, 0.470)
-_FISH_GLINT_BOX = (0.245, 0.392, 0.272, 0.419)
-_FISH_CHEEK_BOX = (0.145, 0.575, 0.245, 0.665)
-_FISH_GLOSS_BOX = (0.235, 0.265, 0.445, 0.345)
-# A smooth three-point line reads as a smile far better than an arc at 32 px.
-_FISH_MOUTH = ((0.075, 0.520), (0.110, 0.575), (0.155, 0.525))
+# ── Launcher animation timing ──────────────────────────────────────────────
 # Blinking: 2 frames with the eye closed, then 70-120 frames open.
 _BALL_BLINK_CLOSED_FRAMES = 2
 _BALL_BLINK_OPEN_FRAMES = (70, 120)
 # Animation cadence — one frame per tick, only while the ball is visible.
 _BALL_ANIM_MS = 60
-
-
-def _fish_points(
-    points, size: int, *, dy: float = 0.0, scale: float = 1.0
-) -> list[float]:
-    """Normalized points → flat canvas coordinates for a ``size``-pixel ball."""
-    out: list[float] = []
-    for x, y in points:
-        px = 0.5 + (x - 0.5) * scale
-        py = 0.5 + (y - 0.5) * scale
-        out.extend((px * size, py * size + dy))
-    return out
-
-
-def _fish_box(
-    box, size: int, *, dy: float = 0.0, scale: float = 1.0
-) -> tuple[float, float, float, float]:
-    """Normalized ``(x0, y0, x1, y1)`` → the 4 coords ``create_oval`` wants."""
-    x0, y0, x1, y1 = box
-    coords = _fish_points(
-        ((x0, y0), (x1, y1)), size, dy=dy, scale=scale
-    )
-    return coords[0], coords[1], coords[2], coords[3]
-
-
-def _rotate_about(
-    x: float, y: float, cx: float, cy: float, degrees: float
-) -> tuple[float, float]:
-    """Rotate a point around a pivot (canvas y grows downwards)."""
-    rad = math.radians(degrees)
-    cos_r, sin_r = math.cos(rad), math.sin(rad)
-    dx, dy = x - cx, y - cy
-    return cx + dx * cos_r - dy * sin_r, cy + dx * sin_r + dy * cos_r
-
-
-def _fish_tail_points(
-    size: int, wag_degrees: float, *, dy: float = 0.0, scale: float = 1.0
-) -> list[float]:
-    """The tail fan, waggling around its base."""
-    cx, cy = _FISH_TAIL_PIVOT
-    rotated = [
-        _rotate_about(x, y, cx, cy, wag_degrees) for x, y in _FISH_TAIL
-    ]
-    return _fish_points(rotated, size, dy=dy, scale=scale)
-
-
-def _fish_bubble_positions(
-    size: int, phase: float, count: int = 3
-) -> list[tuple[float, float, float]]:
-    """Bubbles rising from the fish's mouth while a prediction streams.
-
-    Each bubble loops bottom→top at its own offset; the radius shrinks as it
-    climbs so the stream reads as depth without needing real alpha.
-    """
-    out: list[tuple[float, float, float]] = []
-    for index in range(count):
-        t = ((phase / (2 * math.pi)) + index / count) % 1.0
-        # Rise just above the snout (not across the face — the fish is drawn
-        # below the bubbles, and a bubble over the mouth reads as a blemish).
-        x = size * (0.14 + 0.10 * t)
-        y = size * (0.33 - 0.30 * t)
-        radius = max(1.0, size * 0.042 * (1.0 - 0.45 * t))
-        out.append((x, y, radius))
-    return out
 
 
 def _state_file(name: str) -> Path | None:
@@ -1034,17 +903,20 @@ def _save_card_state(x: int, y: int, w: int, h: int) -> None:
 
 
 class _Ball:
-    """Small always-on-top launcher: a chubby animated fish.
+    """Small always-on-top launcher: an animated icon.
 
-    Click (no drag) fires the prediction pipeline; dragging moves the fish
+    Click (no drag) fires the prediction pipeline; dragging moves the icon
     and persists its position to ``<writable_root>/attach_ball.json``. The
     window is non-activating like the card, so clicking it never steals
-    focus from the editor. Hovering brightens the fish, adds a soft halo and,
-    after a short pause, pops a usage tooltip; while a prediction runs the
-    fish swims harder and blows bubbles.
+    focus from the editor. Hovering brightens/glows the icon and, after a
+    short pause, pops a usage tooltip; while a prediction runs the pack
+    animates its busy state (faster motion, particles).
 
-    Right-click opens a cascading quick-config menu (模式 / 上下文 / 球大小 /
-    配色 / 关闭挂载 / 退出): choices go through ``on_config`` — the worker
+    The artwork is a swappable animation pack (``attach.packs``): the ball owns
+    the window, ticker and interaction state, the pack only paints frames.
+
+    Right-click opens a cascading quick-config menu (模式 / 上下文 / 动画 /
+    大小 / 配色 / 关闭挂载 / 退出): choices go through ``on_config`` — the worker
     persists and hot-reloads them, the same path the settings panel uses.
     「退出 NextFrame」 asks for a second confirmation in a small popup before
     calling ``on_quit``. While the menu is posted the editor keeps keyboard
@@ -1070,6 +942,9 @@ class _Ball:
         self._theme_name = "dark"
         self._mode = "hint"
         self._context = "selection"
+        # Active animation pack id (resolved against the registry at draw time,
+        # so an unknown/stale config value safely falls back to the default).
+        self._pack_id = DEFAULT_PACK_ID
         self._tip = None
         self._tip_label = None
         self._tip_after: str | None = None
@@ -1132,6 +1007,7 @@ class _Ball:
             "attach_context": tk.StringVar(self.win, self._context),
             "attach_ball_size": tk.StringVar(self.win, str(self._size)),
             "attach_theme": tk.StringVar(self.win, self._theme_name),
+            "attach_ball_pack": tk.StringVar(self.win, self._pack_id),
         }
 
         pos = self._load_position()
@@ -1161,133 +1037,25 @@ class _Ball:
             self._show_tip()
 
     def _draw(self) -> None:
-        """Paint the launcher: a chubby fish that wiggles its tail, blinks,
-        bobs gently — and blows bubbles while a prediction streams.
+        """Paint one frame by delegating to the active animation pack.
 
-        Everything is drawn back-to-front so the fins tuck under the body:
-        hover halo · tail · fins · body · belly · rim · gloss · cheek · eye ·
-        mouth · bubbles. Corners stay transparent, so the desktop shows only
-        the fish.
+        The ball itself only owns the window, the ticker and the interaction
+        state; the artwork lives behind the standardized ``BallPack``
+        interface (see ``attach.packs``), so swapping packs is a config value.
         """
-        c = THEMES[self._theme_name]
-        s = self._size
         self.canvas.delete("all")
-
-        phase = self._anim_phase
-        busy = self._busy
-        # 大肥鱼 swims: tail wags, body bobs, and it works harder while busy.
-        wag = math.sin(phase) * (13.0 if busy else 9.0)
-        bob = math.sin(phase * 2.0) * max(1.0, s / 44.0)
-        if self._pressed:
-            bob += 1.0  # press sinks the fish a pixel
-        # Press squashes slightly; hover puffs the fish up a touch.
-        scale = 0.97 if self._pressed else 1.0 + 0.035 * self._hover_t
-
-        accent = c["accent"]
-        surface = c["surface"]
-        body = _blend(accent, surface, 0.22)
-        body = _blend(body, accent, _BALL_HOVER_TINT * self._hover_t)
-        if self._pressed:
-            body = _blend(body, "#000000", _BALL_PRESSED_DARKEN)
-        belly = _blend(body, "#ffffff", 0.40)
-        rim = _blend(accent, "#000000", 0.32)
-        fin = _blend(body, surface, 0.32)
-        fin_rim = _blend(rim, surface, 0.25)
-        eye_white = _blend("#ffffff", surface, 0.08)
-        pupil = c["bg"]
-        # A soft pink that stays cute on both palettes (the theme's error red
-        # turns muddy magenta when blended into the light theme's blue body).
-        cheek = _blend("#f5c2e7", body, 0.22)
-        bubble = _blend(accent, "#ffffff", 0.55)
-
-        dy, k = bob, scale
-
-        # Hover halo: a faint ring fades in, so the fish still reads as a
-        # clickable launcher without drawing a disc behind it.
-        if self._hover_t > 0.01:
-            self.canvas.create_oval(
-                1, 1, s - 2, s - 2, fill="",
-                outline=_blend(surface, accent, 0.26 * self._hover_t), width=1,
-            )
-
-        # Tail and fins first: the body then covers their roots.
-        self.canvas.create_polygon(
-            _fish_tail_points(s, wag, dy=dy, scale=k),
-            fill=fin, outline=fin_rim, width=1, smooth=True,
-        )
-        self.canvas.create_polygon(
-            _fish_points(_FISH_DORSAL, s, dy=dy, scale=k),
-            fill=fin, outline=fin_rim, width=1, smooth=True,
-        )
-        self.canvas.create_polygon(
-            _fish_points(_FISH_VENTRAL, s, dy=dy, scale=k),
-            fill=fin, outline=fin_rim, width=1, smooth=True,
-        )
-
-        # Fat body, lighter belly, dark rim.
-        self.canvas.create_polygon(
-            _fish_points(_FISH_BODY, s, dy=dy, scale=k),
-            fill=body, outline="", smooth=True,
-        )
-        self.canvas.create_polygon(
-            _fish_points(_FISH_BELLY, s, dy=dy, scale=k),
-            fill=belly, outline="", smooth=True,
-        )
-        self.canvas.create_polygon(
-            _fish_points(_FISH_BODY, s, dy=dy, scale=k),
-            fill="", outline=rim, width=max(1, min(3, s // 40)), smooth=True,
-        )
-        # Pectoral fin sits on top of the flank for a bit of depth: darker
-        # than the belly, so it reads as a fin rather than a patch.
-        self.canvas.create_polygon(
-            _fish_points(_FISH_PECTORAL, s, dy=dy, scale=k),
-            fill=fin, outline=fin_rim, width=1, smooth=True,
-        )
-
-        # Gloss on the upper back + blush on the cheek.
-        self.canvas.create_oval(
-            *_fish_box(_FISH_GLOSS_BOX, s, dy=dy, scale=k),
-            fill=_blend(body, "#ffffff", 0.55), outline="",
-        )
-        self.canvas.create_oval(
-            *_fish_box(_FISH_CHEEK_BOX, s, dy=dy, scale=k),
-            fill=cheek, outline="",
-        )
-
-        # Eye: closed as a soft ‿ while blinking, otherwise sclera + pupil.
-        eye = _fish_box(_FISH_EYE_BOX, s, dy=dy, scale=k)
-        if self._blinking > 0:
-            ex0, ey0, ex1, ey1 = eye
-            mid_y = (ey0 + ey1) / 2
-            self.canvas.create_line(
-                ex0, mid_y, (ex0 + ex1) / 2, mid_y + max(1.0, s * 0.012), ex1, mid_y,
-                fill=pupil, width=max(1, min(3, s // 45)), smooth=True,
-            )
-        else:
-            self.canvas.create_oval(*eye, fill=eye_white, outline=rim, width=1)
-            self.canvas.create_oval(
-                *_fish_box(_FISH_PUPIL_BOX, s, dy=dy, scale=k),
-                fill=pupil, outline="",
-            )
-            self.canvas.create_oval(
-                *_fish_box(_FISH_GLINT_BOX, s, dy=dy, scale=k),
-                fill="#ffffff", outline="",
-            )
-
-        # Smile at the snout.
-        self.canvas.create_line(
-            *_fish_points(_FISH_MOUTH, s, dy=dy, scale=k),
-            fill=rim, width=max(1, min(3, s // 45)), smooth=True,
-        )
-
-        # Bubbles rising from the mouth while the model is generating.
-        if busy:
-            for bx, by, radius in _fish_bubble_positions(s, phase):
-                self.canvas.create_oval(
-                    bx - radius, by - radius + dy,
-                    bx + radius, by + radius + dy,
-                    fill=_blend(surface, bubble, 0.15), outline=bubble, width=1,
-                )
+        pack = get_pack(self._pack_id)
+        pack.draw(PackContext(
+            canvas=self.canvas,
+            size=self._size,
+            palette=THEMES[self._theme_name],
+            theme=self._theme_name,
+            phase=self._anim_phase,
+            busy=self._busy,
+            hover=self._hover_t,
+            pressed=self._pressed,
+            blinking=self._blinking > 0,
+        ))
 
     # ── Idle animation ───────────────────────────────────────────────────
 
@@ -1337,11 +1105,14 @@ class _Ball:
         return f"{preset} {self._size}" if preset else f"{self._size}px"
 
     def _tip_text(self) -> str:
-        """Tooltip: live mode / context / size above the usage hints, so the
-        current configuration is readable without opening the menu."""
+        """Tooltip: live mode / context / size / pack above the usage hints,
+        so the current configuration is readable without opening the menu."""
         mode = _MODE_LABELS.get(self._mode, _MODE_LABELS["hint"])
         ctx = _CONTEXT_LABELS.get(self._context, "")
-        head = f"{mode} · {ctx} · {self._size_label()}" if ctx else f"{mode} · {self._size_label()}"
+        pack = get_pack(self._pack_id).label
+        head = f"{mode} · {ctx} · {self._size_label()} · {pack}" if ctx else (
+            f"{mode} · {self._size_label()} · {pack}"
+        )
         return f"{head}\n{_BALL_TIP_HOWTO}"
 
     def _wheel(self, event) -> str:
@@ -1578,6 +1349,8 @@ class _Ball:
                 self._mode = event["mode"]
             if event.get("context") in self._MENU_CONTEXT_LABELS:
                 self._context = event["context"]
+            if event.get("pack"):
+                self._pack_id = get_pack(event["pack"]).id
             self._draw()
             self._show()
         elif kind == "ball_menu":
@@ -1609,8 +1382,12 @@ class _Ball:
         "cursor": "光标前文字",
         "document": "当前文档全文",
     }
-    _BALL_SIZE_LABELS = {32: "小", 44: "中", 56: "大"}
+    _BALL_SIZE_LABELS = {56: "小", 72: "中", 96: "大"}
     _THEME_LABELS = {"dark": "暗色", "light": "亮色"}
+
+    def _pack_labels(self) -> dict[str, str]:
+        """id → menu label for the registered animation packs."""
+        return {info.id: info.label for info in available_packs()}
 
     def _menu_style(self) -> dict:
         c = THEMES[self._theme_name]
@@ -1640,12 +1417,14 @@ class _Ball:
         groups = (
             ("模式", "attach_mode", _MODE_LABELS),
             ("上下文", "attach_context", self._MENU_CONTEXT_LABELS),
-            ("球大小", "attach_ball_size", self._BALL_SIZE_LABELS),
+            ("动画", "attach_ball_pack", self._pack_labels()),
+            ("大小", "attach_ball_size", self._BALL_SIZE_LABELS),
             ("配色", "attach_theme", self._THEME_LABELS),
         )
         current = {
             "attach_mode": self._mode,
             "attach_context": self._context,
+            "attach_ball_pack": self._pack_id,
             "attach_ball_size": str(self._size),
             "attach_theme": self._theme_name,
         }
@@ -1723,7 +1502,7 @@ class _Ball:
             _prevent_focus(hwnd or self.win.winfo_id())
         self._place_clamped()
         self.win.lift()
-        # The fish only animates while it is on screen.
+        # The icon only animates while it is on screen.
         self._start_anim()
 
     def _hide(self) -> None:

@@ -29,6 +29,23 @@ async def attach_trigger(req: TriggerRequest):
     return attach.trigger_now(context=req.context)
 
 
+@router.get("/packs")
+async def attach_packs():
+    """List the installed animation packs for the launcher.
+
+    The registry is the single source of truth: dropping a new pack into
+    ``attach.packs`` makes it appear here, in the ball's right-click menu and
+    in the web quick panel without any further wiring.
+    """
+    return {
+        "packs": [
+            {"id": info.id, "label": info.label, "label_en": info.label_en}
+            for info in attach.packs.available()
+        ],
+        "default": attach.packs.DEFAULT_PACK_ID,
+    }
+
+
 @router.post("/cancel")
 async def attach_cancel():
     """Abort the running prediction, if any.

@@ -1,38 +1,55 @@
-"""Tests for the floating ball's pure geometry helpers.
+"""Tests for the launcher's pure geometry, the animation-pack contract and
+the card's remembered geometry.
 
-The tkinter widget tree needs a display, so only the pure math is unit tested
-here: keeping the ball/card on screen across monitors, the fish icon's
-normalized outline at every supported diameter, and the card's remembered
-geometry.
+The tkinter widget tree needs a display, so the packs are exercised against a
+fake canvas that records every drawing call. That is the standardized contract
+test: any pack added later must paint without raising and stay inside the
+canvas at every supported size, theme and interaction state.
 """
 
 import json
-import math
 from pathlib import Path
 
 import pytest
 
 import attach.overlay as overlay
-from attach.overlay import (
-    _FISH_BODY,
-    _FISH_DORSAL,
-    _FISH_EYE_BOX,
-    _FISH_MOUTH,
-    _FISH_PECTORAL,
-    _FISH_TAIL_PIVOT,
-    _FISH_VENTRAL,
-    _blend,
-    _clamp_into_bounds,
-    _clamp_rect,
-    _fish_bubble_positions,
-    _fish_box,
-    _fish_points,
-    _fish_tail_points,
-    _rotate_about,
+from attach.colors import TRANSPARENT_KEY
+from attach.overlay import _blend, _clamp_into_bounds, _clamp_rect
+from attach.packs import (
+    DEFAULT_PACK_ID,
+    PackContext,
+    available,
+    get_pack,
+    pack_ids,
+    resolve,
+)
+from attach.packs.base import (
+    box,
+    circle_box,
+    diamond,
+    points,
+    rotate_about,
+    rotated,
+    tones,
 )
 
 # A single 1920×1080 primary screen.
 _P = (0, 0, 1920, 1080)
+
+PALETTES = {
+    "dark": {
+        "bg": "#181825", "surface": "#1e1e2e", "border": "#313244",
+        "chip_bg": "#313244", "divider": "#313244", "text": "#cdd6f4",
+        "dim": "#9399b2", "faint": "#6c7086", "accent": "#89b4fa",
+        "error": "#f38ba8", "ok": "#a6e3a1",
+    },
+    "light": {
+        "bg": "#e6e9ef", "surface": "#eff1f5", "border": "#bcc0cc",
+        "chip_bg": "#ccd0da", "divider": "#bcc0cc", "text": "#4c4f69",
+        "dim": "#7c7f93", "faint": "#9ca0b0", "accent": "#1e66f5",
+        "error": "#d20f39", "ok": "#40a02b",
+    },
+}
 
 
 class TestClampIntoBounds:
@@ -74,78 +91,183 @@ class TestClampRect:
         assert _clamp_rect(-1800, 100, 600, 300, -1920, 0, 3840, 1080) == (-1800, 100)
 
 
-class TestFishGeometry:
-    """The 大肥鱼 launcher is painted from normalized data; these tests keep
-    that data on-canvas at every supported diameter and keep the tail wag and
-    bubbles animating in a sane range."""
+class TestBlend:
+    def test_endpoints_are_identity(self) -> None:
+        assert _blend("#89b4fa", "#1e1e2e", 0.0) == "#89b4fa"
+        assert _blend("#89b4fa", "#1e1e2e", 1.0) == "#1e1e2e"
 
-    SIZES = (28, 32, 44, 56, 88)
+    def test_midpoint(self) -> None:
+        assert _blend("#000000", "#ffffff", 0.5) == "#808080"
 
-    def test_body_and_fins_stay_inside_the_canvas(self) -> None:
-        for size in self.SIZES:
-            for shape in (_FISH_BODY, _FISH_DORSAL, _FISH_PECTORAL, _FISH_VENTRAL):
-                coords = _fish_points(shape, size)
-                assert len(coords) % 2 == 0
-                xs, ys = coords[0::2], coords[1::2]
-                assert all(0 <= x <= size for x in xs), (size, shape)
-                assert all(0 <= y <= size for y in ys), (size, shape)
+    def test_out_of_range_t_extrapolates_then_clamps_channels(self) -> None:
+        # Channels clamp to [0, 255], t itself is not clamped.
+        assert _blend("#101010", "#f0f0f0", 2.0) == "#ffffff"
+        assert _blend("#101010", "#f0f0f0", -1.0) == "#000000"
 
-    def test_eye_and_mouth_stay_on_the_head(self) -> None:
-        for size in self.SIZES:
-            x0, y0, x1, y1 = _fish_box(_FISH_EYE_BOX, size)
-            assert 0 < x0 < x1 < size
-            assert 0 < y0 < y1 < size
-            mouth = _fish_points(_FISH_MOUTH, size)
-            assert all(0 <= coord <= size for coord in mouth)
+    def test_output_is_valid_hex_and_never_the_transparent_key(self) -> None:
+        # Sweep blends across the palette the launcher actually paints with;
+        # a colour equal to the transparent key would punch a hole in it.
+        palette = ("#181825", "#1e1e2e", "#89b4fa", "#eff1f5", "#1e66f5",
+                   "#ffffff", "#000000", "#313244")
+        for a in palette:
+            for b in palette:
+                for t in (0.05, 0.16, 0.45, 0.5, 0.9, 0.95):
+                    out = _blend(a, b, t)
+                    assert len(out) == 7 and out[0] == "#"
+                    int(out[1:], 16)  # parses
+                    assert out != TRANSPARENT_KEY, (a, b, t)
 
-    def test_press_and_hover_scales_keep_the_fish_on_canvas(self) -> None:
-        for size in self.SIZES:
-            for scale in (0.97, 1.035):
-                coords = _fish_points(_FISH_BODY, size, dy=1.0, scale=scale)
-                assert all(0 <= c <= size for c in coords), (size, scale)
-                for wag in (-13.0, 13.0):
-                    tail = _fish_tail_points(size, wag, dy=1.0, scale=scale)
-                    assert all(0 <= c <= size for c in tail), (size, scale, wag)
 
-    def test_tail_wag_rotates_around_its_pivot(self) -> None:
-        size = 44
-        pivot_x, pivot_y = _FISH_TAIL_PIVOT
-        assert _rotate_about(pivot_x, pivot_y, pivot_x, pivot_y, 15.0) == pytest.approx(
-            (pivot_x, pivot_y)
+class TestGeometryHelpers:
+    def test_points_scale_shift_and_origin(self) -> None:
+        assert points(((0.0, 0.0), (1.0, 1.0)), 10) == [0.0, 0.0, 10.0, 10.0]
+        assert points(((0.0, 0.0),), 10, dx=1.0, dy=2.0) == [1.0, 2.0]
+        # Scaling happens around the origin, then the offset is applied.
+        assert points(((0.4, 0.4),), 100, scale=2.0) == pytest.approx([30.0, 30.0])
+
+    def test_box_and_circle_box(self) -> None:
+        assert box((0.0, 0.0, 1.0, 0.5), 10) == (0.0, 0.0, 10.0, 5.0)
+        assert circle_box(0.5, 0.5, 0.25) == (0.25, 0.25, 0.75, 0.75)
+
+    def test_rotate_about(self) -> None:
+        # Canvas y grows downwards, so +90° turns (1, 0) into (0, 1).
+        assert rotate_about(1.0, 0.0, 0.0, 0.0, 90.0) == pytest.approx((0.0, 1.0))
+        assert rotate_about(2.0, 3.0, 2.0, 3.0, 45.0) == pytest.approx((2.0, 3.0))
+        turned = rotated(((1.0, 0.0),), (0.0, 0.0), -90.0)[0]
+        assert turned == pytest.approx((0.0, -1.0))
+
+    def test_diamond(self) -> None:
+        assert diamond(0.5, 0.5, 0.1) == (
+            (0.5, 0.4), (0.6, 0.5), (0.5, 0.6), (0.4, 0.5),
         )
 
-        neutral = _fish_tail_points(size, 0.0)
-        wagged = _fish_tail_points(size, 15.0)
-        assert neutral != wagged
-        # Rotation must not push the fan off the canvas.
-        assert all(0 <= c <= size for c in wagged)
+    def test_tones_are_one_hue_ramp_and_avoid_the_transparent_key(self) -> None:
+        for palette in PALETTES.values():
+            ramp = tones(palette)
+            colours = (
+                ramp.accent, ramp.surface, ramp.bg, ramp.base, ramp.deep,
+                ramp.rim, ramp.light, ramp.pale, ramp.glow,
+            )
+            for colour in colours:
+                assert len(colour) == 7 and colour[0] == "#"
+                int(colour[1:], 16)
+                assert colour != TRANSPARENT_KEY
+            # The ramp must actually differentiate, or the artwork goes flat.
+            assert len(set(colours)) >= 6
+            # Hover brightens, press darkens.
+            assert tones(palette, hover=1.0).base != ramp.base
+            assert tones(palette, pressed=True).base != ramp.base
 
-    def test_tail_wag_is_bounded_for_the_animation_range(self) -> None:
-        # The ticker uses ±13° while busy; sweep a wider range anyway.
-        for wag in (-20.0, -13.0, 0.0, 13.0, 20.0):
-            for size in self.SIZES:
-                assert all(0 <= c <= size for c in _fish_tail_points(size, wag))
 
-    def test_bubbles_rise_from_above_the_snout_and_stay_on_canvas(self) -> None:
-        size = 44
-        for step in range(12):
-            phase = step * (2 * math.pi / 12)
-            bubbles = _fish_bubble_positions(size, phase)
-            assert len(bubbles) == 3
-            for x, y, radius in bubbles:
-                assert radius >= 1.0
-                assert 0 <= x <= size
-                assert 0 <= y <= size
-                # Above the snout, never over the face.
-                assert y < size * 0.36
+class FakeCanvas:
+    """Records tkinter canvas calls instead of painting."""
 
-        # A fixed bubble climbs as the phase advances.
-        heights = [
-            _fish_bubble_positions(size, phase)[0][1]
-            for phase in (0.0, math.pi / 4, math.pi / 2, 3 * math.pi / 4)
-        ]
-        assert heights == sorted(heights, reverse=True)
-        assert heights[0] - heights[-1] > size * 0.1
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple, dict]] = []
+
+    def delete(self, *args, **kwargs) -> None:
+        self.calls.append(("delete", args, kwargs))
+
+    def __getattr__(self, name):  # create_oval / create_polygon / …
+        def record(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+        return record
+
+    def numeric_coords(self):
+        for name, args, _kwargs in self.calls:
+            for value in args:
+                if isinstance(value, (int, float)):
+                    yield name, value
+
+
+class TestPackRegistry:
+    def test_default_pack_is_registered(self) -> None:
+        assert DEFAULT_PACK_ID in pack_ids()
+        assert get_pack(DEFAULT_PACK_ID).id == DEFAULT_PACK_ID
+
+    def test_unknown_pack_falls_back_to_the_default(self) -> None:
+        assert get_pack("does-not-exist").id == DEFAULT_PACK_ID
+        assert get_pack(None).id == DEFAULT_PACK_ID
+        assert resolve("does-not-exist") == DEFAULT_PACK_ID
+
+    def test_available_metadata_is_complete_and_unique(self) -> None:
+        infos = available()
+        assert infos
+        ids = [info.id for info in infos]
+        assert len(ids) == len(set(ids))
+        assert DEFAULT_PACK_ID in ids
+        for info in infos:
+            assert info.id and info.label and info.label_en
+            assert get_pack(info.id).id == info.id
+            assert get_pack(info.id).label == info.label
+
+    def test_a_second_pack_is_registered_for_swapping(self) -> None:
+        # The interface is only proven if more than one pack exists.
+        assert len(pack_ids()) >= 2
+
+
+class TestPackContract:
+    """Every registered pack must honour the drawing contract."""
+
+    SIZES = (44, 56, 72, 96, 128)
+    PHASES = (0.0, 1.1, 3.0, 4.7, 6.1)
+
+    @pytest.mark.parametrize("pack_id", pack_ids())
+    def test_pack_paints_inside_the_canvas(self, pack_id: str) -> None:
+        pack = get_pack(pack_id)
+        for size in self.SIZES:
+            for theme, palette in PALETTES.items():
+                for phase in self.PHASES:
+                    for busy in (False, True):
+                        for hover in (0.0, 1.0):
+                            for pressed in (False, True):
+                                for blinking in (False, True):
+                                    canvas = FakeCanvas()
+                                    pack.draw(PackContext(
+                                        canvas=canvas, size=size,
+                                        palette=palette, theme=theme,
+                                        phase=phase, busy=busy, hover=hover,
+                                        pressed=pressed, blinking=blinking,
+                                    ))
+                                    coords = list(canvas.numeric_coords())
+                                    assert len(coords) >= 8, (
+                                        pack_id, size, theme, busy,
+                                    )
+                                    for name, value in coords:
+                                        assert 0.0 <= value <= size, (
+                                            pack_id, size, theme, phase,
+                                            busy, hover, pressed, blinking,
+                                            name, value,
+                                        )
+
+    @pytest.mark.parametrize("pack_id", pack_ids())
+    def test_pack_does_not_clear_the_canvas(self, pack_id: str) -> None:
+        # The overlay owns clearing, so a pack can be composited/rendered more
+        # than once per frame if a future pack wants that.
+        canvas = FakeCanvas()
+        get_pack(pack_id).draw(PackContext(
+            canvas=canvas, size=72, palette=PALETTES["dark"], theme="dark",
+            phase=0.5, busy=False, hover=0.0, pressed=False, blinking=False,
+        ))
+        assert not any(name == "delete" for name, _args, _kw in canvas.calls)
+
+    @pytest.mark.parametrize("pack_id", pack_ids())
+    def test_pack_reacts_to_busy_and_hover(self, pack_id: str) -> None:
+        pack = get_pack(pack_id)
+
+        def paint(**state) -> int:
+            canvas = FakeCanvas()
+            context = dict(
+                canvas=canvas, size=72, palette=PALETTES["dark"], theme="dark",
+                phase=1.2, busy=False, hover=0.0, pressed=False, blinking=False,
+            )
+            context.update(state)
+            pack.draw(PackContext(**context))
+            return len(canvas.calls)
+
+        assert paint(busy=True) != paint(busy=False)
+        # Hover adds the halo rings.
+        assert paint(hover=1.0) > paint(hover=0.0)
 
 
 class TestCardState:
@@ -185,30 +307,3 @@ class TestCardState:
         assert state is not None
         assert state["w"] == overlay._CARD_MIN_W
         assert state["h"] == overlay._CARD_MIN_H
-
-
-class TestBlend:
-    def test_endpoints_are_identity(self) -> None:
-        assert _blend("#89b4fa", "#1e1e2e", 0.0) == "#89b4fa"
-        assert _blend("#89b4fa", "#1e1e2e", 1.0) == "#1e1e2e"
-
-    def test_midpoint(self) -> None:
-        assert _blend("#000000", "#ffffff", 0.5) == "#808080"
-
-    def test_out_of_range_t_extrapolates_then_clamps_channels(self) -> None:
-        # Channels clamp to [0, 255], t itself is not clamped.
-        assert _blend("#101010", "#f0f0f0", 2.0) == "#ffffff"
-        assert _blend("#101010", "#f0f0f0", -1.0) == "#000000"
-
-    def test_output_is_valid_hex_and_never_the_transparent_key(self) -> None:
-        # Sweep blends across the palette the ball actually paints with;
-        # a colour equal to the transparent key would punch a hole in it.
-        palette = ("#181825", "#1e1e2e", "#89b4fa", "#eff1f5", "#1e66f5",
-                   "#ffffff", "#000000", "#313244")
-        for a in palette:
-            for b in palette:
-                for t in (0.05, 0.16, 0.45, 0.5, 0.9, 0.95):
-                    out = _blend(a, b, t)
-                    assert len(out) == 7 and out[0] == "#"
-                    int(out[1:], 16)  # parses
-                    assert out != "#010203", (a, b, t)

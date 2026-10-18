@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.3 | **更新日期**: 2026-10-17
+**版本**: beta-0.3.4 | **更新日期**: 2026-10-18
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.3）
+### 当前状态（beta-0.3.4）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.3-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
-| 测试 | 后端 284 例、前端 120 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.3-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-17 |
-| 本轮改动 | 挂载运行体验优化（卡片几何/取消生成/快捷面板逐字段 PATCH/热键采集）+ 悬浮球改为动态大肥鱼图标 |
+| 版本 | `0.3.4-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
+| 测试 | 后端 295 例、前端 121 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.4-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
+| 本轮改动 | 图标动画升级：标准化动画模组接口（`attach.packs`）+ 现代几何风「几何鱼」与「轨道环」两套模组、单色阶配色、图标更大（默认 72 / 档位 56·72·96），设置/快捷面板可切换模组 |
 
 ### 常用命令
 
@@ -32,20 +32,59 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 1. **用户配置不在可写根**：`~/.nextframe/config.json` 是全局配置；环境变量 `NEXTFRAME_HOME` 只影响 `.env` / `projects/` / `logs/` / `attach_ball.json` / `attach_card.json`，**不影响 config**。用隔离目录做冒烟时，任何 `PUT/PATCH /api/config` 仍会改到真实配置。
 2. **挂载运行默认关闭**：开启涉及全局热键 + 模拟 Ctrl+C，任何入口都必须保留隐私警告与开启确认；`attach_enabled` 绝不能被旧配置快照静默写回（快捷面板因此只用 `PATCH /api/config` 逐字段保存）。
-3. **tkinter 单线程**：悬浮卡与大肥鱼都在 `attach-overlay` 线程里创建并操作；其他线程只能通过 `queue.Queue` 投递事件（`OverlayController.enqueue`），禁止直接碰控件。
-4. **窗口不抢焦点**：卡片/鱼都是无边框置顶窗口，`WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`；Esc 关闭靠临时注册的全局热键，不要改成窗口内绑定。
-5. **色键透明**：鱼画在 `-transparentcolor` 窗口的 Canvas 上，所有柔和色由 `_blend()` 预混；不要直接输出 `#010203`（透明键色）否则会抠洞。几何全部是 0..1 归一化数据，改造型时同步跑 `test_attach_ball.py` 的几何边界测试。
-6. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
-7. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
-8. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-9. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 的旧产物，发版时注意别拿错（可按需清理）。
+3. **tkinter 单线程**：悬浮卡与图标都在 `attach-overlay` 线程里创建并操作；其他线程只能通过 `queue.Queue` 投递事件（`OverlayController.enqueue`），禁止直接碰控件。
+4. **窗口不抢焦点**：卡片/图标都是无边框置顶窗口，`WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`；Esc 关闭靠临时注册的全局热键，不要改成窗口内绑定。
+5. **色键透明 + 单色阶**：图标画在 `-transparentcolor` 窗口的 Canvas 上，所有颜色必须经 `attach.colors.blend()`；不要直接输出 `#010203`（透明键色）否则会抠洞。配色统一走 `attach.packs.base.tones()` 的同一色相阶（accent → surface/bg），不要引入互补高反差色（旧版的粉腮红就是反面教材）。
+6. **动画模组接口**：新动画包 = `server/attach/packs/<name>.py` 里一个带 `id` / `label` / `label_en` / `draw(ctx)` 的类，然后在 `packs/__init__.py` 注册。`draw` 只负责画一帧（overlay 负责清屏/尺寸/主题/ticker），坐标必须落在 `0..size`；注册后菜单、`GET /api/attach/packs`、设置与快捷面板自动出现。`test_attach_ball.py` 的伪 canvas 契约测试会遍历所有已注册模组 × 尺寸 × 主题 × 状态校验边界。
+7. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
+8. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
+9. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
+10. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 的旧产物，发版时注意别拿错（可按需清理）。
 
 ### 下一步（建议优先级）
 
-1. 把快捷面板缺的常用项补上（预测字数、保存目标提示），并让「完整设置 →」定位到挂载区。
+1. 快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区。
 2. 设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动。
 3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新。
-4. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；也可给模组加“动效强度/是否显示粒子”等参数。
+5. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+
+---
+
+## beta-0.3.4：动画模组化 + 现代几何图标（🐟✨）
+
+### 动画模组接口（`server/attach/packs/`）
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| `BallPack` 契约 | 每个模组只实现 `draw(ctx)`：`PackContext` 提供 canvas / 尺寸 / 主题调色板 / 相位 / busy / hover / pressed / blinking；overlay 负责清屏、ticker、窗口与交互，模组完全无状态 | ✅ |
+| 注册表 | `packs/__init__.py` 集中注册，提供 `available()` / `pack_ids()` / `get_pack()` / `resolve()`；未知 id（旧配置/手改/删包）自动回落默认模组，不炸图标 | ✅ |
+| 共享工具 | `packs/base.py`：0..1 归一化坐标 → 像素（`points` / `box` / `circle_box`）、绕点旋转（`rotated`）、菱形粒子、以及单色阶 `tones()` 调色 | ✅ |
+| 发现接口 | 新增 `GET /api/attach/packs`（id/label/label_en + default）；设置面板与快捷面板从该接口渲染「动画模组」选择器——新增模组无需改前端 | ✅ |
+| 原生菜单 | 悬浮图标右键菜单新增「动画」子菜单，勾选镜像当前配置；`attach_ball_pack` 走与设置面板相同的持久化/热重载路径 | ✅ |
+| 契约测试 | 伪 Canvas 记录绘制调用，遍历所有模组 × 5 档尺寸 × 明暗主题 × 相位 × busy/hover/pressed/blinking，断言不抛错、坐标全部落在画布内、模组不自行清屏、busy/hover 有可测差异；新增模组自动纳入测试 | ✅ |
+
+### 默认模组「几何鱼」
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 几何造型 | 圆形鱼身 + 尖角尾鳍/背鳍/腹鳍、横向双色块（下半身深一档）、几何眼（浅色瞳 + 深色瞳孔）、鱼鳃弧线；全部为平涂几何图形，不再是圆润卡通鱼 | ✅ |
+| 配色 | 只用主题 accent 派生的单色阶（`tones()`），去掉粉色腮红等互补撞色；明暗两套主题都保持同一色相 | ✅ |
+| 尺寸 | 图形占满窗口（尾尖 x≈0.98、鳍到 y≈0.06/0.96）；默认直径 72，档位 56 / 72 / 96，上限 128 | ✅ |
+| 动态特效 | 剪刀式尾鳍开合、整体正弦浮动、每 3~7 秒眨眼；一条扫描弧 + 卫星点绕身旋转，悬停光环脉冲；预测中全部加速并从吻部升起几何菱形粒子 | ✅ |
+| 交互反馈 | 悬停提亮 + 放大约 3.5% + 光环；按下缩小 3%、下沉 1px、颜色加深 | ✅ |
+
+### 「轨道环」模组
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 抽象几何 | 同心圆环 + 旋转强调弧 + 卫星点 + 脉冲核心，无鱼形；用于验证接口可替换（切换后无需重启） | ✅ |
+| 动效 | busy 时弧更长/更快、卫星点变多、核心脉冲并向外抛菱形粒子 | ✅ |
+
+### 配置 / 前端 / 文档
+| 功能 | 说明 | 状态 |
+|------|------|:--:|
+| 配置 | 新增 `attach_ball_pack`（默认 `geo-fish`，持久化到 config.json）；`attach_ball_size` 默认 44→72、范围 28–88→44–128 | ✅ |
+| 前端 | `ConfigData` / `AttachPackInfo` 类型与 `getAttachPacks()`；快捷面板与设置面板均渲染模组选择器、尺寸档位改 56/72/96；悬停提示显示当前动画包 | ✅ |
+| 文案 | 中英文说明改为「动画模组 / 图标大小」，说明新增模组会自动出现；🗑 无 | ✅ |
+| 测试 | 后端 295 例（模组接口/注册表/边界契约 + 配置与 worker/router 更新）、前端 121 例全绿；tkinter 冒烟验证切换模组、未知包回落、滚轮档位、ticker/隐藏即停 | ✅ |
 
 ---
 
@@ -546,9 +585,9 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | 前端 TypeScript/CSS 文件 | 44 个 TS/TSX + 16 个 CSS |
 | 共享类型文件 | 3 个 |
 | 总源文件 | 130+ 个 |
-| API 端点 | 43 个 |
+| API 端点 | 44 个 |
 | 前端组件 | 17 个（另含 8 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 404 个（后端 284 / 前端 120） |
-| 免安装发行版 | ≈48 MB（zip 约 25 MB） |
+| 测试用例 | 416 个（后端 295 / 前端 121） |
+| 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |

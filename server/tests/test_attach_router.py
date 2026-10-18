@@ -11,6 +11,7 @@ from models.config import ConfigData
 from routers.attach_router import (
     TriggerRequest,
     attach_cancel,
+    attach_packs,
     attach_status,
     attach_trigger,
 )
@@ -73,6 +74,17 @@ class TestCancelEndpoint:
         monkeypatch.setattr(attach, "cancel_current", lambda: False)
 
         assert await attach_cancel() == {"status": "idle"}
+
+
+class TestPacksEndpoint:
+    async def test_lists_every_registered_pack(self) -> None:
+        result = await attach_packs()
+
+        ids = [pack["id"] for pack in result["packs"]]
+        assert result["default"] in ids
+        assert len(ids) >= 2  # the interface is proven by ≥2 packs
+        for pack in result["packs"]:
+            assert pack["id"] and pack["label"] and pack["label_en"]
 
 
 class TestStartupHook:

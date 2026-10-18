@@ -16,8 +16,8 @@ interface Props {
   onChanged?: () => void;
 }
 
-/** The three ball diameters both this panel and the ball's wheel offer. */
-const BALL_SIZES = [32, 44, 56] as const;
+/** The three icon diameters both this panel and the ball's wheel offer. */
+const BALL_SIZES = [56, 72, 96] as const;
 
 /**
  * 🪝 挂载运行快捷面板 — popped up straight from the status-bar hook button,
@@ -35,9 +35,10 @@ const BALL_SIZES = [32, 44, 56] as const;
  */
 export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged }: Props) {
   const { settings } = useApp();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const [cfg, setCfg] = useState<ConfigData | null>(null);
+  const [packs, setPacks] = useState<Array<{ id: string; label: string; label_en: string }>>([]);
   const [loadError, setLoadError] = useState(false);
   // 开启确认（关闭无需确认）：拨到开先停在 pending，点确认才落库。
   const [enablePending, setEnablePending] = useState(false);
@@ -83,6 +84,12 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
       .getConfig()
       .then((resp) => { if (!cancelled) setCfg(resp.config); })
       .catch(() => { if (!cancelled) setLoadError(true); });
+    // Animation packs are discovered from the backend registry, so a new pack
+    // appears here without any frontend change.
+    getClient(settings.backendUrl)
+      .getAttachPacks()
+      .then((resp) => { if (!cancelled) setPacks(resp.packs); })
+      .catch(() => { if (!cancelled) setPacks([]); });
     return () => { cancelled = true; };
   }, [open, settings.backendUrl]);
 
@@ -296,11 +303,29 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
                     className={activeSize === s ? 'active' : ''}
                     onClick={() => apply({ attach_ball_size: s })}
                   >
-                    {t(`settings.attachBallSize${s === 32 ? 'S' : s === 44 ? 'M' : 'L'}`)}
+                    {t(`settings.attachBallSize${s === 56 ? 'S' : s === 72 ? 'M' : 'L'}`)}
                   </button>
                 ))}
               </div>
             </div>
+
+            {/* 动画模组：来自后端注册表，新增模组无需改前端 */}
+            {packs.length > 0 && (
+              <div className="nf-aq-row">
+                <span className="nf-setting-desc">{t('settings.attachBallPack')}</span>
+                <div className="nf-aq-seg">
+                  {packs.map((pack) => (
+                    <button
+                      key={pack.id}
+                      className={cfg.attach_ball_pack === pack.id ? 'active' : ''}
+                      onClick={() => apply({ attach_ball_pack: pack.id })}
+                    >
+                      {i18n.language.startsWith('en') ? pack.label_en : pack.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* 配色 */}
             <div className="nf-aq-row">

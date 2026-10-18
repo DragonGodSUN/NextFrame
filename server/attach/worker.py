@@ -201,7 +201,7 @@ def start(cfg: ConfigData) -> None:
         _register_hotkey(cfg.attach_hotkey)
     _state.overlay.set_ball(
         cfg.attach_ball_enabled, cfg.attach_theme, cfg.attach_ball_size,
-        cfg.attach_mode, cfg.attach_context,
+        cfg.attach_mode, cfg.attach_context, cfg.attach_ball_pack,
     )
     with _state.lock:
         _state.enabled = True

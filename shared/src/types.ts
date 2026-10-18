@@ -30,16 +30,30 @@ export interface ConfigData {
   attach_save_folder: string;
   /** Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte). */
   attach_theme: string;
-  /** Floating ball launcher: a small always-on-top ball; click = predict. */
+  /** Floating ball launcher: a small always-on-top icon; click = predict. */
   attach_ball_enabled: boolean;
-  /** Ball diameter in px (28–88; settings panel offers 32/44/56 presets). */
+  /** Icon diameter in px (44–128; presets are 56/72/96). */
   attach_ball_size: number;
+  /** Animation pack id (see GET /api/attach/packs); unknown ids fall back. */
+  attach_ball_pack: string;
   /** Context source: "selection" (选中文本) or "document" (当前文档全文). */
   attach_context: string;
   /** Scrap bin (废纸篓): unsaved predictions land here instead of vanishing. */
   attach_scrap_enabled: boolean;
   /** Max records kept in the bin; oldest are pruned. */
   attach_scrap_capacity: number;
+}
+
+/** One installed launcher animation pack (GET /api/attach/packs). */
+export interface AttachPackInfo {
+  id: string;
+  label: string;
+  label_en: string;
+}
+
+export interface AttachPackListResponse {
+  packs: AttachPackInfo[];
+  default: string;
 }
 
 /** Live state of the 挂载运行 listener (GET /api/attach/status). */

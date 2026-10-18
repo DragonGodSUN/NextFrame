@@ -24,7 +24,8 @@ function config(overrides: Record<string, unknown> = {}) {
     attach_mode: 'hint',
     attach_context: 'selection',
     attach_ball_enabled: true,
-    attach_ball_size: 44,
+    attach_ball_size: 72,
+    attach_ball_pack: 'geo-fish',
     attach_theme: 'dark',
     attach_word_count: 100,
     llm_api_key: 'sk-****',
@@ -32,7 +33,17 @@ function config(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function mockFetch(responses: { config?: Record<string, unknown>; trigger?: string } = {}) {
+const PACKS = {
+  packs: [
+    { id: 'geo-fish', label: '几何鱼', label_en: 'Geo fish' },
+    { id: 'orbit', label: '轨道环', label_en: 'Orbit' },
+  ],
+  default: 'geo-fish',
+};
+
+function mockFetch(
+  responses: { config?: Record<string, unknown>; trigger?: string } = {},
+) {
   const calls: Array<{ url: string; method: string; body: any }> = [];
   (globalThis as any).fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
     const href = String(url);
@@ -46,6 +57,8 @@ function mockFetch(responses: { config?: Record<string, unknown>; trigger?: stri
     let payload: unknown = {};
     if (href.includes('/api/attach/trigger')) {
       payload = { status: responses.trigger ?? 'accepted' };
+    } else if (href.includes('/api/attach/packs')) {
+      payload = PACKS;
     } else if (href.includes('/api/config')) {
       payload = { config: responses.config ?? config() };
     }
@@ -161,12 +174,25 @@ describe('AttachQuickPanel', () => {
     });
   });
 
-  it('marks the nearest preset active for an off-preset ball size', async () => {
+  it('marks the nearest preset active for an off-preset icon size', async () => {
     mockFetch({ config: config({ attach_ball_size: 48 }) });
     await renderPanel();
 
-    const medium = await screen.findByText('中');
-    // 48 is closer to 44 than to 56, so 「中」 is the active segment.
-    expect(medium.className).toContain('active');
+    const small = await screen.findByText('小');
+    // 48 is closer to 56 than to 72, so 「小」 is the active segment.
+    expect(small.className).toContain('active');
+  });
+
+  it('switches the animation pack from the backend registry', async () => {
+    const calls = mockFetch({ config: config({ attach_ball_pack: 'geo-fish' }) });
+    await renderPanel();
+
+    fireEvent.click(await screen.findByText('轨道环'));
+
+    await waitFor(() => {
+      const patch = calls.find((c) => c.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(patch!.body).toEqual({ attach_ball_pack: 'orbit' });
+    });
   });
 });

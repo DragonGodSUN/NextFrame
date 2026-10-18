@@ -56,6 +56,7 @@ interface AttachConfig {
   attach_theme: string;
   attach_ball_enabled: boolean;
   attach_ball_size: number;
+  attach_ball_pack: string;
   attach_context: string;
   attach_scrap_enabled: boolean;
   attach_scrap_capacity: number;
@@ -71,7 +72,8 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_save_folder: '',
   attach_theme: 'dark',
   attach_ball_enabled: true,
-  attach_ball_size: 44,
+  attach_ball_size: 72,
+  attach_ball_pack: 'geo-fish',
   attach_context: 'selection',
   attach_scrap_enabled: true,
   attach_scrap_capacity: 100,
@@ -85,6 +87,7 @@ export function SettingsPanel({ open, onClose }: Props) {
   const [recentProjects, setRecentProjects] = useState<ReturnType<typeof getRecentProjects>>([]);
   const [llm, setLlm] = useState<LlmConfig>({ ...DEFAULT_LLM });
   const [attach, setAttach] = useState<AttachConfig>({ ...DEFAULT_ATTACH });
+  const [packs, setPacks] = useState<Array<{ id: string; label: string; label_en: string }>>([]);
   const [llmLoading, setLlmLoading] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [revealing, setRevealing] = useState(false);
@@ -125,6 +128,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           attach_theme: resp.config.attach_theme || DEFAULT_ATTACH.attach_theme,
           attach_ball_enabled: resp.config.attach_ball_enabled ?? DEFAULT_ATTACH.attach_ball_enabled,
           attach_ball_size: resp.config.attach_ball_size ?? DEFAULT_ATTACH.attach_ball_size,
+          attach_ball_pack: resp.config.attach_ball_pack || DEFAULT_ATTACH.attach_ball_pack,
           attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
           attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
           attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
@@ -132,6 +136,11 @@ export function SettingsPanel({ open, onClose }: Props) {
       })
       .catch(() => { /* backend may be offline */ })
       .finally(() => setLlmLoading(false));
+
+    getClient(settings.backendUrl)
+      .getAttachPacks()
+      .then((resp) => setPacks(resp.packs))
+      .catch(() => setPacks([]));
   }, [open, settings, settings.backendUrl]);
 
   if (!open) return null;
@@ -630,7 +639,7 @@ export function SettingsPanel({ open, onClose }: Props) {
               <div style={{ marginTop: 8 }}>
                 <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
                 <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                  {([32, 44, 56] as const).map((size, i) => (
+                  {([56, 72, 96] as const).map((size, i) => (
                     <button
                       key={size}
                       className={`nf-mode-btn ${attach.attach_ball_size === size ? 'active' : ''}`}
@@ -641,11 +650,38 @@ export function SettingsPanel({ open, onClose }: Props) {
                         borderRadius: i === 0 ? '4px 0 0 4px' : i === 2 ? '0 4px 4px 0' : 0,
                       }}
                     >
-                      {t(`settings.attachBallSize${size === 32 ? 'S' : size === 44 ? 'M' : 'L'}`)}
+                      {t(`settings.attachBallSize${size === 56 ? 'S' : size === 72 ? 'M' : 'L'}`)}
                     </button>
                   ))}
                 </div>
                 <span className="nf-setting-desc">{t('settings.attachBallSizeDesc')}</span>
+
+                {packs.length > 0 && (
+                  <>
+                    <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
+                      {t('settings.attachBallPack')}
+                    </span>
+                    <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                      {packs.map((pack, i) => (
+                        <button
+                          key={pack.id}
+                          className={`nf-mode-btn ${attach.attach_ball_pack === pack.id ? 'active' : ''}`}
+                          onClick={(e) => { e.preventDefault(); updateAttach({ attach_ball_pack: pack.id }); }}
+                          style={{
+                            flex: 1, textAlign: 'center', fontSize: 12,
+                            borderLeft: i > 0 ? 'none' : undefined,
+                            borderRadius:
+                              i === 0 ? '4px 0 0 4px'
+                                : i === packs.length - 1 ? '0 4px 4px 0' : 0,
+                          }}
+                        >
+                          {i18n.language.startsWith('en') ? pack.label_en : pack.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="nf-setting-desc">{t('settings.attachBallPackDesc')}</span>
+                  </>
+                )}
               </div>
             )}
 

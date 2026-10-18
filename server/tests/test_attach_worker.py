@@ -19,6 +19,7 @@ class FakeOverlay:
         self.ball_size: int | None = None
         self.ball_mode: str | None = None
         self.ball_context: str | None = None
+        self.ball_pack: str | None = None
         self.ball_states: list[str] = []
 
     def ensure_started(self) -> bool:
@@ -33,11 +34,13 @@ class FakeOverlay:
     def set_ball(
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
+        pack: str | None = None,
     ) -> None:
         self.ball_visible = visible
         self.ball_size = size
         self.ball_mode = mode
         self.ball_context = context
+        self.ball_pack = pack
 
     def ball_state(self, state: str) -> None:
         self.ball_states.append(state)
@@ -531,8 +534,15 @@ class TestHotkeyLifecycle:
         worker.start(ConfigData(attach_enabled=True, attach_ball_size=56))
         assert fresh.ball_size == 56
 
-        worker.start(ConfigData(attach_enabled=True))  # default 44
-        assert fresh.ball_size == 44
+        worker.start(ConfigData(attach_enabled=True))  # default 72
+        assert fresh.ball_size == 72
+
+    def test_start_passes_the_animation_pack(self, fake_keyboard, fresh) -> None:
+        worker.start(ConfigData(attach_enabled=True, attach_ball_pack="orbit"))
+        assert fresh.ball_pack == "orbit"
+
+        worker.start(ConfigData(attach_enabled=True))  # default pack
+        assert fresh.ball_pack == "geo-fish"
 
     def test_start_passes_mode_and_context_for_the_menu(
         self, fake_keyboard, fresh

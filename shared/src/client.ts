@@ -24,6 +24,7 @@ import type {
   MemoryHintRequest,
   ProjectSettingsResponse,
   ProjectSettingsRequest,
+  AttachPackListResponse,
 } from './types';
 import { NextFrameApiError, ApiErrorCode } from './types';
 
@@ -67,6 +68,13 @@ export class NextFrameClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
+  }
+
+  // ── 挂载运行 launcher animation packs ──
+
+  /** List the installed launcher animation packs (adds show up here). */
+  async getAttachPacks(): Promise<AttachPackListResponse> {
+    return this.get<AttachPackListResponse>('/api/attach/packs');
   }
 
   // ── Scan ──

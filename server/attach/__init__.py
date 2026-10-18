@@ -10,6 +10,7 @@ The prediction is look-only: 主权归作者, every character that enters the
 manuscript is still typed by the author.
 """
 
+from . import packs
 from .worker import (
     cancel_current,
     note_web_trigger,
@@ -25,6 +26,7 @@ from .worker import (
 __all__ = [
     "cancel_current",
     "note_web_trigger",
+    "packs",
     "reload_config",
     "should_yield",
     "start",

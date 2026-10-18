@@ -63,10 +63,14 @@ class ConfigData(BaseModel):
     attach_save_folder: str = Field(default="")
     # Floating card palette: "dark" (Catppuccin Mocha) or "light" (Latte).
     attach_theme: str = Field(default="dark")
-    # Floating ball launcher: a small always-on-top ball; click = predict.
+    # Floating ball launcher: a small always-on-top icon; click = predict.
     attach_ball_enabled: bool = Field(default=True)
-    # Ball diameter in px. The settings panel offers S/M/L presets (32/44/56).
-    attach_ball_size: int = Field(default=44, ge=28, le=88)
+    # Icon diameter in px. The wheel/menu/quick panel offer S/M/L presets
+    # (56/72/96); anything inside the range is valid for hand-edited configs.
+    attach_ball_size: int = Field(default=72, ge=44, le=128)
+    # Animation pack id (see attach.packs). Unknown ids fall back to the
+    # default pack at paint time instead of breaking the launcher.
+    attach_ball_pack: str = Field(default="geo-fish")
     # Context source: "selection" (选中文本, default) or "document"
     # (当前文档全文 via Ctrl+A — the selection is collapsed to the doc end
     # afterwards so a stray keystroke cannot wipe it).

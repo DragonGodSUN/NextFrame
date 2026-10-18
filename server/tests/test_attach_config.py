@@ -39,7 +39,8 @@ class TestDefaults:
         assert cfg.attach_save_folder == ""
         assert cfg.attach_theme == "dark"
         assert cfg.attach_ball_enabled is True
-        assert cfg.attach_ball_size == 44
+        assert cfg.attach_ball_size == 72
+        assert cfg.attach_ball_pack == "geo-fish"
         assert cfg.attach_context == "selection"
         assert cfg.attach_scrap_enabled is True
         assert cfg.attach_scrap_capacity == 100
@@ -56,6 +57,7 @@ class TestDefaults:
             attach_theme="light",
             attach_ball_enabled=False,
             attach_ball_size=56,
+            attach_ball_pack="orbit",
             attach_context="cursor",
             attach_scrap_enabled=False,
             attach_scrap_capacity=250,
@@ -74,6 +76,7 @@ class TestDefaults:
         assert loaded.attach_theme == "light"
         assert loaded.attach_ball_enabled is False
         assert loaded.attach_ball_size == 56
+        assert loaded.attach_ball_pack == "orbit"
         assert loaded.attach_context == "cursor"
         assert loaded.attach_scrap_enabled is False
         assert loaded.attach_scrap_capacity == 250
@@ -102,6 +105,6 @@ class TestDefaults:
         with pytest.raises(pydantic.ValidationError):
             ConfigData(attach_temperature=3.0)  # above 2.0
         with pytest.raises(pydantic.ValidationError):
-            ConfigData(attach_ball_size=20)  # below 28
+            ConfigData(attach_ball_size=20)  # below 44
         with pytest.raises(pydantic.ValidationError):
-            ConfigData(attach_ball_size=120)  # above 88
+            ConfigData(attach_ball_size=200)  # above 128
