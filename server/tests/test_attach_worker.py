@@ -20,6 +20,8 @@ class FakeOverlay:
         self.ball_mode: str | None = None
         self.ball_context: str | None = None
         self.ball_pack: str | None = None
+        self.ball_intensity: float | None = None
+        self.ball_glitch: bool | None = None
         self.attach_enabled: bool | None = None
         self.ball_states: list[str] = []
 
@@ -36,12 +38,15 @@ class FakeOverlay:
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
         pack: str | None = None, attach_enabled: bool | None = None,
+        intensity: float | None = None, glitch: bool | None = None,
     ) -> None:
         self.ball_visible = visible
         self.ball_size = size
         self.ball_mode = mode
         self.ball_context = context
         self.ball_pack = pack
+        self.ball_intensity = intensity
+        self.ball_glitch = glitch
         self.attach_enabled = attach_enabled if attach_enabled is not None else self.attach_enabled
 
     def ball_state(self, state: str) -> None:
@@ -557,7 +562,21 @@ class TestHotkeyLifecycle:
         assert fresh.ball_pack == "orbit"
 
         worker.start(ConfigData(attach_enabled=True))  # default pack
-        assert fresh.ball_pack == "geo-fish"
+        assert fresh.ball_pack == "fairy-eye"
+
+    def test_start_passes_animation_intensity_and_glitch(
+        self, fake_keyboard, fresh
+    ) -> None:
+        worker.start(ConfigData(
+            attach_enabled=True, attach_ball_intensity=0.7,
+            attach_ball_glitch=False,
+        ))
+        assert fresh.ball_intensity == 0.7
+        assert fresh.ball_glitch is False
+
+        worker.start(ConfigData(attach_enabled=True))  # defaults
+        assert fresh.ball_intensity == 1.0
+        assert fresh.ball_glitch is True
 
     def test_start_passes_mode_and_context_for_the_menu(
         self, fake_keyboard, fresh

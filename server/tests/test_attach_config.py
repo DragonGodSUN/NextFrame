@@ -40,7 +40,9 @@ class TestDefaults:
         assert cfg.attach_theme == "dark"
         assert cfg.attach_ball_enabled is True
         assert cfg.attach_ball_size == 72
-        assert cfg.attach_ball_pack == "geo-fish"
+        assert cfg.attach_ball_pack == "fairy-eye"
+        assert cfg.attach_ball_intensity == 1.0
+        assert cfg.attach_ball_glitch is True
         assert cfg.attach_context == "selection"
         assert cfg.attach_scrap_enabled is True
         assert cfg.attach_scrap_capacity == 100
@@ -58,6 +60,8 @@ class TestDefaults:
             attach_ball_enabled=False,
             attach_ball_size=56,
             attach_ball_pack="orbit",
+            attach_ball_intensity=0.7,
+            attach_ball_glitch=False,
             attach_context="cursor",
             attach_scrap_enabled=False,
             attach_scrap_capacity=250,
@@ -77,6 +81,8 @@ class TestDefaults:
         assert loaded.attach_ball_enabled is False
         assert loaded.attach_ball_size == 56
         assert loaded.attach_ball_pack == "orbit"
+        assert loaded.attach_ball_intensity == 0.7
+        assert loaded.attach_ball_glitch is False
         assert loaded.attach_context == "cursor"
         assert loaded.attach_scrap_enabled is False
         assert loaded.attach_scrap_capacity == 250
@@ -105,6 +111,25 @@ class TestDefaults:
         with pytest.raises(pydantic.ValidationError):
             ConfigData(attach_temperature=3.0)  # above 2.0
         with pytest.raises(pydantic.ValidationError):
-            ConfigData(attach_ball_size=20)  # below 44
+            ConfigData(attach_ball_size=31)  # below 32
         with pytest.raises(pydantic.ValidationError):
-            ConfigData(attach_ball_size=200)  # above 128
+            ConfigData(attach_ball_size=257)  # above 256
+        with pytest.raises(pydantic.ValidationError):
+            ConfigData(attach_ball_intensity=0.3)  # below 0.4
+        with pytest.raises(pydantic.ValidationError):
+            ConfigData(attach_ball_intensity=1.7)  # above 1.6
+
+    @pytest.mark.parametrize("size", [32, 40, 96, 160, 200, 256])
+    def test_expanded_ball_size_range_is_accepted(self, size: int) -> None:
+        assert ConfigData(attach_ball_size=size).attach_ball_size == size
+
+    @pytest.mark.parametrize("intensity", [0.4, 0.7, 1.0, 1.3, 1.6])
+    def test_ball_intensity_range_is_accepted(self, intensity: float) -> None:
+        assert ConfigData(
+            attach_ball_intensity=intensity
+        ).attach_ball_intensity == intensity
+
+    def test_default_animation_pack_matches_the_registry_default(self) -> None:
+        from attach.packs import DEFAULT_PACK_ID
+
+        assert ConfigData().attach_ball_pack == DEFAULT_PACK_ID

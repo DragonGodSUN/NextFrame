@@ -43,6 +43,20 @@ class PackContext:
     hover: float                 # 0..1 hover tween
     pressed: bool
     blinking: bool
+    # Free-running seconds since the launcher first appeared. ``phase`` wraps
+    # every few seconds, so packs whose cycles are longer (rotating lashes,
+    # pulse waves, glitch schedulers) read the monotonic clock instead.
+    clock: float = 0.0
+    # Seconds since the last busy/idle switch. The reference mascot plays a
+    # two-burst glitch transition for ~0.26 s after an expression change; a
+    # pack can use this to do the same without keeping state between frames.
+    state_age: float = 999.0
+    # 0.4× (calm) … 1.6× (energetic). The overlay scales the animation clock by
+    # it; packs can also scale their effect amplitudes to match.
+    intensity: float = 1.0
+    # False disables fault/glitch effects in packs that draw them (Fairy Eye's
+    # threads/blocks and transition bursts). Breathing/lashes keep running.
+    glitch: bool = True
 
 
 class BallPack(Protocol):

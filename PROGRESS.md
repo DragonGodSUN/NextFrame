@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.6 | **更新日期**: 2026-10-18
+**版本**: beta-0.3.7 | **更新日期**: 2026-10-20
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.6）
+### 当前状态（beta-0.3.7）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.6-beta`（`package.json` / `server/main.py` / README / 本文档已同步） |
-| 测试 | 后端 311 例、前端 121 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.6-beta-win64/` + 同名 zip（≈23 MB），构建于 2026-10-18 |
-| 本轮改动 | 新增「Fairy 妖精」动画模组（绝区零 AI 助手视觉：蓝色全息圆环 / 白色光圈 / 扫描线与 HUD 断环）+ `assets/fairy/` 原创粉丝图标资产（SVG / PNG / ICO / 渲染脚本） |
+| 版本 | `0.3.7-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步） |
+| 测试 | 后端 353 例、前端 121 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.7-beta-win64/` + 同名 zip（≈23 MB，目录 ≈46 MB），构建于 2026-10-20；已冒烟（`/api/health` 报 `0.3.7-beta`、四个动画包齐全、`/api/quit` 干净退出；`/api/shutdown` 的重启路径也实测拉起新实例） |
+| 本轮改动 | 「Fairy 之眼」动画包成为**默认动画模组**（按参考 SVG 渲染图逐项校准：线性圆盘渐变 / 旋转睫毛 / 四层呼吸虹膜 / 高光 / 扫描线 / 脉冲环 / threads 与 blocks 故障 / 思考与安抚眼形）；新增**动画强度 0.4×–1.6×**与**显示故障特效**开关；图标直径扩大到 **32–256 px**（滑杆 + 八档预设）；`PackContext` 新增 `clock` / `state_age` / `intensity` / `glitch`；`assets/fairy-eye/` 提供真实渲染预览与参考并排对比 |
 
 ### 常用命令
 
@@ -41,17 +41,120 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
 10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
 11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0 / 0.3.2 / 0.3.3 / 0.3.4 / 0.3.5 的旧产物，发版时注意别拿错（可按需清理）。
+12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0–0.3.6 的旧产物（缺 0.3.1），发版时注意别拿错（可按需清理）。
 13. **Fairy 图标资产是粉丝向原创**：`assets/fairy/` 下的 SVG/PNG/ICO 是按公开视觉特征重绘的，没有使用官方素材；版权归 miHoYo，仅用于非商业个人项目。渲染脚本 `render-icon.ps1`（.NET System.Drawing，无第三方依赖）+ `build-ico.py`（PNG 条目打包 ICO）可随时重新生成；应用内的「Fairy 妖精」是同一造型的 tkinter Canvas 版本（`server/attach/packs/fairy.py`），两者比例/配色需一起改。
+14. **长周期动画用 `PackContext.clock`，不要用 `phase`**：`phase` 只有 0..2π、约 2.9 秒就回绕，15 秒一圈的睫毛旋转、4 秒脉冲、4.6 秒故障调度一旦用 `phase` 会在回绕处跳帧。`clock` 是悬浮球自己用 `time.monotonic()` 累计的连续秒数（`overlay._Ball._anim_clock`），新增慢周期动画一律读它；`phase` 继续供只做快周期（≤2.9s）的老模组使用。
+15. **Tk 色键窗口没有 alpha，且本机 Tk 实测忽略 stipple**：`-stipple` / `-outlinestipple` 画出来仍是实心（`fairy-eye` 开发时在 32–256px 实机验证）。要「半透明」只能用预混合色 + `dash` 虚线（空隙才是真正的透明像素），或整帧调亮调色；不要指望 stipple。
+16. **状态切换故障用 `state_age`，pack 保持无状态**：`overlay._Ball` 在 `ball_state` 变化时记录 `_busy_changed_at`，每帧传入 `PackContext.state_age`（距切换的秒数）；`< 0.26` 时参考会播放 threads→blocks→threads 的两段 glitch。不要在动画包里自己缓存「上一帧状态」，否则取消/重绘时容易卡在错误表情。
+17. **图标尺寸范围在三处必须同步**：`server/models/config.py` 校验（`ge=32, le=256`）、`server/attach/overlay.py` 的 `_BALL_MIN_SIZE` / `_BALL_MAX_SIZE` / `_BALL_PRESETS`、前端 `frontend/src/api/ballSize.ts`（滑杆 32–256、步进 8）。改范围时三处一起改，否则滑杆能选到后端会 422 的值。
+18. **动画参数走同一条热重载链路**：`attach_ball_intensity` / `attach_ball_glitch` 写在 `ConfigData` → `config_service.NON_LLM_FIELDS` 持久化 → `worker.start` 把值传给 `overlay.set_ball` → `_Ball` 存字段并在 `_draw` 里放进 `PackContext`。强度在 `_tick` 里同时乘 `phase` 步进与 `_anim_clock` 增量（所有周期一起变快/变慢），故障开关只在支持故障的模组里生效；新增参数照这条链路接即可，不要绕过 `PackContext`。
+19. **默认模组由注册表决定**：`attach.packs.DEFAULT_PACK_ID`（当前 `fairy-eye`）与 `ConfigData.attach_ball_pack` 默认值必须一致，前端 `DEFAULT_ATTACH.attach_ball_pack` 也要同步；老配置里保存过 `geo-fish` 的用户不会被迁移，仍按已保存值启动。
+20. **版本号四处同步**：`package.json` / `package-lock.json`（顶层与 `packages[""]` 各一处）/ `server/main.py` 的 `VERSION` / `frontend/src/components/StatusBar.tsx` 的状态栏文本；`build-release.ps1` 只从 `package.json` 读版本，文件夹名与「使用说明.txt」里的版本都跟它走。
 
 ### 下一步（建议优先级）
 
 1. 快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区。
 2. 设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动。
 3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新（图标/热键分离后更容易不一致）。
-4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；也可给模组加“动效强度/是否显示粒子”等参数。
-5. 可选：把 Fairy 设为默认动画包，或把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（目前保持 NextFrame 默认形象）。
+4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；动画强度 / 故障开关已落地，后续可给单个模组加专属参数。
+5. 可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（默认动画包已改为 Fairy 之眼）。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
+7. 「Fairy 之眼」后续可选：改用 Win32 分层窗口做逐像素 alpha（真·半透明光晕）、把 32–40 px 再简化一档。
+
+---
+
+## beta-0.3.7：Fairy 之眼默认模组 + 动画参数
+
+| 项 | 说明 |
+|----|------|
+| 默认模组 | `attach.packs.DEFAULT_PACK_ID = "fairy-eye"`、`ConfigData.attach_ball_pack` 默认 `fairy-eye`、前端 `DEFAULT_ATTACH.attach_ball_pack` 同步；已保存过 `geo-fish` 的老配置不迁移，仍按保存值启动 |
+| 动画强度 | 新配置 `attach_ball_intensity`（0.4–1.6，默认 1.0）：`_Ball._tick` 用它同时缩放 `phase` 步进与 `_anim_clock` 增量，呼吸 / 睫毛 / 脉冲 / 故障调度一起变快或变慢（眨眼仍按固定帧数计，不受影响）；Fairy 之眼还用 `PackContext.intensity` 缩放故障抖动与闪白幅度 |
+| 故障开关 | 新配置 `attach_ball_glitch`（默认开）：关闭后 Fairy 之眼不再出现 threads / blocks 与状态切换三段故障，呼吸、睫毛、脉冲、眨眼照常；其他模组忽略该字段 |
+| 热重载 | 两项都走 `ConfigData` → `worker.start` → `overlay.set_ball` → `_Ball` → `PackContext`，保存后立即生效，无需重启 |
+| 设置 UI | 设置面板挂载区新增「动画强度」滑杆（0.4×–1.6×，步进 0.1，显示当前倍率）与「⚡ 显示故障特效」勾选；快捷面板保持精简，可在设置面板调整 |
+| 小尺寸简化 | Fairy 之眼在 <56 px 时：巩膜光晕 4 层（原 6）、高光 3 层（原 5）、圆盘渐变最少 8 条、扫描线步长加大；32–40 px 下不再有脉冲环与盘外光环，避免糊成一团 |
+| 测试 | 后端 353 例全绿：config 强度边界（0.3 / 1.7 拒绝，0.4–1.6 接受）、默认模组与注册表一致、worker 透传 intensity/glitch、Fairy 之眼 glitch=false 无故障且强度缩放生效（23 例专项）、契约测试覆盖 32–256 八尺寸 |
+| 前端 | 设置面板挂载区新增滑杆与勾选，文案中英文齐备；`tsc -b` 0 错误、`vitest run` 121 例全绿（沙箱内会 `spawn EPERM`，需 full access 运行） |
+
+---
+
+## beta-0.3.7：图标尺寸范围 44–128 → 32–256
+
+| 项 | 说明 |
+|----|------|
+| 配置 | `attach_ball_size` 校验改为 `ge=32, le=256`（`server/models/config.py`）；老配置 44–128 全部落在新范围内，无需迁移 |
+| 悬浮球 | `_BALL_PRESETS = (40, 56, 72, 96, 128, 160, 192, 256)`：右键菜单八档、滚轮循环、`_apply_size` 夹在 32–256（`server/attach/overlay.py`）；预设标签 40 迷你 / 56 小 / 72 中 / 96 大 / 128 特大 / 160 超大 / 192 巨大 / 256 最大 |
+| 前端 | 设置面板与快捷面板的「三档按钮」改为**滑杆**（32–256，步进 8，显示当前 px）。快捷面板拖动中只更新本地 draft，松开 / 方向键 / 失焦才 PATCH 一次，避免一拖几十个请求；设置面板随「保存」整份提交 |
+| 常量同步 | 前端新增 `frontend/src/api/ballSize.ts`（`BALL_MIN_SIZE` / `BALL_MAX_SIZE` / `BALL_SIZE_STEP` / `clampBallSize`），与后端校验、`_BALL_MIN/MAX` 保持一致；`shared/src/types.ts` 注释同步 |
+| 测试 | config 边界（31 / 257 拒绝；32 / 40 / 96 / 160 / 200 / 256 接受）、PATCH 256、预设与菜单标签一致性；动画包契约测试扩到 8 个尺寸（含 32 与 256，4 个模组全过）；后端全量全绿（当轮 342 例，加入动画参数后总计 353 例） |
+| 性能 | 最大档 256 px 平均 14.3 ms/帧（tick 60 ms，仍有约 75% 余量）；32 px 4.9 ms/帧 |
+| 预览 | `assets/fairy-eye/preview-sizes.png` 改为八档预设的 1:1 居中对照（32–256） |
+
+---
+
+## beta-0.3.7：Fairy 之眼（复刻 Fairy-DSH 大眼）
+
+### 参考对象
+| 项 | 说明 |
+|----|------|
+| 上游 | [Chengzhibense/Fairy-DSH](https://github.com/Chengzhibense/Fairy-DSH)，目录 `fairy-visual/dsh-fairy-visual`，Apache-2.0 |
+| 关键源码 | `mascot-eye-svg.js`（造型）、`mascot-style.js`（CSS 动画）、`mascot-runtime.js`（状态机 / 故障调度 / 闪烁）、`mascot-geometry.js`（比例） |
+| 视觉 | 深蓝圆盘 + 细白边；深色圆 ∪ 旋转方块构成四片睫毛（15 s 一圈）；巩膜 `.9` 缩放 + 白晕；灰蓝 / 白 / 蓝 / 深紫四层眼珠由内向外呼吸（1.44 s）；右下高光带光晕；极淡扫描线；4 s 扩散睫毛脉冲环 |
+| 状态 | `normal` / `thinking`（上眼睑下压）/ `comforting`（浅弧眉形），切换时两段 glitch；另有周期性 eye flicker 与 threads / blocks 两种故障 |
+
+### 本项目的对应实现（`server/attach/packs/fairy_eye.py`）
+| 参考能力 | tkinter 做法 | 状态 |
+|----------|--------------|:--:|
+| 圆盘线性渐变 + 白边 | 上亮 / 中暗 / 下稍亮的 SVG 三段渐变，用横向弦带逐条绘制（不再用同心圆径向近似） | ✅ |
+| 四片旋转睫毛 | 深色圆 + 圆角方块（Tk 用八边形倒角近似 `rx=2`）；角度 = `clock / 15 s × 360°` | ✅ |
+| 巩膜 / 虹膜四层呼吸 | 层缩放与参考同一节奏与 45/90/180 ms 相位差，统一乘 `.dsh-fairy-eye` 的 0.9 | ✅ |
+| 巩膜光晕 | 按 SVG 径向渐变的 7 个 stop 采样成 15 层预混合环（峰值紧贴巩膜边缘，向外平滑衰减） | ✅ |
+| 右下高光 + 光晕 | 按 SVG stop 采样 10 层近白填充，峰值在 `r=11/18`；白点尺寸/位置与参考一致 | ✅ |
+| 4 s 扩散脉冲环 | 虚线圆环，半径贴着盘缘扩张并逐渐变稀（参考的 2.78× 在悬浮球里会立即出框） | ✅ |
+| threads / blocks 故障 | 无 clipPath：整体横向抖动 + 按巩膜/灰蓝层/虹膜/瞳孔弦线重绘位移切片 | ✅ |
+| 状态切换故障 | 新增 `PackContext.state_age`；切换后 0.26 s 内按参考播放 threads→blocks→threads 三段故障 | ✅ |
+| 思考 / 安抚眼形 | 把参考的 clipPath 曲线求交后转成多边形（`_lid_polygon`），用睫毛色填充 | ✅ |
+| 眼睑扫描线 | 对每行解出眼睑 x 区间，只在该区域补扫描线（参考的纹理同样盖在眼睑上） | ✅ |
+| eye flicker / 眨眼 | 两帧轻微整帧提亮（无色键 alpha，无法叠半透明白层） | ✅ |
+| 动画强度 / 故障开关 | `PackContext.intensity` 缩放故障抖动与闪白幅度；`glitch=False` 时完全跳过周期故障与状态切换故障 | ✅ |
+| 小尺寸简化 | <56 px 时光晕 4 层 / 高光 3 层 / 圆盘渐变最少 8 条 / 扫描线更疏；32–40 px 无脉冲环与盘外光环 | ✅ |
+| 外发光 / 横向光晕线 | 色键窗口无 alpha；参考的扫描线光晕场在 Tk 下会变成点阵，改为盘外两圈虚线光环 | ⚠️ 近似 |
+| 运行时状态接入 | `busy` → thinking；`hover` → comforting；`blinking` → flicker | ✅ |
+
+### 基础设施改动
+| 文件 | 改动 |
+|------|------|
+| `server/attach/packs/base.py` | `PackContext` 新增 `clock`（连续秒）、`state_age`（距上次 busy/idle 切换）、`intensity`（0.4–1.6）与 `glitch`（故障开关） |
+| `server/attach/overlay.py` | `_Ball` 用 `time.monotonic()` 累计 `_anim_clock`；`ball_state` 变化时记录 `_busy_changed_at`；`set_ball` 接收 intensity/glitch 并逐帧传入 `PackContext`；强度同时缩放 phase 步进与 clock 增量 |
+| `server/attach/packs/__init__.py` | 注册 `FairyEyePack`（id `fairy-eye`）并设为 `DEFAULT_PACK_ID`，右键菜单 / `GET /api/attach/packs` / 设置与快捷面板自动出现 |
+
+### 对照参考图的改进（2026-10-20 第二轮）
+| 问题（第一版） | 修正 |
+|----------------|------|
+| 圆盘用径向渐变，参考是上亮下暗的线性渐变 | 改为横向弦带线性渐变 |
+| 巩膜光晕是 4 条硬环、高光成了「蓝色泡泡」 | 按 SVG 的渐变 stop 采样成多层预混合色，高光外圈不再出现暗环 |
+| 瞳孔外多了一圈参考里几乎不可见的白环 | 去掉 `_LINE_R` 描边 |
+| 睫毛方块是直角多边形 | 八边形倒角近似参考的 `rx=2` |
+| 状态切换没有参考的两段故障 | 新增 `state_age` 驱动的三段故障 |
+| 思考眼睑是纯色块，参考上盖有扫描线 | 逐行解眼睑区间补纹理 |
+| 盘外光晕场在 Tk 下是一格格点阵 | 改为两圈虚线光环（`dash` 空隙才是透明像素） |
+| 参考轮廓只能凭肉眼比对 | `assets/fairy-eye/preview-reference.png`（resvg 渲染上游 SVG）+ `preview-vs-reference.png` 并排对照 |
+
+### 测试与预览
+| 项 | 说明 | 状态 |
+|----|------|:--:|
+| 契约测试 | 既有 `test_attach_ball.py` 自动遍历 4 个模组 × 8 尺寸（32–256）× 2 主题 × 全部状态，新包全部通过 | ✅ |
+| 专项测试 | `tests/test_fairy_eye_pack.py`：注册表、时钟驱动睫毛旋转、thinking/comforting 眼形、状态切换故障、glitch 开关与强度缩放、无状态、调色板不撞色键、小尺寸省略装饰 | ✅ 23 例 |
+| 后端全量 | 353 例全绿（含 Fairy 之眼 23 例、默认模组/参数 7 例与尺寸范围 9 例） | ✅ |
+| 性能 | 真实 Tk Canvas，32/56/96/128/160/192/256 px 平均 4.9 / 6.4 / 9.0 / 10.1 / 11.1 / 11.7 / 14.3 ms 每帧（tick 60 ms，256 px 仍有约 75% 余量） | ✅ |
+| 真实渲染预览 | `assets/fairy-eye/preview-*.png/gif` + `render-preview.py`；含参考 SVG 基准图与并排对比 | ✅ |
+
+### 已知取舍
+1. **没有 alpha**：色键窗口只能画不透明像素；外发光、脉冲、闪烁一律用「预混合色 + 虚线 + 整帧调色」近似。真半透明需要改用 Win32 分层窗口（`UpdateLayeredWindow`），已是另一套架构。
+2. **本机 Tk 忽略 stipple**：`-stipple` / `-outlinestipple` 实测画成实心，所以没有采用点阵透明。
+3. **无抗锯齿**：Tk Canvas 的画圆/多边形是硬边；44–56 px 下细节会糊成一团，已在小于 56/72 px 时关闭脉冲环与盘外光环。
+4. **外发光场**：参考的横向扫描线光晕由「遮罩 + 低透明度」构成；Tk 的 1px 实色线做同样的场会变成点阵，故用两圈虚线环代替，形似而细节不同。
+5. **故障更克制**：参考用 SVG filter / clipPath 做逐切片位移；这里只有整体抖动 + 重绘切片。
 
 ---
 
@@ -531,7 +634,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 ## ✅ 已完成
 
-### 后端服务 (31 个 API 端点)
+### 后端服务 (44 个 API 端点)
 
 | 端点 | 方法 | 状态 |
 |------|------|:--:|
@@ -643,13 +746,13 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 | 指标 | 数值 |
 |------|------|
-| 后端 Python 文件 | 58 个（含 17 个测试文件与 runtime.py） |
-| 前端 TypeScript/CSS 文件 | 44 个 TS/TSX + 16 个 CSS |
+| 后端 Python 文件 | 66 个（含 18 个测试文件与 runtime.py） |
+| 前端 TypeScript/CSS 文件 | 48 个 TS/TSX + 16 个 CSS |
 | 共享类型文件 | 3 个 |
 | 总源文件 | 130+ 个 |
 | API 端点 | 44 个 |
-| 前端组件 | 17 个（另含 8 个单测文件） |
+| 前端组件 | 17 个（另含 10 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 432 个（后端 311 / 前端 121） |
+| 测试用例 | 474 个（后端 353 / 前端 121） |
 | 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |

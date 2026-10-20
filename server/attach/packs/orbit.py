@@ -35,6 +35,10 @@ class OrbitPack:
         if ctx.pressed:
             bob += 1.0
         k = 0.965 if ctx.pressed else 1.0 + 0.03 * ctx.hover
+        # The supported minimum dropped to 32 px: keep the bob from pushing the
+        # hover rings (the widest artwork) outside the canvas.
+        max_bob = max(0.0, (0.5 - (_RINGS[0] + 0.058) * k)) * s * 0.9
+        bob = max(-max_bob, min(max_bob, bob))
 
         # Hover halo: pulsing rings outside the artwork.
         if ctx.hover > 0.02:

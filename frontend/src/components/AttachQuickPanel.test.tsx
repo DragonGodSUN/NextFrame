@@ -174,13 +174,31 @@ describe('AttachQuickPanel', () => {
     });
   });
 
-  it('marks the nearest preset active for an off-preset icon size', async () => {
-    mockFetch({ config: config({ attach_ball_size: 48 }) });
+  it('shows a clamped icon size and patches once per slider gesture', async () => {
+    const calls = mockFetch({ config: config({ attach_ball_size: 50 }) });
     await renderPanel();
 
-    const small = await screen.findByText('小');
-    // 48 is closer to 56 than to 72, so 「小」 is the active segment.
-    expect(small.className).toContain('active');
+    const slider = (await screen.findByRole('slider', {
+      name: '图标大小',
+    })) as HTMLInputElement;
+
+    // 32–256 range, 8 px steps: 50 snaps to 48.
+    expect(slider.value).toBe('48');
+    expect(slider.min).toBe('32');
+    expect(slider.max).toBe('256');
+
+    fireEvent.change(slider, { target: { value: '160' } });
+    // Dragging must not PATCH on every px; releasing commits once.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+
+    fireEvent.pointerUp(slider);
+
+    await waitFor(() => {
+      const patch = calls.find((c) => c.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(patch!.body).toEqual({ attach_ball_size: 160 });
+    });
+    expect(slider.value).toBe('160');
   });
 
   it('switches the animation pack from the backend registry', async () => {

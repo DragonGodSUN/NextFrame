@@ -120,6 +120,25 @@
   font-weight: 600;
 }
 
+/* Icon diameter slider: 32–256 px, one PATCH per gesture. */
+.nf-aq-size-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.nf-aq-size-value {
+  color: var(--nf-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.nf-aq-range {
+  width: 100%;
+  margin: 6px 0 0;
+  accent-color: var(--nf-accent);
+  cursor: pointer;
+}
+
 /* 状态栏 🪝 的关闭态：置灰提示入口仍可用 */
 .nf-status-btn.nf-attach-off {
   opacity: 0.45;

@@ -21,6 +21,7 @@ import logging
 import math
 import queue
 import threading
+import time
 from pathlib import Path
 
 from .colors import TRANSPARENT_KEY as _TRANSPARENT_KEY, blend as _blend
@@ -167,6 +168,7 @@ class OverlayController:
         self, visible: bool, theme: str = "dark", size: int | None = None,
         mode: str | None = None, context: str | None = None,
         pack: str | None = None, attach_enabled: bool | None = None,
+        intensity: float | None = None, glitch: bool | None = None,
     ) -> None:
         event = {"type": "ball_show" if visible else "ball_hide", "theme": theme}
         if size is not None:
@@ -179,6 +181,10 @@ class OverlayController:
             event["pack"] = pack
         if attach_enabled is not None:
             event["attach_enabled"] = attach_enabled
+        if intensity is not None:
+            event["intensity"] = intensity
+        if glitch is not None:
+            event["glitch"] = glitch
         self._queue.put(event)
 
     def ball_state(self, state: str) -> None:
@@ -782,14 +788,15 @@ class _Card:
         self._esc_handle = None
 
 
-# Default diameter and the three presets the wheel/menus/quick panel cycle
-# through. Bigger than the old bead, and the packs fill the window, so the
-# artwork reads noticeably larger.
+# Default diameter and the presets the ball's own wheel/menu cycle through.
+# The web panels expose the whole range as a slider; these are the quick picks.
+# The artwork fills the window, so the icon reads noticeably larger than the
+# diameter suggests.
 _BALL_SIZE = 72
-_BALL_PRESETS = (56, 72, 96)
+_BALL_PRESETS = (40, 56, 72, 96, 128, 160, 192, 256)
 # Ball diameter bounds — the config field validates the same range.
-_BALL_MIN_SIZE = 44
-_BALL_MAX_SIZE = 128
+_BALL_MIN_SIZE = 32
+_BALL_MAX_SIZE = 256
 _BALL_DRAG_THRESHOLD = 4
 # Hover this long before the usage tooltip pops up.
 _BALL_TIP_DELAY_MS = 600
@@ -947,6 +954,10 @@ class _Ball:
         # Active animation pack id (resolved against the registry at draw time,
         # so an unknown/stale config value safely falls back to the default).
         self._pack_id = DEFAULT_PACK_ID
+        # Animation intensity 0.4×–1.6× (clock multiplier) and the fault/glitch
+        # switch. Both hot-reload from config; unknown values fall back.
+        self._intensity = 1.0
+        self._glitch = True
         # Whether 挂载运行 (global hook) is on; the icon itself is independent,
         # and the menu only offers "关闭挂载运行" when there is a hook to close.
         self._attach_enabled = False
@@ -957,6 +968,15 @@ class _Ball:
         self._quit_after: str | None = None
         # Idle animation: a frame ticker drives the tail wag / bob / blink.
         self._anim_phase = 0.0
+        # Monotonic seconds since the launcher appeared. ``phase`` wraps every
+        # few seconds; packs with longer cycles (rotating lashes, pulse waves,
+        # glitch schedulers) use this instead so they never jump on a wrap.
+        self._anim_clock = 0.0
+        self._anim_clock_at = time.monotonic()
+        # When the busy state last flipped, so packs can play a short
+        # transition glitch (the reference does this on every expression
+        # change). Initialised in the past so startup draws no transition.
+        self._busy_changed_at = time.monotonic() - 999.0
         self._anim_after: str | None = None
         self._blinking = 0
         self._blink_in = 90
@@ -1060,6 +1080,10 @@ class _Ball:
             hover=self._hover_t,
             pressed=self._pressed,
             blinking=self._blinking > 0,
+            clock=self._anim_clock,
+            state_age=time.monotonic() - self._busy_changed_at,
+            intensity=self._intensity,
+            glitch=self._glitch,
         ))
 
     # ── Idle animation ───────────────────────────────────────────────────
@@ -1081,10 +1105,18 @@ class _Ball:
         self._anim_after = None
         if not self._visible:
             return
-        # Busy swims faster: the tail speed doubles and bubbles start.
-        self._anim_phase = (self._anim_phase + (0.28 if self._busy else 0.13)) % (
-            2 * math.pi
-        )
+        # Busy swims faster: the tail speed doubles and bubbles start. The
+        # intensity setting scales both the fast phase and the slow clock, so
+        # every cycle (breathing, lashes, pulse, fault scheduler) stays in sync.
+        speed = self._intensity
+        self._anim_phase = (
+            self._anim_phase + (0.28 if self._busy else 0.13) * speed
+        ) % (2 * math.pi)
+        # Advance the monotonic clock by the real elapsed time (clamped so a
+        # blocked mainloop or a long hide cannot teleport the animation).
+        now = time.monotonic()
+        self._anim_clock += min(0.25, max(0.0, now - self._anim_clock_at)) * speed
+        self._anim_clock_at = now
         self._tick_blink()
         self._draw()
         self._anim_after = self._root.after(_BALL_ANIM_MS, self._tick)
@@ -1358,6 +1390,13 @@ class _Ball:
                 self._pack_id = get_pack(event["pack"]).id
             if event.get("attach_enabled") is not None:
                 self._attach_enabled = bool(event["attach_enabled"])
+            if event.get("intensity") is not None:
+                try:
+                    self._intensity = max(0.4, min(1.6, float(event["intensity"])))
+                except (TypeError, ValueError):
+                    self._intensity = 1.0
+            if event.get("glitch") is not None:
+                self._glitch = bool(event["glitch"])
             self._draw()
             self._show()
         elif kind == "ball_menu":
@@ -1375,7 +1414,11 @@ class _Ball:
             if self._on_quit is not None:
                 self._on_quit()
         elif kind == "ball_state":
-            self._busy = event.get("state") == "busy"
+            new_busy = event.get("state") == "busy"
+            if new_busy != self._busy:
+                # Packs use this to play the reference's transition glitch.
+                self._busy_changed_at = time.monotonic()
+            self._busy = new_busy
             if self._busy:
                 self._cancel_tip()
             self._draw()
@@ -1389,7 +1432,10 @@ class _Ball:
         "cursor": "光标前文字",
         "document": "当前文档全文",
     }
-    _BALL_SIZE_LABELS = {56: "小", 72: "中", 96: "大"}
+    _BALL_SIZE_LABELS = {
+        40: "迷你", 56: "小", 72: "中", 96: "大",
+        128: "特大", 160: "超大", 192: "巨大", 256: "最大",
+    }
     _THEME_LABELS = {"dark": "暗色", "light": "亮色"}
 
     def _pack_labels(self) -> dict[str, str]:

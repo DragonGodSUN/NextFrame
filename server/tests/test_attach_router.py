@@ -272,6 +272,24 @@ class TestConfigPatch:
 
         assert exc.value.status_code == 422
 
+    async def test_expanded_ball_size_range_is_patched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from routers import config_router
+
+        saved: dict = {}
+        monkeypatch.setattr(config_router, "load_config", lambda: ConfigData())
+        monkeypatch.setattr(
+            config_router, "save_config",
+            lambda cfg, real_api_key=None: saved.update(cfg.model_dump()),
+        )
+        monkeypatch.setattr(attach, "reload_config", lambda cfg: None)
+
+        resp = await config_router.patch_config({"attach_ball_size": 256})
+
+        assert resp.config.attach_ball_size == 256
+        assert saved["attach_ball_size"] == 256
+
 
 class TestMiddlewarePathMatching:
     def test_hint_and_generate_paths_match(self) -> None:

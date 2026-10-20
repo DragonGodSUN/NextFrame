@@ -65,12 +65,18 @@ class ConfigData(BaseModel):
     attach_theme: str = Field(default="dark")
     # Floating ball launcher: a small always-on-top icon; click = predict.
     attach_ball_enabled: bool = Field(default=True)
-    # Icon diameter in px. The wheel/menu/quick panel offer S/M/L presets
-    # (56/72/96); anything inside the range is valid for hand-edited configs.
-    attach_ball_size: int = Field(default=72, ge=44, le=128)
+    # Icon diameter in px (32–256). The web panels expose the whole range as a
+    # slider; the ball's wheel/menu offer 40/56/72/96/128/160/192/256 presets.
+    attach_ball_size: int = Field(default=72, ge=32, le=256)
     # Animation pack id (see attach.packs). Unknown ids fall back to the
     # default pack at paint time instead of breaking the launcher.
-    attach_ball_pack: str = Field(default="geo-fish")
+    attach_ball_pack: str = Field(default="fairy-eye")
+    # Icon animation intensity (0.4×–1.6×): scales the animation clock and the
+    # amplitude of glitch/flash effects, so every cycle stays in sync.
+    attach_ball_intensity: float = Field(default=1.0, ge=0.4, le=1.6)
+    # Draw fault/glitch effects (threads / blocks, state-transition bursts).
+    # Packs that do not draw faults ignore it; Fairy Eye stops glitching.
+    attach_ball_glitch: bool = Field(default=True)
     # Context source: "selection" (选中文本, default) or "document"
     # (当前文档全文 via Ctrl+A — the selection is collapsed to the doc end
     # afterwards so a stray keystroke cannot wipe it).

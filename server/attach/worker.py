@@ -220,7 +220,7 @@ def start(cfg: ConfigData) -> None:
     _state.overlay.set_ball(
         cfg.attach_ball_enabled, cfg.attach_theme, cfg.attach_ball_size,
         cfg.attach_mode, cfg.attach_context, cfg.attach_ball_pack,
-        cfg.attach_enabled,
+        cfg.attach_enabled, cfg.attach_ball_intensity, cfg.attach_ball_glitch,
     )
     with _state.lock:
         _state.enabled = cfg.attach_enabled

@@ -32,10 +32,14 @@ export interface ConfigData {
   attach_theme: string;
   /** Floating ball launcher: a small always-on-top icon; click = predict. */
   attach_ball_enabled: boolean;
-  /** Icon diameter in px (44–128; presets are 56/72/96). */
+  /** Icon diameter in px (32–256; the ball's wheel/menu use eight presets). */
   attach_ball_size: number;
   /** Animation pack id (see GET /api/attach/packs); unknown ids fall back. */
   attach_ball_pack: string;
+  /** Animation intensity 0.4–1.6× (scales the animation clock + glitch amp). */
+  attach_ball_intensity: number;
+  /** Draw fault/glitch effects (threads/blocks, transition bursts). */
+  attach_ball_glitch: boolean;
   /** Context source: "selection" (选中文本) or "document" (当前文档全文). */
   attach_context: string;
   /** Scrap bin (废纸篓): unsaved predictions land here instead of vanishing. */

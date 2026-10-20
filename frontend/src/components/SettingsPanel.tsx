@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
+import { BALL_MAX_SIZE, BALL_MIN_SIZE, BALL_SIZE_STEP, clampBallSize } from '../api/ballSize';
 import { comboFromKeydown } from '../api/hotkey';
 import {
   saveGlobalConfig,
@@ -57,6 +58,8 @@ interface AttachConfig {
   attach_ball_enabled: boolean;
   attach_ball_size: number;
   attach_ball_pack: string;
+  attach_ball_intensity: number;
+  attach_ball_glitch: boolean;
   attach_context: string;
   attach_scrap_enabled: boolean;
   attach_scrap_capacity: number;
@@ -73,7 +76,9 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_theme: 'dark',
   attach_ball_enabled: true,
   attach_ball_size: 72,
-  attach_ball_pack: 'geo-fish',
+  attach_ball_pack: 'fairy-eye',
+  attach_ball_intensity: 1.0,
+  attach_ball_glitch: true,
   attach_context: 'selection',
   attach_scrap_enabled: true,
   attach_scrap_capacity: 100,
@@ -127,8 +132,14 @@ export function SettingsPanel({ open, onClose }: Props) {
           attach_save_folder: resp.config.attach_save_folder ?? DEFAULT_ATTACH.attach_save_folder,
           attach_theme: resp.config.attach_theme || DEFAULT_ATTACH.attach_theme,
           attach_ball_enabled: resp.config.attach_ball_enabled ?? DEFAULT_ATTACH.attach_ball_enabled,
-          attach_ball_size: resp.config.attach_ball_size ?? DEFAULT_ATTACH.attach_ball_size,
+          attach_ball_size: clampBallSize(
+            resp.config.attach_ball_size ?? DEFAULT_ATTACH.attach_ball_size,
+          ),
           attach_ball_pack: resp.config.attach_ball_pack || DEFAULT_ATTACH.attach_ball_pack,
+          attach_ball_intensity:
+            resp.config.attach_ball_intensity ?? DEFAULT_ATTACH.attach_ball_intensity,
+          attach_ball_glitch:
+            resp.config.attach_ball_glitch ?? DEFAULT_ATTACH.attach_ball_glitch,
           attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
           attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
           attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
@@ -638,24 +649,63 @@ export function SettingsPanel({ open, onClose }: Props) {
 
             {attach.attach_ball_enabled && (
               <div style={{ marginTop: 8 }}>
-                <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
-                <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                  {([56, 72, 96] as const).map((size, i) => (
-                    <button
-                      key={size}
-                      className={`nf-mode-btn ${attach.attach_ball_size === size ? 'active' : ''}`}
-                      onClick={(e) => { e.preventDefault(); updateAttach({ attach_ball_size: size }); }}
-                      style={{
-                        flex: 1, textAlign: 'center', fontSize: 12,
-                        borderLeft: i > 0 ? 'none' : undefined,
-                        borderRadius: i === 0 ? '4px 0 0 4px' : i === 2 ? '0 4px 4px 0' : 0,
-                      }}
-                    >
-                      {t(`settings.attachBallSize${size === 56 ? 'S' : size === 72 ? 'M' : 'L'}`)}
-                    </button>
-                  ))}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
+                  <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                    {attach.attach_ball_size} px
+                  </span>
                 </div>
+                <input
+                  type="range"
+                  min={BALL_MIN_SIZE}
+                  max={BALL_MAX_SIZE}
+                  step={BALL_SIZE_STEP}
+                  value={attach.attach_ball_size}
+                  aria-label={t('settings.attachBallSize')}
+                  aria-valuetext={`${attach.attach_ball_size} px`}
+                  onChange={(e) => updateAttach({
+                    attach_ball_size: clampBallSize(Number(e.target.value)),
+                  })}
+                  style={{
+                    width: '100%', marginTop: 6, cursor: 'pointer',
+                    accentColor: 'var(--nf-accent)',
+                  }}
+                />
                 <span className="nf-setting-desc">{t('settings.attachBallSizeDesc')}</span>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginTop: 10 }}>
+                  <span className="nf-setting-desc">{t('settings.attachBallIntensity')}</span>
+                  <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                    {attach.attach_ball_intensity.toFixed(1)}×
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={1.6}
+                  step={0.1}
+                  value={attach.attach_ball_intensity}
+                  aria-label={t('settings.attachBallIntensity')}
+                  aria-valuetext={`${attach.attach_ball_intensity.toFixed(1)}×`}
+                  onChange={(e) => updateAttach({
+                    attach_ball_intensity: Number(e.target.value),
+                  })}
+                  style={{
+                    width: '100%', marginTop: 6, cursor: 'pointer',
+                    accentColor: 'var(--nf-accent)',
+                  }}
+                />
+                <span className="nf-setting-desc">{t('settings.attachBallIntensityDesc')}</span>
+
+                <label className="nf-setting-toggle" style={{ marginTop: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={attach.attach_ball_glitch}
+                    onChange={(e) => updateAttach({ attach_ball_glitch: e.target.checked })}
+                  />
+                  <span>⚡ {t('settings.attachBallGlitch')}</span>
+                </label>
+                <span className="nf-setting-desc">{t('settings.attachBallGlitchDesc')}</span>
 
                 {packs.length > 0 && (
                   <>

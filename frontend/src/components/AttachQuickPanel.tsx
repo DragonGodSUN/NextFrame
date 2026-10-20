@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ConfigData } from '@nextframe/shared';
 import { getClient } from '../api/client';
+import { BALL_MAX_SIZE, BALL_MIN_SIZE, BALL_SIZE_STEP, clampBallSize } from '../api/ballSize';
 import { comboFromKeydown } from '../api/hotkey';
 import { useApp, useDispatch } from '../context/AppContext';
 import './AttachQuickPanel.css';
@@ -15,9 +16,6 @@ interface Props {
   /** Called after every successful apply so the status bar can refresh. */
   onChanged?: () => void;
 }
-
-/** The three icon diameters both this panel and the ball's wheel offer. */
-const BALL_SIZES = [56, 72, 96] as const;
 
 /**
  * 🪝 挂载运行快捷面板 — popped up straight from the status-bar hook button,
@@ -42,6 +40,9 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
   const [loadError, setLoadError] = useState(false);
   // 开启确认（关闭无需确认）：拨到开先停在 pending，点确认才落库。
   const [enablePending, setEnablePending] = useState(false);
+  // Icon diameter draft: dragging the range thumb updates only this value, so
+  // one gesture results in one PATCH (committed on release / blur / keys).
+  const [sizeDraft, setSizeDraft] = useState<number>(clampBallSize(72));
 
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -92,6 +93,11 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
       .catch(() => { if (!cancelled) setPacks([]); });
     return () => { cancelled = true; };
   }, [open, settings.backendUrl]);
+
+  // Keep the slider draft in sync with the server value (panel open / apply).
+  useEffect(() => {
+    if (cfg) setSizeDraft(clampBallSize(cfg.attach_ball_size));
+  }, [cfg]);
 
   useEffect(() => {
     if (!open) return;
@@ -160,12 +166,13 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
   };
 
   const enabled = !!cfg?.attach_enabled;
-  const activeSize = cfg
-    ? BALL_SIZES.reduce((best, size) =>
-        Math.abs(size - cfg.attach_ball_size) < Math.abs(best - cfg.attach_ball_size)
-          ? size
-          : best)
-    : 44;
+
+  const commitSize = (raw: string) => {
+    if (!cfg) return;
+    const size = clampBallSize(Number(raw));
+    setSizeDraft(size);
+    if (size !== cfg.attach_ball_size) apply({ attach_ball_size: size });
+  };
 
   const handleEnableToggle = (checked: boolean) => {
     if (checked && !enabled) setEnablePending(true);
@@ -296,18 +303,29 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
             </label>
             <span className="nf-setting-desc">{t('settings.attachBallIndependent')}</span>
             <div className="nf-aq-row">
-              <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
-              <div className="nf-aq-seg">
-                {BALL_SIZES.map((s) => (
-                  <button
-                    key={s}
-                    className={activeSize === s ? 'active' : ''}
-                    onClick={() => apply({ attach_ball_size: s })}
-                  >
-                    {t(`settings.attachBallSize${s === 56 ? 'S' : s === 72 ? 'M' : 'L'}`)}
-                  </button>
-                ))}
+              <div className="nf-aq-size-head">
+                <span className="nf-setting-desc">{t('settings.attachBallSize')}</span>
+                <span className="nf-aq-size-value">{sizeDraft} px</span>
               </div>
+              <input
+                type="range"
+                className="nf-aq-range"
+                min={BALL_MIN_SIZE}
+                max={BALL_MAX_SIZE}
+                step={BALL_SIZE_STEP}
+                value={sizeDraft}
+                aria-label={t('settings.attachBallSize')}
+                aria-valuetext={`${sizeDraft} px`}
+                onChange={(e) => setSizeDraft(clampBallSize(Number(e.target.value)))}
+                onPointerUp={(e) => commitSize((e.target as HTMLInputElement).value)}
+                onKeyUp={(e) => {
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+                    'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                    commitSize((e.target as HTMLInputElement).value);
+                  }
+                }}
+                onBlur={(e) => commitSize((e.target as HTMLInputElement).value)}
+              />
             </div>
 
             {/* 动画模组：来自后端注册表，新增模组无需改前端 */}

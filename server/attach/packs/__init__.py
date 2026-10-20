@@ -11,10 +11,12 @@ from dataclasses import dataclass
 
 from .base import BallPack, PackContext, box, circle_box, diamond, points, rotated, tones
 from .fairy import FairyPack
+from .fairy_eye import FairyEyePack
 from .geo_fish import GeoFishPack
 from .orbit import OrbitPack
 
-DEFAULT_PACK_ID = "geo-fish"
+# Fairy Eye is the default launcher face (the geometric fish stays available).
+DEFAULT_PACK_ID = "fairy-eye"
 
 
 @dataclass(frozen=True)
@@ -27,7 +29,8 @@ class PackInfo:
 
 
 _PACKS: dict[str, BallPack] = {
-    pack.id: pack for pack in (GeoFishPack(), OrbitPack(), FairyPack())
+    pack.id: pack
+    for pack in (GeoFishPack(), OrbitPack(), FairyPack(), FairyEyePack())
 }
 
 

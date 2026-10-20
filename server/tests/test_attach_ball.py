@@ -212,10 +212,28 @@ class TestPackRegistry:
         assert pack.id == "fairy"
 
 
+class TestBallSizeRange:
+    """The diameter range is shared by config validation, the wheel/menu
+    presets and the web sliders."""
+
+    def test_expanded_range_and_presets_agree(self) -> None:
+        assert overlay._BALL_MIN_SIZE == 32
+        assert overlay._BALL_MAX_SIZE == 256
+        assert overlay._BALL_SIZE in overlay._BALL_PRESETS
+        for size in overlay._BALL_PRESETS:
+            assert overlay._BALL_MIN_SIZE <= size <= overlay._BALL_MAX_SIZE
+        assert set(overlay._Ball._BALL_SIZE_LABELS) == set(overlay._BALL_PRESETS)
+
+    def test_presets_are_strictly_increasing(self) -> None:
+        presets = overlay._BALL_PRESETS
+        assert list(presets) == sorted(presets)
+        assert len(set(presets)) == len(presets)
+
+
 class TestPackContract:
     """Every registered pack must honour the drawing contract."""
 
-    SIZES = (44, 56, 72, 96, 128)
+    SIZES = (32, 44, 56, 72, 96, 128, 160, 256)
     PHASES = (0.0, 1.1, 3.0, 4.7, 6.1)
 
     @pytest.mark.parametrize("pack_id", pack_ids())
