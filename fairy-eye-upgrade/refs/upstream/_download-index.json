@@ -1,0 +1,77 @@
+{
+  "mascot-animation-speed-control.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-animation-speed-control.js",
+    "size": 5478,
+    "sha": "5aaf5e479cb826d3e97a2dbf33ffcc29bd9fd46b"
+  },
+  "LICENSE": {
+    "path": "LICENSE",
+    "size": 11359,
+    "sha": "6b0b1270ff0ca8f03867efcd09ba6ddb6392b1e1"
+  },
+  "visual-transitions.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/visual-transitions.js",
+    "size": 24246,
+    "sha": "e264842ba2d5f043611b66f6da55436169e90e2b"
+  },
+  "NOTICE": {
+    "path": "NOTICE",
+    "size": 491,
+    "sha": "b081087bd1f0300527c519373b422153a645437f"
+  },
+  "README-upstream.md": {
+    "path": "README.md",
+    "size": 1528,
+    "sha": "ee765cf4377b1f434db1976a0ed6eb92464a2928"
+  },
+  "mascot-style.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-style.js",
+    "size": 14679,
+    "sha": "ae9f3f778a7469d0a7c165e793a64d8409d18d1c"
+  },
+  "mode-theme.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mode-theme.js",
+    "size": 734,
+    "sha": "85c63644965d19d948d9b96631115091765d0ebc"
+  },
+  "constants.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/constants.js",
+    "size": 1228,
+    "sha": "31d887486111a8f1b1a7801438e507d7a7d84b1c"
+  },
+  "mascot-effects-svg.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-effects-svg.js",
+    "size": 4882,
+    "sha": "214a846f425134338c4578b4b62f604414f2dedc"
+  },
+  "THIRD_PARTY_NOTICES.md": {
+    "path": "THIRD_PARTY_NOTICES.md",
+    "size": 1826,
+    "sha": "12601ec3817e8eb282d25a938428b3d9697cf714"
+  },
+  "package.json": {
+    "path": "fairy-visual/dsh-fairy-visual/package.json",
+    "size": 1216,
+    "sha": "b50f05497c68447ad4fffcb3230897a8ac514926"
+  },
+  "mascot-eye-svg.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-eye-svg.js",
+    "size": 9229,
+    "sha": "9536bc07799bdcbdbab451884bbe8c8c0ff42114"
+  },
+  "mascot-motion-clock.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-motion-clock.js",
+    "size": 1462,
+    "sha": "01d4681a27e987f6e3de25bd8c7223625e2f73cb"
+  },
+  "mascot-runtime.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-runtime.js",
+    "size": 33567,
+    "sha": "21c84ac37e7b627d8a30a97d0032e8e9b91ecc8d"
+  },
+  "mascot-geometry.js": {
+    "path": "fairy-visual/dsh-fairy-visual/src/client/mascot-geometry.js",
+    "size": 2419,
+    "sha": "637c1c63784a0af241e71a78d55308acbc271e19"
+  }
+}

@@ -1,0 +1,10 @@
+# 用户投放的参考素材默认不入库（截图 / 录屏 / 官方素材）
+refs/inbox/*
+!refs/inbox/README.md
+
+# 抓帧与实验产物
+tmp/
+out/
+captures/
+*.mp4
+*.webm

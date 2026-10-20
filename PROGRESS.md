@@ -59,7 +59,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；动画强度 / 故障开关已落地，后续可给单个模组加专属参数。
 5. 可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（默认动画包已改为 Fairy 之眼）。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
-7. 「Fairy 之眼」后续可选：改用 Win32 分层窗口做逐像素 alpha（真·半透明光晕）、把 32–40 px 再简化一档。
+7. 「Fairy 之眼」升级：改用 Win32 分层窗口做逐像素 alpha（真·半透明光晕）、把 32–40 px 再简化一档；**准备区已就绪**：`fairy-eye-upgrade/`（上游源码快照 / 现状逐层拆解 / 分层窗口预研 + 可运行 demo / 抓帧工具 / 下回合启动清单），下回合从该目录的 `NEXT-ROUND.md` 开始。
 
 ---
 
