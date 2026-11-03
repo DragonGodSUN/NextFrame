@@ -22,6 +22,8 @@ class FakeOverlay:
         self.ball_pack: str | None = None
         self.ball_intensity: float | None = None
         self.ball_glitch: bool | None = None
+        self.ball_renderer: str | None = None
+        self.ball_glow: float | None = None
         self.attach_enabled: bool | None = None
         self.ball_states: list[str] = []
 
@@ -39,6 +41,7 @@ class FakeOverlay:
         mode: str | None = None, context: str | None = None,
         pack: str | None = None, attach_enabled: bool | None = None,
         intensity: float | None = None, glitch: bool | None = None,
+        renderer: str | None = None, glow: float | None = None,
     ) -> None:
         self.ball_visible = visible
         self.ball_size = size
@@ -47,6 +50,8 @@ class FakeOverlay:
         self.ball_pack = pack
         self.ball_intensity = intensity
         self.ball_glitch = glitch
+        self.ball_renderer = renderer
+        self.ball_glow = glow
         self.attach_enabled = attach_enabled if attach_enabled is not None else self.attach_enabled
 
     def ball_state(self, state: str) -> None:

@@ -60,6 +60,8 @@ interface AttachConfig {
   attach_ball_pack: string;
   attach_ball_intensity: number;
   attach_ball_glitch: boolean;
+  attach_ball_renderer: string;
+  attach_ball_glow: number;
   attach_context: string;
   attach_scrap_enabled: boolean;
   attach_scrap_capacity: number;
@@ -79,6 +81,8 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_ball_pack: 'fairy-eye',
   attach_ball_intensity: 1.0,
   attach_ball_glitch: true,
+  attach_ball_renderer: 'auto',
+  attach_ball_glow: 1.0,
   attach_context: 'selection',
   attach_scrap_enabled: true,
   attach_scrap_capacity: 100,
@@ -140,6 +144,10 @@ export function SettingsPanel({ open, onClose }: Props) {
             resp.config.attach_ball_intensity ?? DEFAULT_ATTACH.attach_ball_intensity,
           attach_ball_glitch:
             resp.config.attach_ball_glitch ?? DEFAULT_ATTACH.attach_ball_glitch,
+          attach_ball_renderer:
+            resp.config.attach_ball_renderer || DEFAULT_ATTACH.attach_ball_renderer,
+          attach_ball_glow:
+            resp.config.attach_ball_glow ?? DEFAULT_ATTACH.attach_ball_glow,
           attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
           attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
           attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
@@ -706,6 +714,54 @@ export function SettingsPanel({ open, onClose }: Props) {
                   <span>⚡ {t('settings.attachBallGlitch')}</span>
                 </label>
                 <span className="nf-setting-desc">{t('settings.attachBallGlitchDesc')}</span>
+
+                <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
+                  {t('settings.attachBallRenderer')}
+                </span>
+                <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                  {(['auto', 'tk'] as const).map((mode, i) => (
+                    <button
+                      key={mode}
+                      className={`nf-mode-btn ${attach.attach_ball_renderer === mode ? 'active' : ''}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        updateAttach({ attach_ball_renderer: mode });
+                      }}
+                      style={{
+                        flex: 1, textAlign: 'center', fontSize: 12,
+                        borderLeft: i > 0 ? 'none' : undefined,
+                        borderRadius: i === 0 ? '4px 0 0 4px' : '0 4px 4px 0',
+                      }}
+                    >
+                      {t(`settings.attachBallRenderer_${mode}`)}
+                    </button>
+                  ))}
+                </div>
+                <span className="nf-setting-desc">{t('settings.attachBallRendererDesc')}</span>
+
+                <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
+                  {t('settings.attachBallGlow')}
+                  <span style={{ marginLeft: 6, color: 'var(--nf-accent)' }}>
+                    {attach.attach_ball_glow.toFixed(1)}×
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={attach.attach_ball_glow}
+                  aria-label={t('settings.attachBallGlow')}
+                  aria-valuetext={`${attach.attach_ball_glow.toFixed(1)}×`}
+                  onChange={(e) => updateAttach({
+                    attach_ball_glow: Number(e.target.value),
+                  })}
+                  style={{
+                    width: '100%', marginTop: 6, cursor: 'pointer',
+                    accentColor: 'var(--nf-accent)',
+                  }}
+                />
+                <span className="nf-setting-desc">{t('settings.attachBallGlowDesc')}</span>
 
                 {packs.length > 0 && (
                   <>

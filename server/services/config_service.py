@@ -37,6 +37,8 @@ NON_LLM_FIELDS = {
     "attach_ball_pack",
     "attach_ball_intensity",
     "attach_ball_glitch",
+    "attach_ball_renderer",
+    "attach_ball_glow",
     "attach_context",
     "attach_scrap_enabled",
     "attach_scrap_capacity",

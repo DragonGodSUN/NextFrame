@@ -40,6 +40,10 @@ export interface ConfigData {
   attach_ball_intensity: number;
   /** Draw fault/glitch effects (threads/blocks, transition bursts). */
   attach_ball_glitch: boolean;
+  /** Icon renderer: "auto" (true-alpha layered window) or "tk" (0.3.7 colour-key). */
+  attach_ball_renderer: string;
+  /** Halo glow strength 0–2× (RGBA renderer; 0 = no glow). */
+  attach_ball_glow: number;
   /** Context source: "selection" (选中文本) or "document" (当前文档全文). */
   attach_context: string;
   /** Scrap bin (废纸篓): unsaved predictions land here instead of vanishing. */

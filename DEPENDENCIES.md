@@ -12,6 +12,8 @@
 #   python-dotenv             .env 环境变量加载
 #   keyboard>=0.13.5          挂载运行：全局热键监听/按键注入
 #   pyperclip>=1.8.0          挂载运行：剪贴板读写
+#   Pillow>=10.0.0            挂载图标 RGBA 渲染（Fairy 之眼真半透明分层窗口，0.3.8+；
+#                             缺失时自动回退 Tk 色键渲染）
 
 # ── Node.js 根级 ──
 # npm install

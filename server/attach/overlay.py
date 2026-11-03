@@ -25,7 +25,9 @@ import time
 from pathlib import Path
 
 from .colors import TRANSPARENT_KEY as _TRANSPARENT_KEY, blend as _blend
+from .layered import LayeredBallWindow, layered_size, layered_windows_supported, margin_px
 from .packs import DEFAULT_PACK_ID, PackContext, available as available_packs, get_pack
+from .render import get_rgba_renderer
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +171,7 @@ class OverlayController:
         mode: str | None = None, context: str | None = None,
         pack: str | None = None, attach_enabled: bool | None = None,
         intensity: float | None = None, glitch: bool | None = None,
+        renderer: str | None = None, glow: float | None = None,
     ) -> None:
         event = {"type": "ball_show" if visible else "ball_hide", "theme": theme}
         if size is not None:
@@ -185,6 +188,10 @@ class OverlayController:
             event["intensity"] = intensity
         if glitch is not None:
             event["glitch"] = glitch
+        if renderer is not None:
+            event["renderer"] = renderer
+        if glow is not None:
+            event["glow"] = glow
         self._queue.put(event)
 
     def ball_state(self, state: str) -> None:
@@ -798,6 +805,14 @@ _BALL_PRESETS = (40, 56, 72, 96, 128, 160, 192, 256)
 _BALL_MIN_SIZE = 32
 _BALL_MAX_SIZE = 256
 _BALL_DRAG_THRESHOLD = 4
+# A1 hybrid (upgrade M2): in "auto" the ball paints through a Win32 layered
+# window (true alpha) while this Tk window stays the input layer. The visual
+# window is larger than the hit window — ``pad`` stage units (of the 160-unit
+# stage) of transparent margin per side host the halo field / pulse overflow.
+_BALL_PAD = 40.0
+# Opaque hit-disc colour for the input layer in RGBA mode. The art covers it
+# entirely, so only the silhouette matters — the lash navy blends in.
+_BALL_HIT_COLOR = "#2b3388"
 # Hover this long before the usage tooltip pops up.
 _BALL_TIP_DELAY_MS = 600
 # The quit double-confirmation popup dismisses itself after this long.
@@ -853,9 +868,11 @@ def _clamp_into_bounds(
 
 
 # ── Launcher animation timing ──────────────────────────────────────────────
-# Blinking: 2 frames with the eye closed, then 70-120 frames open.
-_BALL_BLINK_CLOSED_FRAMES = 2
-_BALL_BLINK_OPEN_FRAMES = (70, 120)
+# Blinking, retuned to the reference (upgrade M3): the eye-flicker runs
+# 155–255 ms at random (3–4 frames at 60 ms) every 1.75–3.6 s (29–60 frames).
+_BALL_BLINK_CLOSED_FRAMES = 3
+_BALL_BLINK_CLOSED_MAX = 4
+_BALL_BLINK_OPEN_FRAMES = (29, 60)
 # Animation cadence — one frame per tick, only while the ball is visible.
 _BALL_ANIM_MS = 60
 
@@ -911,6 +928,12 @@ def _save_card_state(x: int, y: int, w: int, h: int) -> None:
         pass
 
 
+def _normalize_renderer(value) -> str:
+    """Config value → renderer mode; anything unknown reads as "auto"."""
+    mode = str(value or "").strip().lower()
+    return mode if mode in ("auto", "tk") else "auto"
+
+
 class _Ball:
     """Small always-on-top launcher: an animated icon.
 
@@ -961,6 +984,26 @@ class _Ball:
         # Whether 挂载运行 (global hook) is on; the icon itself is independent,
         # and the menu only offers "关闭挂载运行" when there is a hook to close.
         self._attach_enabled = False
+        # Icon renderer: "auto" prefers the true-alpha layered window when the
+        # pack ships an RGBA backend and Windows can host one; "tk" forces the
+        # 0.3.7 colour-key renderer. ``_layered_failed`` latches any setup
+        # failure so a broken path falls back for the session instead of
+        # retrying (and logging) on every frame.
+        self._renderer_mode = "auto"
+        self._layered = None          # LayeredBallWindow | None
+        self._rgba = None             # the pack's RGBA renderer instance
+        self._layered_key = None      # (pack_id, size, glow) the pair was built for
+        self._layered_failed = False
+        # Halo glow strength 0–2× (config attach_ball_glow): scales the
+        # RGBA renderer's background glow field and rim glow. The Tk path
+        # ignores it — there is no alpha to glow with.
+        self._glow = 1.0
+        # Last known top-left of the hit window: geometry() applies lazily,
+        # and the visual window must never lag a frame behind a drag.
+        self._pos = (0, 0)
+        # Whether the Tk canvas currently shows the flat hit disc (RGBA mode)
+        # instead of the colour-key artwork — repaint it only on switches.
+        self._hit_painted = False
         self._tip = None
         self._tip_label = None
         self._tip_after: str | None = None
@@ -1055,6 +1098,10 @@ class _Ball:
             return
         self._size = size
         self.canvas.configure(width=size, height=size)
+        # Resizing a Tk canvas keeps its items: the hit disc would stay at the
+        # old diameter (a stale navy blob through the art's transparent
+        # margin) until something repainted it — force the repaint.
+        self._hit_painted = False
         self._place_clamped()
         self._draw()
         # A visible tooltip shows the diameter; keep it truthful.
@@ -1062,15 +1109,15 @@ class _Ball:
             self._show_tip()
 
     def _draw(self) -> None:
-        """Paint one frame by delegating to the active animation pack.
+        """Paint one frame.
 
-        The ball itself only owns the window, the ticker and the interaction
-        state; the artwork lives behind the standardized ``BallPack``
-        interface (see ``attach.packs``), so swapping packs is a config value.
+        "auto" + an RGBA-capable pack + Windows: the true-alpha frame goes to
+        the layered window and this Tk window keeps only the opaque hit disc.
+        Anything else (mode "tk", non-Windows, no Pillow, a failed layered
+        window, a Tk-only pack) falls back to the 0.3.7 colour-key renderer.
         """
-        self.canvas.delete("all")
         pack = get_pack(self._pack_id)
-        pack.draw(PackContext(
+        ctx = PackContext(
             canvas=self.canvas,
             size=self._size,
             palette=THEMES[self._theme_name],
@@ -1084,7 +1131,114 @@ class _Ball:
             state_age=time.monotonic() - self._busy_changed_at,
             intensity=self._intensity,
             glitch=self._glitch,
-        ))
+        )
+        if self._use_rgba(pack) and self._ensure_layered(pack):
+            image = self._render_rgba_frame(pack, ctx)
+            if image is not None:
+                if not self._hit_painted:
+                    self._draw_hit_shape()
+                    self._hit_painted = True
+                self._push_layered(image)
+                return
+            # The renderer balked (unexpected): latch the fallback instead of
+            # logging a stack trace on every animation frame.
+            self._layered_failed = True
+            self._teardown_layered()
+        self._teardown_layered()
+        self._hit_painted = False
+        self._draw_tk(ctx, pack)
+
+    def _draw_tk(self, ctx: PackContext, pack) -> None:
+        """The 0.3.7 colour-key path: the pack paints straight onto Tk."""
+        self.canvas.delete("all")
+        pack.draw(ctx)
+
+    def _use_rgba(self, pack) -> bool:
+        """True when this frame should go through the layered window."""
+        return (
+            self._renderer_mode == "auto"
+            and not self._layered_failed
+            and layered_windows_supported()
+            and get_rgba_renderer(pack.id) is not None
+        )
+
+    def _ensure_layered(self, pack) -> bool:
+        """Create (or re-create after a pack/size/glow change) the pair."""
+        key = (pack.id, self._size, self._glow)
+        if self._layered is not None and self._layered_key == key:
+            return True
+        self._teardown_layered()
+        try:
+            factory = get_rgba_renderer(pack.id)
+            if factory is None:
+                return False
+            owner = self.win.winfo_id()
+            try:
+                import ctypes
+
+                owner = ctypes.windll.user32.GetParent(owner) or owner
+            except Exception:  # noqa: BLE001 — non-Windows never gets here
+                pass
+            # The renderer draws the stage with the same transparent pad the
+            # visual window shows, so its output IS the window content (same
+            # px-per-stage-unit as the Tk path — only the margin grows).
+            visual = layered_size(self._size, _BALL_PAD)
+            self._rgba = factory(
+                visual, supersample=2, pad=_BALL_PAD, glow=self._glow,
+            )
+            self._layered = LayeredBallWindow(owner, visual, pad=_BALL_PAD)
+            self._layered_key = key
+            m = margin_px(self._size, _BALL_PAD)
+            self._layered.move(self._pos[0] - m, self._pos[1] - m)
+            return True
+        except Exception:  # noqa: BLE001 — any Win32 hiccup → Tk fallback
+            logger.exception("分层窗口创建失败，悬浮球回落 Tk 渲染")
+            self._layered_failed = True
+            self._teardown_layered()
+            return False
+
+    def _teardown_layered(self) -> None:
+        """Drop the visual pair (no-op when already on the Tk path)."""
+        if self._layered is not None:
+            self._layered.close()
+            self._layered = None
+        self._rgba = None
+        self._layered_key = None
+
+    def _render_rgba_frame(self, pack, ctx: PackContext):
+        """PackContext → RGBA image via the pack's bridge; None on failure."""
+        try:
+            return pack.render_rgba(ctx, self._rgba)
+        except Exception:  # noqa: BLE001 — one bad frame must not kill the icon
+            logger.exception("RGBA 渲染失败，悬浮球回落 Tk 渲染")
+            self._layered_failed = True
+            self._teardown_layered()
+            return None
+
+    def _push_layered(self, image) -> None:
+        """Send the frame to the layered window, centred on the hit window."""
+        m = margin_px(self._size, _BALL_PAD)
+        self._layered.push(image, self._pos[0] - m, self._pos[1] - m)
+        self._layered.show()
+
+    def _draw_hit_shape(self) -> None:
+        """The input layer's opaque silhouette for the RGBA path.
+
+        The layered window is click-through, so this disc is what the mouse
+        actually lands on. The artwork hides it completely — only its outline
+        decides where clicks work, matching the colour-key window's behaviour
+        (translucent halo / pulse pixels never captured clicks either). The
+        radius keeps a 5 % margin under the art disc so the pressed zoom
+        (0.965×) never lets the navy backing peek out at the rim.
+        """
+        self.canvas.delete("all")
+        pack = get_pack(self._pack_id)
+        radius = getattr(pack, "hit_radius", 0.5) * 0.95 * self._size
+        self.canvas.create_oval(
+            self._size / 2 - radius, self._size / 2 - radius,
+            self._size / 2 + radius, self._size / 2 + radius,
+            fill=_BALL_HIT_COLOR, outline="",
+        )
 
     # ── Idle animation ───────────────────────────────────────────────────
 
@@ -1122,14 +1276,15 @@ class _Ball:
         self._anim_after = self._root.after(_BALL_ANIM_MS, self._tick)
 
     def _tick_blink(self) -> None:
-        """Blink every few seconds. The interval varies a little so it does
-        not look mechanical."""
+        """Eye flicker: a 3–4 frame wash every 1.75–3.6 s (reference timing)."""
         if self._blinking > 0:
             self._blinking -= 1
             return
         self._blink_in -= 1
         if self._blink_in <= 0:
-            self._blinking = _BALL_BLINK_CLOSED_FRAMES
+            self._blinking = (
+                _BALL_BLINK_CLOSED_FRAMES + (self._blink_seed % 2)
+            )
             low, high = _BALL_BLINK_OPEN_FRAMES
             self._blink_in = low + (self._blink_seed % (high - low))
             self._blink_seed += 17
@@ -1387,7 +1542,11 @@ class _Ball:
             if event.get("context") in self._MENU_CONTEXT_LABELS:
                 self._context = event["context"]
             if event.get("pack"):
-                self._pack_id = get_pack(event["pack"]).id
+                resolved = get_pack(event["pack"]).id
+                if resolved != self._pack_id:
+                    self._pack_id = resolved
+                    # A different pack can have a different click silhouette.
+                    self._hit_painted = False
             if event.get("attach_enabled") is not None:
                 self._attach_enabled = bool(event["attach_enabled"])
             if event.get("intensity") is not None:
@@ -1397,6 +1556,19 @@ class _Ball:
                     self._intensity = 1.0
             if event.get("glitch") is not None:
                 self._glitch = bool(event["glitch"])
+            if event.get("renderer"):
+                normalized = _normalize_renderer(event["renderer"])
+                if normalized != self._renderer_mode:
+                    self._renderer_mode = normalized
+                    # An explicit switch is also a retry for a path that
+                    # failed earlier in this session.
+                    self._layered_failed = False
+                    self._teardown_layered()
+            if event.get("glow") is not None:
+                try:
+                    self._glow = max(0.0, min(2.0, float(event["glow"])))
+                except (TypeError, ValueError):
+                    self._glow = 1.0
             self._draw()
             self._show()
         elif kind == "ball_menu":
@@ -1573,6 +1745,8 @@ class _Ball:
             _prevent_focus(hwnd or self.win.winfo_id())
         self._place_clamped()
         self.win.lift()
+        if self._layered is not None:
+            self._layered.show()
         # The icon only animates while it is on screen.
         self._start_anim()
 
@@ -1580,6 +1754,8 @@ class _Ball:
         self._cancel_tip()
         self._cancel_quit_confirm()
         self._stop_anim()
+        if self._layered is not None:
+            self._layered.hide()
         if self._visible:
             self.win.withdraw()
             self._visible = False
@@ -1590,6 +1766,10 @@ class _Ball:
 
     def _place(self, x: int, y: int) -> None:
         self.win.geometry(f"+{x}+{y}")
+        self._pos = (int(x), int(y))
+        if self._layered is not None:
+            m = margin_px(self._size, _BALL_PAD)
+            self._layered.move(x - m, y - m)
 
     def _place_clamped(self) -> None:
         """Keep the ball on the (virtual) screen after a resolution change etc."""

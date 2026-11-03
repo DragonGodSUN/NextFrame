@@ -77,6 +77,13 @@ class ConfigData(BaseModel):
     # Draw fault/glitch effects (threads / blocks, state-transition bursts).
     # Packs that do not draw faults ignore it; Fairy Eye stops glitching.
     attach_ball_glitch: bool = Field(default=True)
+    # Icon renderer: "auto" (true-alpha Win32 layered window when available)
+    # or "tk" (the 0.3.7 colour-key renderer). Unknown values read as "auto".
+    attach_ball_renderer: str = Field(default="auto")
+    # Halo glow strength (0–2×, default 1×): scales the background glow field
+    # and the rim glow of the RGBA renderer. 0 = no glow at all. The Tk
+    # fallback ignores it (no alpha to glow with).
+    attach_ball_glow: float = Field(default=1.0, ge=0.0, le=2.0)
     # Context source: "selection" (选中文本, default) or "document"
     # (当前文档全文 via Ctrl+A — the selection is collapsed to the doc end
     # afterwards so a stray keystroke cannot wipe it).

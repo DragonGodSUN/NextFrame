@@ -288,6 +288,22 @@ class FairyEyePack:
     id = "fairy-eye"
     label = "Fairy 之眼"
     label_en = "Fairy Eye"
+    # The disc (r=68 + stroke/2 = 68.6 of the 160 stage) is the click target;
+    # the translucent halo / pulse around it stays click-through in RGBA mode.
+    hit_radius = 68.6 / 160.0
+
+    def render_rgba(self, ctx: PackContext, renderer):
+        """True-alpha bridge (upgrade M2): state → the Pillow renderer.
+
+        The Tk ``draw`` above stays as the fallback path; this mapping is the
+        only thing the layered window needs from the pack.
+        """
+        return renderer.render(
+            clock=ctx.clock, busy=ctx.busy, hover=ctx.hover,
+            pressed=ctx.pressed, blinking=ctx.blinking,
+            intensity=ctx.intensity, glitch=ctx.glitch,
+            state_age=ctx.state_age,
+        )
 
     def draw(self, ctx: PackContext) -> None:
         cv = ctx.canvas

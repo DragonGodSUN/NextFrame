@@ -221,6 +221,7 @@ def start(cfg: ConfigData) -> None:
         cfg.attach_ball_enabled, cfg.attach_theme, cfg.attach_ball_size,
         cfg.attach_mode, cfg.attach_context, cfg.attach_ball_pack,
         cfg.attach_enabled, cfg.attach_ball_intensity, cfg.attach_ball_glitch,
+        renderer=cfg.attach_ball_renderer, glow=cfg.attach_ball_glow,
     )
     with _state.lock:
         _state.enabled = cfg.attach_enabled

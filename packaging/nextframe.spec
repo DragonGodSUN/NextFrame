@@ -51,6 +51,15 @@ hiddenimports = [
     # Analysis would otherwise miss them.
     "keyboard",
     "pyperclip",
+    # 挂载图标 RGBA 渲染 (attach.render / attach.layered, 0.3.8+): Pillow
+    # paints the true-alpha Fairy Eye frames pushed through the Win32 layered
+    # window. Analysis does catch the function-level probe, but the runtime
+    # dependency is too easy to lose silently — pin the modules explicitly.
+    "PIL",
+    "PIL.Image",
+    "PIL.ImageChops",
+    "PIL.ImageDraw",
+    "PIL.ImageEnhance",
 ]
 hiddenimports += [
     module

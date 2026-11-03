@@ -13,6 +13,16 @@ Adding a pack
 3. That is all: the right-click menu, the web quick panel (``/api/attach/packs``)
    and the settings picker discover it automatically.
 
+Optional RGBA backend
+---------------------
+A pack *may* also define ``render_rgba(ctx, renderer) -> PIL.Image`` for the
+true-alpha path (``attach.render`` + the Win32 layered window, see
+``attach.layered``). The overlay resolves the backend class by pack id via
+``attach.render.get_rgba_renderer``; packs without an entry keep painting on
+Tk, so the two backends can be adopted one pack at a time. ``hit_radius``
+(normalized 0..1, default 0.5) tells the input layer which silhouette stays
+clickable when the artwork moves to the click-through layered window.
+
 Contract
 --------
 * ``draw`` must not keep state between frames and must not touch tkinter
@@ -65,6 +75,8 @@ class BallPack(Protocol):
     id: str
     label: str
     label_en: str
+    # Normalized click silhouette for the RGBA path (see the module docstring).
+    hit_radius: float = 0.5
 
     def draw(self, ctx: PackContext) -> None:  # pragma: no cover - protocol
         ...
