@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.7 | **更新日期**: 2026-10-20
+**版本**: beta-0.3.8 | **更新日期**: 2026-10-31
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.7）
+### 当前状态（beta-0.3.8）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.7-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步） |
-| 测试 | 后端 353 例、前端 121 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.7-beta-win64/` + 同名 zip（≈23 MB，目录 ≈46 MB），构建于 2026-10-20；已冒烟（`/api/health` 报 `0.3.7-beta`、四个动画包齐全、`/api/quit` 干净退出；`/api/shutdown` 的重启路径也实测拉起新实例） |
-| 本轮改动 | 「Fairy 之眼」动画包成为**默认动画模组**（按参考 SVG 渲染图逐项校准：线性圆盘渐变 / 旋转睫毛 / 四层呼吸虹膜 / 高光 / 扫描线 / 脉冲环 / threads 与 blocks 故障 / 思考与安抚眼形）；新增**动画强度 0.4×–1.6×**与**显示故障特效**开关；图标直径扩大到 **32–256 px**（滑杆 + 八档预设）；`PackContext` 新增 `clock` / `state_age` / `intensity` / `glitch`；`assets/fairy-eye/` 提供真实渲染预览与参考并排对比 |
+| 版本 | `0.3.8-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步） |
+| 测试 | 后端 405 例、前端 121 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.8-beta-win64/` + 同名 zip（≈30 MB，目录 ≈60 MB），构建于 2026-10-31；已冒烟（`/api/health` 报 `0.3.8-beta`、`_internal/PIL` 完整、四个动画包齐全、`attach_ball_renderer=auto` 默认生效、`/api/quit` 干净退出） |
+| 本轮改动 | 「Fairy 之眼」升级到**真半透明渲染**（Fairy-DSH 升级准备区 M1–M4 全程）：Pillow RGBA 渲染器（`server/attach/render/`）逐像素 alpha 复刻上游 SVG——斜向渐变圆盘、三个径向渐变光晕、平滑背景辉光场、2.78× 五层脉冲、真实 clip-path 眼睑、逐行位移 threads / 五切片 blocks、真 alpha 眨眼 wash；Win32 分层窗口（`server/attach/layered.py`）+ A1 混合（Tk 窗口保留为不透明命中盘面，分层窗口 `WS_EX_TRANSPARENT` 只管显示，被 Tk 窗口拥有以维持 z-order）；`attach_ball_renderer = auto|tk` 与 `attach_ball_glow = 0–2×` 配置全链路 + 设置面板（渲染方式 / 光晕强度）；失败闩锁自动回退 Tk 渲染；时序对齐上游（眨眼 1.75–3.6s + 155–255ms、故障间隔 2.3/4.6s、threads 幅度按 feTurbulence 典型值）；32–40px 简化档（无光晕场/脉冲/扫描线）；渲染器接口覆盖全部 4 个动画包（`render.get_rgba_renderer` + `pack.render_rgba`，其余 3 包暂走 Tk） |
 
 ### 常用命令
 
@@ -50,6 +50,25 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 18. **动画参数走同一条热重载链路**：`attach_ball_intensity` / `attach_ball_glitch` 写在 `ConfigData` → `config_service.NON_LLM_FIELDS` 持久化 → `worker.start` 把值传给 `overlay.set_ball` → `_Ball` 存字段并在 `_draw` 里放进 `PackContext`。强度在 `_tick` 里同时乘 `phase` 步进与 `_anim_clock` 增量（所有周期一起变快/变慢），故障开关只在支持故障的模组里生效；新增参数照这条链路接即可，不要绕过 `PackContext`。
 19. **默认模组由注册表决定**：`attach.packs.DEFAULT_PACK_ID`（当前 `fairy-eye`）与 `ConfigData.attach_ball_pack` 默认值必须一致，前端 `DEFAULT_ATTACH.attach_ball_pack` 也要同步；老配置里保存过 `geo-fish` 的用户不会被迁移，仍按已保存值启动。
 20. **版本号四处同步**：`package.json` / `package-lock.json`（顶层与 `packages[""]` 各一处）/ `server/main.py` 的 `VERSION` / `frontend/src/components/StatusBar.tsx` 的状态栏文本；`build-release.ps1` 只从 `package.json` 读版本，文件夹名与「使用说明.txt」里的版本都跟它走。
+21. **RGBA 路径上 `ImageDraw` 的 fill/outline 是「替换」不是「合成」**：直接在半透明成品上画
+    wash/描边会把 alpha 一并替换（眨眼 wash 曾把整盘 alpha 255 → 7，图标变暗环）。凡是要
+    「叠一层半透明效果」，先画到独立图层再 `alpha_composite`（见 `fairy_eye_rgba.render` 的
+    flicker / contact-rim 写法）。`test_fairy_eye_rgba.py` 有回归测试。
+22. **ctypes 调 user32/gdi32 必须声明 argtypes/restype**：64 位 HWND/HDC/HINSTANCE 会溢出
+    ctypes 默认的 c_int（`OverflowError: int too long to convert`）。`layered.py` 的
+    `LayeredBallWindow.__init__` 里有整套声明可抄。
+23. **agent/CI shell 的桌面与真实桌面不是同一个**：`IsWindowVisible=True` + `GetWindowRect`
+    正确 ≠ 抓图能看到窗口（本会话用纯红窗口验证过抓图 0 命中）。窗口类代码的自动化验证走
+    API/几何/回退逻辑断言；**视觉取证必须在用户的交互式会话跑**
+    `fairy-eye-upgrade/tools/live_rgba_ball.py`。
+24. **实窗冒烟与 pytest 不要同进程链运行**：一次 `live_rgba_ball.py && pytest` 曾出现 42 例
+    瞬态失败（窗口销毁期资源竞争），单独重跑全绿。发版冒烟照老流程隔离 `NEXTFRAME_HOME`。
+25. **Tk canvas `configure(width=…)` 不会清空画布项**：所有「输入层命中盘面」这类
+    once-painted 图元，在尺寸/包变化时必须显式失效重画（`_hit_painted` 闩锁只该在
+    真正重画后置 True）。
+26. **长文档做多次锚点字符串手术时，每次写入后立刻校验完整性**（行数/章节锚点），
+    并在动手前留 `git show HEAD:file` 底稿——本轮 PROGRESS.md 曾在一次编辑后被截断，
+    靠 git 原稿重放全部编辑恢复。
 
 ### 下一步（建议优先级）
 
@@ -59,9 +78,29 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；动画强度 / 故障开关已落地，后续可给单个模组加专属参数。
 5. 可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（默认动画包已改为 Fairy 之眼）。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
-7. 「Fairy 之眼」升级：改用 Win32 分层窗口做逐像素 alpha（真·半透明光晕）、把 32–40 px 再简化一档；**准备区已就绪**：`fairy-eye-upgrade/`（上游源码快照 / 现状逐层拆解 / 分层窗口预研 + 可运行 demo / 抓帧工具 / 下回合启动清单），下回合从该目录的 `NEXT-ROUND.md` 开始。
+7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
 
 ---
+
+## beta-0.3.8：Fairy 之眼真半透明渲染（分层窗口）
+
+| 项 | 说明 |
+|----|------|
+| 渲染后端 | 新增 `server/attach/render/`（`get_rgba_renderer(pack_id)` 注册表 + `FairyEyeRenderer`）：Pillow 直绘 RGBA，几何/配色/时序全部取自上游源码快照（`fairy-eye-upgrade/refs/upstream/`），不再是 Tk 近似 |
+| 分层窗口 | 新增 `server/attach/layered.py::LayeredBallWindow`：`WS_EX_LAYERED|TRANSPARENT|TOPMOST|TOOLWINDOW|NOACTIVATE`，`UpdateLayeredWindow` 推帧；被 Tk 命中窗口 `GWL_HWNDPARENT` 拥有；消息由 Tk mainloop 泵（无需独立消息循环） |
+| A1 混合 | Tk 窗口 = 输入层（画不透明命中盘面 `pack.hit_radius`，点击/拖拽/滚轮/菜单/提示全复用）；分层窗口 = 显示层（比命中窗口大 `pad=40` stage 单位，容纳光晕/脉冲溢出，逐帧居中跟随） |
+| 配置 | `attach_ball_renderer`（`auto`|`tk`，默认 auto）与 `attach_ball_glow`（0–2×，默认 1×，0 = 无光晕）双配置全链路（`ConfigData` → `NON_LLM_FIELDS` → `worker.start` → `overlay.set_ball` → `_Ball`），热重载；设置面板挂载区新增「图标渲染方式」分段按钮与「光晕强度」滑杆（中英文 i18n） |
+| 回退 | 任何创建/推帧/渲染异常 → `_layered_failed` 闩锁 → 本会话自动走 Tk 渲染（0.3.7 观感），切换配置项会重置闩锁；非 Windows / 无 Pillow 天然回退 |
+| 接口抽象 | `BallPack` 协议新增可选 `render_rgba(ctx, renderer)` 与 `hit_radius`（文档见 `packs/base.py`）；geo-fish / orbit / fairy 未注册 RGBA 后端，自动走 Tk——日后补 Pillow 实现即可接入分层窗口 |
+| 时序对齐 | 眨眼 1.75–3.6 s 随机 + 155–255 ms 时长（原 4.2–7.2 s / 120 ms）；steady 故障 2.3 s 窗口哈希调度（禁止连续跳过 → 间隔恰 2.3/4.6 s，均值同上游 uniform 2.3–4.6）；threads 位移峰值 ±scale/4（feTurbulence 分形噪声典型偏离 ~±0.2，不是理论满幅 ±0.5）；状态切换两段式 0.376 s |
+| 小尺寸 | 32–40 px（stage px<44）：无光晕场/脉冲/扫描线；<56 px：无脉冲（与 Tk 分档一致）；分层模式下按「圆盘等效像素」判档，不受 pad 放大影响 |
+| 性能 | 2× 超采样：32 px 1.3 ms、96 px 5.7、160 px 14.1、256 px 39 ms/帧（预算 60 ms）；发行包 +7 MB（Pillow） |
+| 首轮反馈 | 用户实机反馈两项，当轮修复：① **改尺寸后命中盘面不重画**——Tk canvas resize 保留旧项，输入层的深色命中盘残留旧直径；`_apply_size` 现强制 `_hit_painted=False`，且命中盘半径内收 5%（按压缩放 0.965 不再露边）；换动画包也会重置（不同 `hit_radius`）。② **背景光晕去虚线**——上游发丝线场在暗桌面读作断裂虚线，改为同衰减轮廓的平滑径向渐变（`_HALO_FADE_STOPS`），回归测试断言同半径等 alpha |
+| 光晕可调 | 二轮反馈「让光晕可调」：`attach_ball_glow`（0–2×，默认 1×）烘焙进渲染器两个静态光晕层（背景辉光场 + 盘缘光环，构建期 alpha 缩放），渲染器缓存键 `(pack, size, glow)` 变化即重建；脉冲环属动画不受它影响（归 `attach_ball_intensity`）；档位对比图 `fairy-eye-upgrade/refs/visual/glow-levels.png` |
+| 脉冲裁切 | 三轮反馈「闪烁时蓝色的外环会消失一部分」：脉冲环扩张到视觉窗口外被硬切成碎弧。修复：扩张上限收敛到窗口内 `cap=(80+pad−4)/52`，环到位后随透明度关键帧就地消散（pad=40 时上限 2.23×，冻结段 ≤13% 透明度不可见；pad=0 与旧 Tk 上限行为一致）；`test_pulse_ring_never_pokes_past_the_window` 用 getbbox 断言整环在窗内 |
+| 网格覆盖 | 四轮反馈（用户录屏）：「闪烁时蓝色的外环会消失一部分」真因不是脉冲——threads 的 MESH 网格按裸 160 舞台铺格子，pad=40 的应用画布（−40..200）只有左 2/3 被覆盖，未覆盖区域每次 threads 爆发整体变透明（圆盘右/下整块消失露出背景）；离线抓帧全是 pad=0 所以一直没暴露。修复：网格跨度改为 `_STAGE + 2·pad` 全覆盖；回归 `test_threads_burst_does_not_wipe_the_canvas`（爆发帧不透明像素 ≥ idle 的 90%）。钉子：**凡按舞台尺寸建网格/蒙版的代码必须带 pad** |
+| 测试 | 后端 405 例全绿（新增 52：RGBA 渲染器 36 + layered 管道 16，含 alpha 合成回归、回退闩锁、`_use_rgba` 矩阵、调度间隔带、小尺寸分档、光晕径向平滑、glow 缩放/边界/缓存重建、命中盘重画）；前端 121 例 + `tsc -b` 0 错误 |
+| 资产 | `fairy-eye-upgrade/refs/visual/`：`rgba-m1-vs-reference.png`（对 resvg 基准并排）、`before-after-0.3.8.png`（0.3.7 Tk vs 0.3.8 八状态）、`glow-levels.png`（0–2× 档位）、`rgba-m1-states.png`/`rgba-m4-states.png`；工具 `tools/capture_rgba_frame.py`（离线抓帧）与 `tools/live_rgba_ball.py`（实机目检） |
 
 ## beta-0.3.7：Fairy 之眼默认模组 + 动画参数
 
@@ -753,6 +792,6 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | API 端点 | 44 个 |
 | 前端组件 | 17 个（另含 10 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 474 个（后端 353 / 前端 121） |
+| 测试用例 | 528 个（后端 407 / 前端 121） |
 | 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |
