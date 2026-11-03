@@ -300,6 +300,108 @@ describe('useHintGeneration: debounce / loading guard', () => {
   });
 });
 
+// ── Hint context cap (hintContextLimit) ──
+
+describe('useHintGeneration: hint context cap', () => {
+  const OVER_TEXT = '前'.repeat(600); // no sentence enders → hard cut when truncating
+
+  function overLimitFetchMock() {
+    return mockFetchResponse({
+      hint_text: '续写内容',
+      reasoning_text: '',
+      tokens_used: 10,
+      cache_hit_tokens: 0,
+      cache_miss_tokens: 0,
+    });
+  }
+
+  it('warns (no backend call) when context exceeds the cap', async () => {
+    const editor = mockEditor({ editorText: OVER_TEXT });
+    (globalThis as any).fetch = overLimitFetchMock();
+    const { wrapper } = makeWrapperWithSettings({ hintContextLimit: 500 });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'hint' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+
+    expect(result.current.contextWarning).toEqual({ actual: 600, limit: 500 });
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
+  });
+
+  it('resolve(truncate) sends a boundary-aligned context within the cap', async () => {
+    const editor = mockEditor({ editorText: OVER_TEXT });
+    const fetchMock = overLimitFetchMock();
+    (globalThis as any).fetch = fetchMock;
+    const { wrapper } = makeWrapperWithSettings({ hintContextLimit: 500 });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'hint' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await act(async () => { result.current.resolveContextWarning('truncate'); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.context.length).toBe(500); // hard cut: no boundary in the window
+    expect(result.current.contextWarning).toBeNull();
+  });
+
+  it('resolve(full) sends the entire context', async () => {
+    const editor = mockEditor({ editorText: OVER_TEXT });
+    const fetchMock = overLimitFetchMock();
+    (globalThis as any).fetch = fetchMock;
+    const { wrapper } = makeWrapperWithSettings({ hintContextLimit: 500 });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'hint' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await act(async () => { result.current.resolveContextWarning('full'); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.context.length).toBe(600);
+  });
+
+  it('resolve(cancel) aborts without a backend call', async () => {
+    const editor = mockEditor({ editorText: OVER_TEXT });
+    (globalThis as any).fetch = overLimitFetchMock();
+    const { wrapper } = makeWrapperWithSettings({ hintContextLimit: 500 });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'hint' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await act(async () => { result.current.resolveContextWarning('cancel'); });
+
+    expect((globalThis as any).fetch).not.toHaveBeenCalled();
+    expect(result.current.contextWarning).toBeNull();
+  });
+
+  it('does not warn when the context is within the cap', async () => {
+    const editor = mockEditor({ editorText: '一段足够长的上下文文字' });
+    const fetchMock = overLimitFetchMock();
+    (globalThis as any).fetch = fetchMock;
+    const { wrapper } = makeWrapperWithSettings({ hintContextLimit: 500 });
+    const { result } = renderHook(
+      ({ mode }: any) => useHintGeneration(editor, () => Promise.resolve(true), mode),
+      { wrapper, initialProps: { mode: 'hint' as EditorMode } },
+    );
+
+    await act(async () => { await result.current.trigger(); });
+    await waitFor(() => expect(result.current.hintLoading).toBe(false));
+
+    expect(result.current.contextWarning).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 // ── dismissHint ──
 
 describe('useHintGeneration: dismissHint', () => {

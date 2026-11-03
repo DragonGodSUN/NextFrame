@@ -9,6 +9,7 @@ import { useAutoPersist } from './hooks/useAutoPersist';
 import { useShortcuts } from './hooks/useShortcuts';
 import { loadProjectConfig, touchProject, getRecentProjects } from './api/projectStore';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ContextLimitModal } from './components/ContextLimitModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { WritingSetupPanel } from './components/WritingSetupPanel';
 import { StatusBar } from './components/StatusBar';
@@ -89,6 +90,7 @@ function App() {
       cfg.backupCount !== settings.backupCount ||
       cfg.memoryContextMode !== settings.memoryContextMode ||
       cfg.memoryStartChapter !== settings.memoryStartChapter ||
+      cfg.hintContextLimit !== settings.hintContextLimit ||
       cfg.setupPrefixHint !== settings.setupPrefixHint ||
       cfg.setupPrefixMemory !== settings.setupPrefixMemory ||
       cfg.setupPrefixDraft !== settings.setupPrefixDraft
@@ -104,6 +106,7 @@ function App() {
           backupCount: cfg.backupCount,
           memoryContextMode: cfg.memoryContextMode,
           memoryStartChapter: cfg.memoryStartChapter,
+          hintContextLimit: cfg.hintContextLimit,
           setupPrefixHint: cfg.setupPrefixHint,
           setupPrefixMemory: cfg.setupPrefixMemory,
           setupPrefixDraft: cfg.setupPrefixDraft,
@@ -225,6 +228,10 @@ function App() {
       )}
 
       <ConfirmModal />
+      <ContextLimitModal
+        warning={hint.contextWarning}
+        onResolve={hint.resolveContextWarning}
+      />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />

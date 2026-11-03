@@ -63,7 +63,12 @@
     "noContent": "模型未返回内容",
     "timeout": "生成超时，请重试",
     "error": "生成失败",
-    "empty": "请先写一些内容，再按 F2 获取续写提示"
+    "empty": "请先写一些内容，再按 F2 获取续写提示",
+    "overLimitTitle": "前文超出上限",
+    "overLimitBody": "续写前文共 {{actual}} 字，超过设定上限 {{limit}} 字。",
+    "overLimitHint": "发送全部可保证续写衔接前文，且前缀稳定命中缓存；截断则按句子边界对齐，只保留最近 {{limit}} 字。",
+    "overLimitFull": "仍发送全部",
+    "overLimitTruncate": "截断至 {{limit}} 字发送"
   },
   "guideCard": {
     "title": "写作指导",
@@ -158,6 +163,9 @@
     "tempSlight": "略有变化",
     "tempCreative": "创意发散",
     "tempWild": "狂野随机",
+    "hintContextLimit": "提示前文上限（字）",
+    "hintContextAll": "全部前文",
+    "hintContextLimitDesc": "0 = 全部前文（推荐：前缀一致，缓存命中率最高）。超过上限时会先预警，确认后才发送。",
     "confirmBeforeDraft": "草稿生成前进行确认",
     "setupTitle": "写作设定",
     "setupActive": "已启用",

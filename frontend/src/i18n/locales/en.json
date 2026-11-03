@@ -63,7 +63,12 @@
     "noContent": "No content returned",
     "timeout": "Generation timed out, please retry",
     "error": "Generation failed",
-    "empty": "Please write something first, then press F2 for a hint"
+    "empty": "Please write something first, then press F2 for a hint",
+    "overLimitTitle": "Context exceeds the cap",
+    "overLimitBody": "The preceding text is {{actual}} chars, over the configured cap of {{limit}}.",
+    "overLimitHint": "Sending all keeps the continuation anchored to the full context with a cache-friendly stable prefix; truncating keeps only the most recent {{limit}} chars, aligned to a sentence boundary.",
+    "overLimitFull": "Send all anyway",
+    "overLimitTruncate": "Truncate to {{limit}} chars"
   },
   "guideCard": {
     "title": "Writing Guidance",
@@ -158,6 +163,9 @@
     "tempSlight": "Slight Variation",
     "tempCreative": "Creative",
     "tempWild": "Wild",
+    "hintContextLimit": "Hint context cap (chars)",
+    "hintContextAll": "All preceding text",
+    "hintContextLimitDesc": "0 = all preceding text (recommended: stable prefix, best cache hits). A warning asks for confirmation before sending when over the cap.",
     "confirmBeforeDraft": "Confirm before draft generation",
     "setupTitle": "Writing Setup",
     "setupActive": "active",

@@ -30,6 +30,8 @@ export interface ProjectConfig {
   backupCount: number;
   memoryContextMode: 'end' | 'cursor';
   memoryStartChapter: number;
+  /** Hint-mode preceding-text cap in chars (0 = all preceding text). */
+  hintContextLimit: number;
   setupPrefixHint: boolean;
   setupPrefixMemory: boolean;
   setupPrefixDraft: boolean;
@@ -65,6 +67,7 @@ const DEFAULT_PROJECT: Omit<ProjectConfig, 'lastOpened'> = {
   backupCount: 10,
   memoryContextMode: 'end',
   memoryStartChapter: 1,
+  hintContextLimit: 0,
   setupPrefixHint: false,
   setupPrefixMemory: true,
   setupPrefixDraft: true,
@@ -83,6 +86,7 @@ function normalizeProjectConfig(existing: any): ProjectConfig {
     backupCount: existing?.backupCount ?? DEFAULT_PROJECT.backupCount,
     memoryContextMode: mode === 'cursor' || mode === 'end' ? mode : DEFAULT_PROJECT.memoryContextMode,
     memoryStartChapter: existing?.memoryStartChapter ?? DEFAULT_PROJECT.memoryStartChapter,
+    hintContextLimit: existing?.hintContextLimit ?? DEFAULT_PROJECT.hintContextLimit,
     setupPrefixHint: existing?.setupPrefixHint ?? DEFAULT_PROJECT.setupPrefixHint,
     setupPrefixMemory: existing?.setupPrefixMemory ?? DEFAULT_PROJECT.setupPrefixMemory,
     setupPrefixDraft: existing?.setupPrefixDraft ?? DEFAULT_PROJECT.setupPrefixDraft,

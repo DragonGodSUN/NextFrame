@@ -79,22 +79,19 @@ def _build_memory_context(
     actual_count = len(selected)
 
     parts = []
-    for ch in selected:
+    last = len(selected) - 1
+    for i, ch in enumerate(selected):
         text = Path(ch.path).read_text(encoding="utf-8")
+        # Truncate the current chapter's own text at the cursor BEFORE
+        # joining. Never guess the chapter boundary with rfind on the
+        # joined string — an in-chapter '---' scene break would be taken
+        # for the separator, dropping the front of the current chapter
+        # and cutting the tail at the wrong offset.
+        if i == last and cursor_char_position is not None and cursor_char_position > 0:
+            text = text[:cursor_char_position]
         parts.append(f"# {ch.name}\n\n{text}")
 
     context = "\n\n---\n\n".join(parts)
-
-    # Truncate current (last) chapter at cursor position if specified
-    if cursor_char_position is not None and cursor_char_position > 0:
-        # Find the last chapter separator and truncate
-        sep = "\n\n---\n\n"
-        sep_idx = context.rfind(sep)
-        if sep_idx >= 0:
-            before = context[:sep_idx + len(sep)]
-            last_chapter = context[sep_idx + len(sep):]
-            last_chapter = last_chapter[:cursor_char_position]
-            context = before + last_chapter
 
     # Prepend the project setup (characters/style/world) as a stable prefix.
     # Done after cursor truncation so the setup is never partially cut, and
@@ -140,7 +137,6 @@ async def memory_hint(request: MemoryHintRequest):
             reasoning_effort=cfg.reasoning_effort,
             llm_max_tokens=cfg.llm_max_tokens,
             lang=request.lang,
-            skip_trim=True,
             prompt_key=key,
             prompt_kwargs={"chapters": chapters_used},
         )
@@ -231,7 +227,6 @@ async def guidance_memory(request: MemoryHintRequest):
             reasoning_effort=cfg.reasoning_effort,
             llm_max_tokens=cfg.llm_max_tokens,
             lang=request.lang,
-            skip_trim=True,
             prompt_key=key,
             prompt_kwargs={"chapters": chapters_used},
         )

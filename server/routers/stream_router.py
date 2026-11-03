@@ -142,11 +142,13 @@ async def hint_stream(request: HintRequest):
     if not request.context.strip():
         raise HTTPException(status_code=400, detail="No context provided")
 
-    context_trimmed = request.context[-4000:] if len(request.context) > 4000 else request.context
+    # Same order as the non-stream /hint endpoint: settings prefix first,
+    # full context as-is (the frontend owns the preceding-text cap).
+    context = request.context
     if request.use_setup_prefix and request.folder_path:
         prefix = build_settings_prefix(load_settings(request.folder_path))
         if prefix:
-            context_trimmed = prefix + context_trimmed
+            context = prefix + context
     client = LLMClient(cfg)
     wc = request.hint_word_count
     hint_prompt = get_prompt(request.lang, "hint_thinking" if cfg.thinking_enabled else "hint", words=wc)
@@ -154,7 +156,7 @@ async def hint_stream(request: HintRequest):
 
     async def event_stream():
         async for frame in _forward_chunks(
-            client, system=hint_prompt, user=context_trimmed,
+            client, system=hint_prompt, user=context,
             max_tokens=max_out, temperature=request.temperature, timeout=None,
         ):
             yield frame
@@ -207,11 +209,13 @@ async def guidance_stream(request: HintRequest):
     if not request.context.strip():
         raise HTTPException(status_code=400, detail="No context provided")
 
-    context_trimmed = request.context[-4000:] if len(request.context) > 4000 else request.context
+    # Same order as the non-stream /guidance endpoint: settings prefix
+    # first, full context as-is (the frontend owns the preceding-text cap).
+    context = request.context
     if request.use_setup_prefix and request.folder_path:
         prefix = build_settings_prefix(load_settings(request.folder_path))
         if prefix:
-            context_trimmed = prefix + context_trimmed
+            context = prefix + context
     client = LLMClient(cfg)
     wc = request.hint_word_count
     key = "guidance_thinking" if cfg.thinking_enabled else "guidance"
@@ -220,7 +224,7 @@ async def guidance_stream(request: HintRequest):
 
     async def event_stream():
         async for frame in _forward_chunks(
-            client, system=guide_prompt, user=context_trimmed,
+            client, system=guide_prompt, user=context,
             max_tokens=max_out, temperature=request.temperature, timeout=None,
         ):
             yield frame

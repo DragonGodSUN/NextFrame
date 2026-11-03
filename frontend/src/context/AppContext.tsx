@@ -38,6 +38,10 @@ export interface AppSettings {
   memoryContextMode: 'end' | 'cursor';
   /** Which chapter to start context from (1-based, 1 = from beginning) */
   memoryStartChapter: number;
+  /** Hint-mode preceding-text cap in chars (0 = all preceding text, which
+   * keeps the prompt prefix stable for cache hits). Over the cap, a warning
+   * asks for confirmation before sending. */
+  hintContextLimit: number;
   /** Guidance mode context source: 'cursor' (selection/before-cursor) or 'memory' (preceding chapters) */
   guideContextMode: 'cursor' | 'memory';
   /** Inject writing setup before normal hint context. */
@@ -88,6 +92,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backupCount: 10,
   memoryContextMode: 'end',
   memoryStartChapter: 1,
+  hintContextLimit: 0,
   guideContextMode: 'cursor',
   setupPrefixHint: false,
   setupPrefixMemory: true,

@@ -184,6 +184,7 @@ export function SettingsPanel({ open, onClose }: Props) {
         backupCount: local.backupCount,
         memoryContextMode: local.memoryContextMode,
         memoryStartChapter: local.memoryStartChapter,
+        hintContextLimit: local.hintContextLimit,
         setupPrefixHint: local.setupPrefixHint,
         setupPrefixMemory: local.setupPrefixMemory,
         setupPrefixDraft: local.setupPrefixDraft,
@@ -235,6 +236,7 @@ export function SettingsPanel({ open, onClose }: Props) {
       backupCount: cfg.backupCount,
       memoryContextMode: cfg.memoryContextMode,
       memoryStartChapter: cfg.memoryStartChapter,
+      hintContextLimit: cfg.hintContextLimit,
       setupPrefixHint: cfg.setupPrefixHint,
       setupPrefixMemory: cfg.setupPrefixMemory,
       setupPrefixDraft: cfg.setupPrefixDraft,
@@ -358,6 +360,7 @@ export function SettingsPanel({ open, onClose }: Props) {
                       backupCount: cfg.backupCount,
                       memoryContextMode: cfg.memoryContextMode,
                       memoryStartChapter: cfg.memoryStartChapter,
+                      hintContextLimit: cfg.hintContextLimit,
                       setupPrefixHint: cfg.setupPrefixHint,
                       setupPrefixMemory: cfg.setupPrefixMemory,
                       setupPrefixDraft: cfg.setupPrefixDraft,
@@ -410,6 +413,15 @@ export function SettingsPanel({ open, onClose }: Props) {
                     value={local.temperature}
                     onChange={(e) => update({ temperature: Number(e.target.value) })} />
                   <span className="nf-setting-desc">0.0 = {t('settings.tempConservative')} ｜ 2.0 = {t('settings.tempWild')}</span>
+                </label>
+                <label className="nf-setting-label">
+                  {t('settings.hintContextLimit')}：<strong>
+                    {local.hintContextLimit === 0 ? t('settings.hintContextAll') : local.hintContextLimit.toLocaleString()}
+                  </strong>
+                  <input type="range" min={0} max={20000} step={1000}
+                    value={local.hintContextLimit}
+                    onChange={(e) => update({ hintContextLimit: Number(e.target.value) })} />
+                  <span className="nf-setting-desc">{t('settings.hintContextLimitDesc')}</span>
                 </label>
                 <label className="nf-setting-toggle">
                   <input type="checkbox" checked={local.showConfirm}

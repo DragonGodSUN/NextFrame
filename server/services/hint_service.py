@@ -22,7 +22,6 @@ async def generate_hint(
     reasoning_effort: str = "high",
     llm_max_tokens: int = 2048,
     lang: str = "zh-CN",
-    skip_trim: bool = False,
     prompt_key: str | None = None,
     prompt_kwargs: dict | None = None,
 ) -> dict:
@@ -43,7 +42,6 @@ async def generate_hint(
         hint_word_count=hint_word_count,
         llm_max_tokens=llm_max_tokens,
         lang=lang,
-        skip_trim=skip_trim,
         prompt_key=prompt_key,
         prompt_kwargs=prompt_kwargs,
     )
@@ -58,7 +56,6 @@ async def generate_hint_with_client(
     hint_word_count: int = 100,
     llm_max_tokens: int = 2048,
     lang: str = "zh-CN",
-    skip_trim: bool = False,
     prompt_key: str | None = None,
     prompt_kwargs: dict | None = None,
 ) -> dict:
@@ -75,7 +72,6 @@ async def generate_hint_with_client(
         hint_word_count=hint_word_count,
         llm_max_tokens=llm_max_tokens,
         lang=lang,
-        skip_trim=skip_trim,
         prompt_key=prompt_key,
         prompt_kwargs=prompt_kwargs,
     )
@@ -90,7 +86,6 @@ async def _generate_hint_with_client(
     hint_word_count: int,
     llm_max_tokens: int,
     lang: str,
-    skip_trim: bool,
     prompt_key: str | None,
     prompt_kwargs: dict | None,
 ) -> dict:
@@ -100,23 +95,22 @@ async def _generate_hint_with_client(
         empty_msg = get_prompt(lang, "empty_hint")
         return {"hint_text": empty_msg, "reasoning_text": "", "tokens_used": 0}
 
-    context_trimmed = context if skip_trim else (context[-4000:] if len(context) > 4000 else context)
-
-    # Fixed max_tokens from config. In thinking mode, reasoning consumes
-    # a large portion — multiply to leave room for actual content.
+    # The context is sent as-is: the frontend owns the preceding-text cap
+    # (hintContextLimit) and truncates at a sentence/paragraph boundary
+    # before calling, keeping the prefix stable for prompt-cache hits.
     effective_tokens = llm_max_tokens * 5 if cfg.thinking_enabled else llm_max_tokens
     key = prompt_key or ("hint_thinking" if cfg.thinking_enabled else "hint")
     pk = prompt_kwargs or {}
     system_content = get_prompt(lang, key, words=hint_word_count, **pk)
 
     print(f"[HINT] Request: model={cfg.llm_model}, word_count={hint_word_count}, "
-          f"max_tokens={effective_tokens}, context_len={len(context_trimmed)}, "
+          f"max_tokens={effective_tokens}, context_len={len(context)}, "
           f"temp={temperature}, thinking={cfg.thinking_enabled}")
 
     try:
         resp = await client.complete(
             system=system_content,
-            user=context_trimmed,
+            user=context,
             max_tokens=effective_tokens,
             temperature=temperature,
         )
