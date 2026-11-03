@@ -11,5 +11,10 @@ PyYAML>=6.0.0
 keyboard>=0.13.5
 pyperclip>=1.8.0
 
+# ── 挂载图标 RGBA 渲染 (attach.render): Fairy 之眼分层窗口后端 ──
+# True-alpha halo / pulse / glitch for the launcher icon (Win32 layered window).
+# Windows 发行版运行时依赖；缺失时（其他平台）自动回退 Tk 渲染。
+Pillow>=10.0.0
+
 # ── Test (pip install -r requirements-dev.txt for full dev setup) ──
 # pytest, pytest-asyncio, respx are declared in requirements-dev.txt
