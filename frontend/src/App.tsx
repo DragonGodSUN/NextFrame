@@ -190,8 +190,7 @@ function App() {
                     reasoning={hint.hintReasoning}
                     loading={hint.hintLoading}
                     onDismiss={hint.dismissHint}
-                    cacheHitTokens={hint.cacheHitTokens}
-                    cacheMissTokens={hint.cacheMissTokens}
+                    usage={hint.hintUsage ?? undefined}
                   />
                 ) : (
                   <HintCard
@@ -199,8 +198,7 @@ function App() {
                     reasoning={hint.hintReasoning}
                     loading={hint.hintLoading}
                     onDismiss={hint.dismissHint}
-                    cacheHitTokens={hint.cacheHitTokens}
-                    cacheMissTokens={hint.cacheMissTokens}
+                    usage={hint.hintUsage ?? undefined}
                   />
                 )
               )}

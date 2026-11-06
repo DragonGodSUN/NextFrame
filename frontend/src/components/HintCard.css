@@ -97,8 +97,8 @@
 }
 .nf-reasoning-para:last-child { margin-bottom: 0; }
 
-/* ── Cache indicator ── */
-.nf-hint-cache {
+/* ── Token usage line (input · output · cache-hit) ── */
+.nf-hint-usage {
   font-size: 10px;
   color: var(--nf-text-faint);
   margin-bottom: 4px;
@@ -127,7 +127,7 @@
   animation: nf-hint-float-in 0.18s ease-out;
 }
 .nf-hint-card--float .nf-hint-header,
-.nf-hint-card--float .nf-hint-cache,
+.nf-hint-card--float .nf-hint-usage,
 .nf-hint-card--float .nf-hint-reasoning,
 .nf-hint-card--float .nf-hint-actions {
   flex-shrink: 0;

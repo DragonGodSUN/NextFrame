@@ -62,6 +62,12 @@ def _forward_chunks(client: LLMClient, *, system: str, user: str,
                         "full_text": chunk.full_text,
                         **({"reasoning_text": chunk.full_reasoning}
                            if chunk.full_reasoning else {}),
+                        **({"prompt_tokens": chunk.prompt_tokens}
+                           if chunk.prompt_tokens else {}),
+                        **({"completion_tokens": chunk.completion_tokens}
+                           if chunk.completion_tokens else {}),
+                        **({"tokens_used": chunk.total_tokens}
+                           if chunk.total_tokens else {}),
                         **({"cache_hit_tokens": chunk.cache_hit_tokens}
                            if chunk.cache_hit_tokens else {}),
                         **({"cache_miss_tokens": chunk.cache_miss_tokens}

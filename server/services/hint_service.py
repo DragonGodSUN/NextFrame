@@ -93,7 +93,13 @@ async def _generate_hint_with_client(
         raise RuntimeError("LLM API key is not configured.")
     if len(context.strip()) < 2:
         empty_msg = get_prompt(lang, "empty_hint")
-        return {"hint_text": empty_msg, "reasoning_text": "", "tokens_used": 0}
+        return {
+            "hint_text": empty_msg,
+            "reasoning_text": "",
+            "tokens_used": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+        }
 
     # The context is sent as-is: the frontend owns the preceding-text cap
     # (hintContextLimit) and truncates at a sentence/paragraph boundary
@@ -144,6 +150,8 @@ async def _generate_hint_with_client(
         "hint_text": hint_text or "（模型未返回内容，请检查 LLM 配置或后端日志）",
         "reasoning_text": reasoning_text,
         "tokens_used": resp.tokens_used,
+        "prompt_tokens": resp.prompt_tokens,
+        "completion_tokens": resp.completion_tokens,
         "cache_hit_tokens": resp.cache_hit_tokens,
         "cache_miss_tokens": resp.cache_miss_tokens,
     }

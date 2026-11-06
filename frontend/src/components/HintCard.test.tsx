@@ -9,6 +9,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { HintCard } from './HintCard';
+// Real i18n resources so t() interpolates the usage numbers.
+import '../i18n';
 
 const baseProps = {
   text: '她推开那扇沉重的木门……',
@@ -154,5 +156,28 @@ describe('HintCard floating window', () => {
       vi.useRealTimers();
       window.innerWidth = 1024; window.innerHeight = 768;
     }
+  });
+});
+
+describe('HintCard token usage line', () => {
+  it('shows input, output and cache rate when usage is reported', () => {
+    const { container } = render(
+      <HintCard
+        {...baseProps}
+        usage={{ promptTokens: 1234, completionTokens: 56, cacheHitTokens: 1100, cacheMissTokens: 134 }}
+      />,
+    );
+    const line = container.querySelector('.nf-hint-usage');
+    expect(line).not.toBeNull();
+    // zh-CN resources (test default): 输入 1,234 · 输出 56 · 缓存命中 89%（1,100/1,234）
+    expect(line!.textContent).toContain('输入 1,234');
+    expect(line!.textContent).toContain('输出 56');
+    expect(line!.textContent).toContain('89%');
+    expect(line!.textContent).toContain('1,100/1,234');
+  });
+
+  it('renders nothing when no usage was reported', () => {
+    const { container } = render(<HintCard {...baseProps} />);
+    expect(container.querySelector('.nf-hint-usage')).toBeNull();
   });
 });

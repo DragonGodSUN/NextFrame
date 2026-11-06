@@ -65,6 +65,7 @@ interface AttachConfig {
   attach_context: string;
   attach_scrap_enabled: boolean;
   attach_scrap_capacity: number;
+  attach_context_chars: number;
 }
 
 const DEFAULT_ATTACH: AttachConfig = {
@@ -86,6 +87,7 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_context: 'selection',
   attach_scrap_enabled: true,
   attach_scrap_capacity: 100,
+  attach_context_chars: 0, // 0 = send the full captured prefix
 };
 
 export function SettingsPanel({ open, onClose }: Props) {
@@ -151,6 +153,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           attach_context: resp.config.attach_context || DEFAULT_ATTACH.attach_context,
           attach_scrap_enabled: resp.config.attach_scrap_enabled ?? DEFAULT_ATTACH.attach_scrap_enabled,
           attach_scrap_capacity: resp.config.attach_scrap_capacity ?? DEFAULT_ATTACH.attach_scrap_capacity,
+          attach_context_chars: resp.config.attach_context_chars ?? DEFAULT_ATTACH.attach_context_chars,
         });
       })
       .catch(() => { /* backend may be offline */ })
@@ -988,6 +991,18 @@ export function SettingsPanel({ open, onClose }: Props) {
                     style={{ marginTop: 2, width: 90 }}
                   />
                   <span className="nf-setting-desc">{t('settings.attachCopyDelayDesc')}</span>
+                </label>
+
+                <label className="nf-setting-label" style={{ marginTop: 8 }}>
+                  {t('settings.attachContextChars')}：<strong>
+                    {attach.attach_context_chars === 0
+                      ? t('settings.attachContextAll')
+                      : attach.attach_context_chars.toLocaleString()}
+                  </strong>
+                  <input type="range" min={0} max={20000} step={500}
+                    value={attach.attach_context_chars}
+                    onChange={(e) => updateAttach({ attach_context_chars: Number(e.target.value) })} />
+                  <span className="nf-setting-desc">{t('settings.attachContextCharsDesc')}</span>
                 </label>
 
                 <div className="nf-setting-test-row">

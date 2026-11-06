@@ -49,5 +49,7 @@ class HintResponse(BaseModel):
     hint_text: str = ""
     reasoning_text: str = ""  # DeepSeek chain-of-thought
     tokens_used: int = 0
+    prompt_tokens: int = 0      # context fed to the model
+    completion_tokens: int = 0  # tokens the model generated
     cache_hit_tokens: int = 0   # DeepSeek disk cache hit tokens
     cache_miss_tokens: int = 0  # DeepSeek disk cache miss tokens

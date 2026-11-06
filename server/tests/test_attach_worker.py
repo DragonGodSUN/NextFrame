@@ -102,7 +102,11 @@ def llm(monkeypatch: pytest.MonkeyPatch) -> type[FakeLLMClient]:
     FakeLLMClient.script = [
         LLMChunk(text="夜里"),
         LLMChunk(text="落雨"),
-        LLMChunk(done=True, full_text="夜里落雨", full_reasoning="想想"),
+        LLMChunk(
+            done=True, full_text="夜里落雨", full_reasoning="想想",
+            prompt_tokens=1234, completion_tokens=56,
+            cache_hit_tokens=1100, cache_miss_tokens=134,
+        ),
     ]
     FakeLLMClient.calls = []
     FakeLLMClient.error = None
@@ -145,6 +149,38 @@ class TestHintPipeline:
         reasoning = "".join(e["text"] for e in _events_of_type(overlay, "reasoning"))
         assert reasoning == "想想"
 
+    def test_done_event_carries_token_usage(self, overlay, llm, captured, cfg) -> None:
+        """The terminal chunk's usage must reach the card footer, not be
+        dropped on the floor."""
+        worker._pipeline(cfg, None)
+
+        done = _events_of_type(overlay, "done")[-1]
+        assert done["usage"] == {
+            "prompt_tokens": 1234,
+            "completion_tokens": 56,
+            "cache_hit_tokens": 1100,
+            "cache_miss_tokens": 134,
+        }
+
+    def test_context_cap_cuts_to_the_configured_tail(self, overlay, llm, captured, cfg) -> None:
+        """attach_context_chars > 0 keeps the tail nearest the caret."""
+        captured["text"] = "前文铺垫。" * 30 + "她在门后停了下来"
+        cfg.attach_context_chars = 12
+
+        worker._pipeline(cfg, None)
+
+        full = captured["text"]
+        assert llm.calls[0]["user"] == full[-12:]
+
+    def test_zero_context_cap_sends_everything(self, overlay, llm, captured, cfg) -> None:
+        """The default (0) sends the whole captured prefix — the old
+        hardcoded 4000-char cut is gone."""
+        captured["text"] = "她" * 5000
+
+        worker._pipeline(cfg, None)
+
+        assert llm.calls[0]["user"] == "她" * 5000
+
     def test_hint_prompt_and_budget(self, overlay, llm, captured, cfg) -> None:
         worker._pipeline(cfg, None)
 
@@ -178,13 +214,6 @@ class TestHintPipeline:
         # hint_thinking starts with 根据前文, plain hint does not.
         assert "根据前文" in llm.calls[0]["system"]
         assert llm.calls[0]["max_tokens"] == cfg.llm_max_tokens * 5
-
-    def test_context_trimmed_to_last_4000_chars(self, overlay, llm, captured, cfg) -> None:
-        captured["text"] = "前" * 5000
-
-        worker._pipeline(cfg, None)
-
-        assert len(llm.calls[0]["user"]) == 4000
 
     def test_explicit_context_skips_capture(
         self, overlay, llm, captured, cfg, monkeypatch: pytest.MonkeyPatch

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { splitReasoning } from '../api/hintStore';
 import { useFloatWindow } from '../hooks/useFloatWindow';
+import type { HintUsage } from '../api/stream';
 import './HintCard.css';
 
 interface Props {
@@ -10,17 +11,29 @@ interface Props {
   reasoning?: string;
   loading?: boolean;
   onDismiss: () => void;
-  cacheHitTokens?: number;
-  cacheMissTokens?: number;
+  usage?: HintUsage;
 }
 
-export function HintCard({ text, reasoning, loading, onDismiss, cacheHitTokens, cacheMissTokens }: Props) {
+export function HintCard({ text, reasoning, loading, onDismiss, usage }: Props) {
   const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
   const float = useFloatWindow();
   const paras = reasoning ? splitReasoning(reasoning) : [];
-  const totalPrompt = (cacheHitTokens ?? 0) + (cacheMissTokens ?? 0);
-  const cacheRate = totalPrompt > 0 ? Math.round((cacheHitTokens ?? 0) / totalPrompt * 100) : 0;
+  const promptTotal = (usage?.cacheHitTokens ?? 0) + (usage?.cacheMissTokens ?? 0);
+  const cacheRate = promptTotal > 0 ? Math.round((usage?.cacheHitTokens ?? 0) / promptTotal * 100) : 0;
+  const fmt = (n?: number) => (n ?? 0).toLocaleString();
+  const usageParts: string[] = [];
+  if ((usage?.promptTokens ?? 0) > 0) {
+    usageParts.push(t('hintCard.usageInput', { tokens: fmt(usage?.promptTokens) }));
+  }
+  if ((usage?.completionTokens ?? 0) > 0) {
+    usageParts.push(t('hintCard.usageOutput', { tokens: fmt(usage?.completionTokens) }));
+  }
+  if (promptTotal > 0) {
+    usageParts.push(t('hintCard.usageCache', {
+      rate: cacheRate, hit: fmt(usage?.cacheHitTokens), total: fmt(promptTotal),
+    }));
+  }
 
   const card = (
     <div
@@ -46,9 +59,14 @@ export function HintCard({ text, reasoning, loading, onDismiss, cacheHitTokens, 
           <span className="nf-hint-keys">{t('hintCard.escHint')}</span>
         </span>
       </div>
-      {totalPrompt > 0 && (
-        <div className="nf-hint-cache" title={`DeepSeek disk cache: ${cacheHitTokens} hit + ${cacheMissTokens} miss tokens`}>
-          🗄️ {t('hintCard.cache')}: {cacheRate}% ({cacheHitTokens}/{totalPrompt} tokens)
+      {usageParts.length > 0 && (
+        <div
+          className="nf-hint-usage"
+          title={t('hintCard.usageTitle', {
+            input: fmt(usage?.promptTokens), output: fmt(usage?.completionTokens),
+          })}
+        >
+          📊 {usageParts.join(' · ')}
         </div>
       )}
       <div className="nf-hint-body" tabIndex={-1}>

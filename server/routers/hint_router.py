@@ -145,6 +145,8 @@ async def memory_hint(request: MemoryHintRequest):
             hint_text=result["hint_text"],
             reasoning_text=result.get("reasoning_text", ""),
             tokens_used=result["tokens_used"],
+            prompt_tokens=result.get("prompt_tokens", 0),
+            completion_tokens=result.get("completion_tokens", 0),
             cache_hit_tokens=result.get("cache_hit_tokens", 0),
             cache_miss_tokens=result.get("cache_miss_tokens", 0),
         )
@@ -188,6 +190,8 @@ async def guidance(request: HintRequest):
             hint_text=result["hint_text"],
             reasoning_text=result.get("reasoning_text", ""),
             tokens_used=result["tokens_used"],
+            prompt_tokens=result.get("prompt_tokens", 0),
+            completion_tokens=result.get("completion_tokens", 0),
             cache_hit_tokens=result.get("cache_hit_tokens", 0),
             cache_miss_tokens=result.get("cache_miss_tokens", 0),
         )
@@ -235,6 +239,8 @@ async def guidance_memory(request: MemoryHintRequest):
             hint_text=result["hint_text"],
             reasoning_text=result.get("reasoning_text", ""),
             tokens_used=result["tokens_used"],
+            prompt_tokens=result.get("prompt_tokens", 0),
+            completion_tokens=result.get("completion_tokens", 0),
             cache_hit_tokens=result.get("cache_hit_tokens", 0),
             cache_miss_tokens=result.get("cache_miss_tokens", 0),
         )
@@ -273,6 +279,8 @@ async def hint(request: HintRequest):
             hint_text=result["hint_text"],
             reasoning_text=result.get("reasoning_text", ""),
             tokens_used=result["tokens_used"],
+            prompt_tokens=result.get("prompt_tokens", 0),
+            completion_tokens=result.get("completion_tokens", 0),
             cache_hit_tokens=result.get("cache_hit_tokens", 0),
             cache_miss_tokens=result.get("cache_miss_tokens", 0),
         )

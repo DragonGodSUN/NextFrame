@@ -92,6 +92,11 @@ class ConfigData(BaseModel):
     # here instead of being lost. Capacity prunes oldest records.
     attach_scrap_enabled: bool = Field(default=True)
     attach_scrap_capacity: int = Field(default=100, ge=1, le=1000)
+    # Tail cap (chars) on the context an attach prediction sends to the LLM —
+    # the tail nearest the caret is what the continuation hangs off.
+    # 0 = send the captured prefix in full (default, matching the web side,
+    # whose hintContextLimit is the per-project frontend counterpart).
+    attach_context_chars: int = Field(default=0, ge=0, le=1000000)
 
     @classmethod
     def with_env_key(cls) -> "ConfigData":

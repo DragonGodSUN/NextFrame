@@ -4,13 +4,23 @@
  * Calls onToken for each text delta, onDone when streaming completes.
  * Returns an abort function to cancel the stream.
  */
+
+/** Token usage reported on the stream's terminal frame (all zero when the
+ * provider sent no usage block). */
+export interface HintUsage {
+  promptTokens: number;
+  completionTokens: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+}
+
 export function streamFromBackend(
   url: string,
   body: unknown,
   callbacks: {
     onToken: (text: string, accumulated: string) => void;
     onReasoning?: (reasoning: string, accumulated: string) => void;
-    onDone: (fullText: string, reasoningText?: string, cacheHit?: number, cacheMiss?: number) => void;
+    onDone: (fullText: string, reasoningText?: string, usage?: HintUsage) => void;
     onError: (error: string) => void;
     onSaved?: (filepath: string, filename: string) => void;
   },
@@ -65,8 +75,13 @@ export function streamFromBackend(
           if (data.done) {
             fullText = data.full_text || fullText;
             const reasoningText = data.reasoning_text || fullReasoning;
-            callbacks.onDone(fullText, reasoningText || undefined,
-              data.cache_hit_tokens ?? 0, data.cache_miss_tokens ?? 0);
+            const usage: HintUsage = {
+              promptTokens: data.prompt_tokens ?? 0,
+              completionTokens: data.completion_tokens ?? 0,
+              cacheHitTokens: data.cache_hit_tokens ?? 0,
+              cacheMissTokens: data.cache_miss_tokens ?? 0,
+            };
+            callbacks.onDone(fullText, reasoningText || undefined, usage);
             doneCalled = true;
           } else if (data.saved) {
             callbacks.onSaved?.(data.saved, data.filename || '');

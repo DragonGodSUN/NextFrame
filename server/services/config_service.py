@@ -42,6 +42,7 @@ NON_LLM_FIELDS = {
     "attach_context",
     "attach_scrap_enabled",
     "attach_scrap_capacity",
+    "attach_context_chars",
 }
 
 

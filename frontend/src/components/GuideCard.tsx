@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { splitReasoning, splitSuggestions } from '../api/hintStore';
 import { useFloatWindow } from '../hooks/useFloatWindow';
+import type { HintUsage } from '../api/stream';
 import './HintCard.css';
 import './GuideCard.css';
 
@@ -11,24 +12,36 @@ interface Props {
   reasoning?: string;
   loading?: boolean;
   onDismiss: () => void;
-  cacheHitTokens?: number;
-  cacheMissTokens?: number;
+  usage?: HintUsage;
 }
 
 /**
  * Guidance card — the guide-mode counterpart of HintCard. Renders the
  * streamed text as a numbered suggestion list when the model followed the
  * "1. / 2. / 3." format, falling back to plain text otherwise. Shares the
- * hint card's chrome (reasoning toggle, cache line, non-selectable body).
+ * hint card's chrome (reasoning toggle, token-usage line, non-selectable body).
  */
-export function GuideCard({ text, reasoning, loading, onDismiss, cacheHitTokens, cacheMissTokens }: Props) {
+export function GuideCard({ text, reasoning, loading, onDismiss, usage }: Props) {
   const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
   const float = useFloatWindow();
   const paras = reasoning ? splitReasoning(reasoning) : [];
   const suggestions = text ? splitSuggestions(text) : [];
-  const totalPrompt = (cacheHitTokens ?? 0) + (cacheMissTokens ?? 0);
-  const cacheRate = totalPrompt > 0 ? Math.round((cacheHitTokens ?? 0) / totalPrompt * 100) : 0;
+  const promptTotal = (usage?.cacheHitTokens ?? 0) + (usage?.cacheMissTokens ?? 0);
+  const cacheRate = promptTotal > 0 ? Math.round((usage?.cacheHitTokens ?? 0) / promptTotal * 100) : 0;
+  const fmt = (n?: number) => (n ?? 0).toLocaleString();
+  const usageParts: string[] = [];
+  if ((usage?.promptTokens ?? 0) > 0) {
+    usageParts.push(t('hintCard.usageInput', { tokens: fmt(usage?.promptTokens) }));
+  }
+  if ((usage?.completionTokens ?? 0) > 0) {
+    usageParts.push(t('hintCard.usageOutput', { tokens: fmt(usage?.completionTokens) }));
+  }
+  if (promptTotal > 0) {
+    usageParts.push(t('hintCard.usageCache', {
+      rate: cacheRate, hit: fmt(usage?.cacheHitTokens), total: fmt(promptTotal),
+    }));
+  }
 
   const card = (
     <div
@@ -54,9 +67,14 @@ export function GuideCard({ text, reasoning, loading, onDismiss, cacheHitTokens,
           <span className="nf-hint-keys">{t('hintCard.escHint')}</span>
         </span>
       </div>
-      {totalPrompt > 0 && (
-        <div className="nf-hint-cache" title={`DeepSeek disk cache: ${cacheHitTokens} hit + ${cacheMissTokens} miss tokens`}>
-          🗄️ {t('hintCard.cache')}: {cacheRate}% ({cacheHitTokens}/{totalPrompt} tokens)
+      {usageParts.length > 0 && (
+        <div
+          className="nf-hint-usage"
+          title={t('hintCard.usageTitle', {
+            input: fmt(usage?.promptTokens), output: fmt(usage?.completionTokens),
+          })}
+        >
+          📊 {usageParts.join(' · ')}
         </div>
       )}
       <div className="nf-hint-body nf-guide-body" tabIndex={-1}>

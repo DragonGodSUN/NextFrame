@@ -54,6 +54,8 @@ class LLMResponse:
     reasoning: str = ""               # DeepSeek thinking-mode chain-of-thought
     finish_reason: str = "unknown"
     tokens_used: int = 0
+    prompt_tokens: int = 0            # context fed to the model
+    completion_tokens: int = 0        # tokens the model generated
     cache_hit_tokens: int = 0         # DeepSeek disk cache hit
     cache_miss_tokens: int = 0        # DeepSeek disk cache miss
 
@@ -63,7 +65,7 @@ class LLMChunk:
     """One incremental event from a streaming completion.
 
     `text` / `reasoning` are deltas (the new piece). `usage`, when present,
-    carries the cache snapshot from the final chunk of the stream.
+    carries the token-usage snapshot from the final chunk of the stream.
     """
 
     text: str = ""
@@ -71,6 +73,9 @@ class LLMChunk:
     done: bool = False
     cache_hit_tokens: int = 0
     cache_miss_tokens: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
     # Final assembled text/reasoning, populated only on the terminal chunk.
     full_text: str = ""
     full_reasoning: str = ""
@@ -103,6 +108,11 @@ def _build_payload(
     if thinking_enabled:
         payload["thinking"] = {"type": "enabled"}
         payload["reasoning_effort"] = reasoning_effort
+    if stream:
+        # OpenAI-standard switch for usage on the final chunk. DeepSeek
+        # reports usage regardless, Ollama/Groq accept the field; without
+        # it OpenAI-style providers stream no usage at all.
+        payload["stream_options"] = {"include_usage": True}
     return payload
 
 
@@ -113,16 +123,28 @@ def _headers(api_key: str) -> dict:
     }
 
 
-def _extract_usage(usage: dict | None) -> tuple[int, int, int]:
-    """Pull (total, cache_hit, cache_miss) from a usage block, tolerating
-    providers that omit cache fields (e.g. OpenAI, Ollama)."""
+def _extract_usage(usage: dict | None) -> tuple[int, int, int, int, int]:
+    """Pull (total, cache_hit, cache_miss, prompt, completion) from a usage
+    block, tolerating providers that omit fields (e.g. OpenAI, Ollama).
+
+    Cache fields are normalized across providers: DeepSeek reports
+    ``prompt_cache_hit_tokens`` / ``prompt_cache_miss_tokens`` explicitly,
+    while OpenAI-style providers put ``cached_tokens`` inside
+    ``prompt_tokens_details`` — the miss side is then derived as
+    ``prompt - hit`` so the cache-rate display works for both.
+    """
     if not usage:
-        return 0, 0, 0
-    return (
-        usage.get("total_tokens", 0),
-        usage.get("prompt_cache_hit_tokens", 0),
-        usage.get("prompt_cache_miss_tokens", 0),
+        return 0, 0, 0, 0, 0
+    prompt = usage.get("prompt_tokens", 0)
+    completion = usage.get("completion_tokens", 0)
+    hit = usage.get("prompt_cache_hit_tokens", 0) or (
+        (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
     )
+    miss = usage.get("prompt_cache_miss_tokens", 0) or (
+        max(prompt - hit, 0) if prompt else 0
+    )
+    total = usage.get("total_tokens", 0) or (prompt + completion)
+    return total, hit, miss, prompt, completion
 
 
 class LLMClient:
@@ -190,12 +212,14 @@ class LLMClient:
         if finish == "length":
             logger.warning("LLM hit max_tokens limit (finish_reason=length), output ~%d chars", len(content))
 
-        total, cache_hit, cache_miss = _extract_usage(data.get("usage"))
+        total, cache_hit, cache_miss, prompt, completion = _extract_usage(data.get("usage"))
         return LLMResponse(
             content=content,
             reasoning=reasoning,
             finish_reason=finish,
             tokens_used=total,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
             cache_hit_tokens=cache_hit,
             cache_miss_tokens=cache_miss,
         )
@@ -244,6 +268,9 @@ class LLMClient:
         full_reasoning = ""
         cache_hit = 0
         cache_miss = 0
+        prompt = 0
+        completion = 0
+        total = 0
 
         async with httpx.AsyncClient(timeout=client_timeout) as client:
             async with client.stream(
@@ -283,11 +310,17 @@ class LLMClient:
                         if r:
                             full_reasoning += r
 
-                    total, hit, miss = _extract_usage(chunk.get("usage"))
+                    u_total, hit, miss, ptoks, ctoks = _extract_usage(chunk.get("usage"))
                     if hit:
                         cache_hit = hit
                     if miss:
                         cache_miss = miss
+                    if ptoks:
+                        prompt = ptoks
+                    if ctoks:
+                        completion = ctoks
+                    if u_total:
+                        total = u_total
 
                     # Only yield when there's a delta to show; the final
                     # usage-bearing chunk often has empty deltas and is
@@ -298,11 +331,14 @@ class LLMClient:
                             reasoning=delta.get("reasoning_content", "") if thinking else "",
                         )
 
-        # Terminal event — always emitted once, with full assembly + cache.
+        # Terminal event — always emitted once, with full assembly + usage.
         yield LLMChunk(
             done=True,
             full_text=full_text,
             full_reasoning=full_reasoning,
             cache_hit_tokens=cache_hit,
             cache_miss_tokens=cache_miss,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            total_tokens=total,
         )

@@ -13,7 +13,7 @@
  *
  * Outputs:
  *   - trigger()  : the F2 handler (debounced, guards on loading)
- *   - hintText / hintReasoning / hintLoading / cacheHitTokens / cacheMissTokens
+ *   - hintText / hintReasoning / hintLoading / hintUsage
  *   - dismissHint()
  */
 
@@ -22,8 +22,10 @@ import { useTranslation } from 'react-i18next';
 import { getClient } from '../api/client';
 import { saveHintRemote } from '../api/hintStore';
 import { streamFromBackend } from '../api/stream';
+import type { HintUsage } from '../api/stream';
 import { useApp, useDispatch } from '../context/AppContext';
 import { truncateAtBoundary } from '../utils/contextLimit';
+import type { HintResponse } from '@nextframe/shared';
 import type { UseEditorResult } from './useEditor';
 
 export type EditorMode = 'draft' | 'guide' | 'hint' | 'memory';
@@ -38,13 +40,21 @@ export interface ContextWarning {
 
 export type ContextWarningChoice = 'truncate' | 'full' | 'cancel';
 
+/** Map a non-streaming HintResponse onto the card's usage shape. */
+const usageFromResponse = (resp: HintResponse): HintUsage => ({
+  promptTokens: resp.prompt_tokens ?? 0,
+  completionTokens: resp.completion_tokens ?? 0,
+  cacheHitTokens: resp.cache_hit_tokens ?? 0,
+  cacheMissTokens: resp.cache_miss_tokens ?? 0,
+});
+
 export interface UseHintGenerationResult {
   trigger: () => Promise<void>;
   hintText: string;
   hintReasoning: string;
   hintLoading: boolean;
-  cacheHitTokens: number;
-  cacheMissTokens: number;
+  /** Token usage of the last prediction; null until one reports numbers. */
+  hintUsage: HintUsage | null;
   dismissHint: () => void;
   /** Non-null while the over-limit warning dialog should be shown. */
   contextWarning: ContextWarning | null;
@@ -64,8 +74,7 @@ export function useHintGeneration(
   const [hintText, setHintText] = useState('');
   const [hintReasoning, setHintReasoning] = useState('');
   const [hintLoading, setHintLoading] = useState(false);
-  const [cacheHitTokens, setCacheHitTokens] = useState(0);
-  const [cacheMissTokens, setCacheMissTokens] = useState(0);
+  const [hintUsage, setHintUsage] = useState<HintUsage | null>(null);
   const [contextWarning, setContextWarning] = useState<ContextWarning | null>(null);
 
   const lastF2 = useRef(0);
@@ -102,6 +111,8 @@ export function useHintGeneration(
     setHintLoading(true);
     setHintText('');
     setHintReasoning('');
+    setHintUsage(null);
+    setHintUsage(null);
 
     if (settings.hintStreaming) {
       streamFromBackend(
@@ -123,10 +134,9 @@ export function useHintGeneration(
             setHintReasoning(accumulated);
             setHintLoading(false);
           },
-          onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
+          onDone: (fullText, reasoningText, usage) => {
             setHintLoading(false);
-            setCacheHitTokens(cacheHit ?? 0);
-            setCacheMissTokens(cacheMiss ?? 0);
+            setHintUsage(usage ?? null);
             if (fullText) {
               if (settings.folderPath) {
                 saveHintRemote(settings.backendUrl, settings.folderPath,
@@ -156,8 +166,7 @@ export function useHintGeneration(
       );
       const text = resp.hint_text?.trim();
       const reasoning = resp.reasoning_text?.trim() || '';
-      setCacheHitTokens(resp.cache_hit_tokens ?? 0);
-      setCacheMissTokens(resp.cache_miss_tokens ?? 0);
+      setHintUsage(usageFromResponse(resp));
       if (text) {
         setHintText(text);
         setHintReasoning(reasoning);
@@ -217,6 +226,7 @@ export function useHintGeneration(
     setHintLoading(true);
     setHintText('');
     setHintReasoning('');
+    setHintUsage(null);
 
     const ta = editor.editorRef.current;
     const cursorPos = settings.memoryContextMode === 'cursor' ? (ta?.selectionEnd ?? editor.editorText.length) : null;
@@ -243,10 +253,9 @@ export function useHintGeneration(
             setHintReasoning(accumulated);
             setHintLoading(false);
           },
-          onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
+          onDone: (fullText, reasoningText, usage) => {
             setHintLoading(false);
-            setCacheHitTokens(cacheHit ?? 0);
-            setCacheMissTokens(cacheMiss ?? 0);
+            setHintUsage(usage ?? null);
             if (fullText && settings.folderPath) {
               saveHintRemote(settings.backendUrl, settings.folderPath,
                 editor.currentFile!.name, fullText, 'memory', settings.temperature, reasoningText || '');
@@ -272,8 +281,7 @@ export function useHintGeneration(
       );
       const text = resp.hint_text?.trim();
       const reasoning = resp.reasoning_text?.trim() || '';
-      setCacheHitTokens(resp.cache_hit_tokens ?? 0);
-      setCacheMissTokens(resp.cache_miss_tokens ?? 0);
+      setHintUsage(usageFromResponse(resp));
       if (text) {
         setHintText(text);
         setHintReasoning(reasoning);
@@ -323,6 +331,7 @@ export function useHintGeneration(
     setHintLoading(true);
     setHintText('');
     setHintReasoning('');
+    setHintUsage(null);
 
     const ta = editor.editorRef.current;
     const start = ta?.selectionStart ?? 0;
@@ -348,6 +357,7 @@ export function useHintGeneration(
       setHintLoading(true);
       setHintText('');
       setHintReasoning('');
+      setHintUsage(null);
 
       if (settings.hintStreaming) {
         streamFromBackend(
@@ -380,10 +390,9 @@ export function useHintGeneration(
               setHintReasoning(accumulated);
               setHintLoading(false);
             },
-            onDone: (fullText, reasoningText, cacheHit, cacheMiss) => {
+            onDone: (fullText, reasoningText, usage) => {
               setHintLoading(false);
-              setCacheHitTokens(cacheHit ?? 0);
-              setCacheMissTokens(cacheMiss ?? 0);
+              setHintUsage(usage ?? null);
               if (fullText) {
                 if (settings.folderPath) {
                   saveHintRemote(settings.backendUrl, settings.folderPath,
@@ -417,8 +426,7 @@ export function useHintGeneration(
               );
           const text = resp.hint_text?.trim();
           const reasoning = resp.reasoning_text?.trim() || '';
-          setCacheHitTokens(resp.cache_hit_tokens ?? 0);
-          setCacheMissTokens(resp.cache_miss_tokens ?? 0);
+          setHintUsage(usageFromResponse(resp));
           if (text) {
             setHintText(text);
             setHintReasoning(reasoning);
@@ -521,11 +529,12 @@ export function useHintGeneration(
   const dismissHint = useCallback(() => {
     setHintText('');
     setHintReasoning('');
+    setHintUsage(null);
   }, []);
 
   return {
     trigger, hintText, hintReasoning, hintLoading,
-    cacheHitTokens, cacheMissTokens, dismissHint,
+    hintUsage, dismissHint,
     contextWarning, resolveContextWarning,
   };
 }

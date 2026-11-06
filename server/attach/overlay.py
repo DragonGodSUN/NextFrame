@@ -533,6 +533,7 @@ class _Card:
             self._set_streaming(False)
             if not self._body_streamed:
                 self._append(self._body, event.get("message") or "（模型没有返回内容）")
+            self._show_usage(event.get("usage"))
         elif kind == "error":
             self._set_streaming(False)
             self._body.configure(fg=THEMES[self._theme_name]["error"])
@@ -553,6 +554,32 @@ class _Card:
                     text=f"已存入 _提示记录/{event.get('name', '')}",
                     fg=THEMES[self._theme_name]["ok"],
                 )
+
+    def _show_usage(self, usage: dict | None) -> None:
+        """Append the token-usage summary to the footer. The save note
+        usually landed just before (saved → done), so join with a separator
+        and keep the footer's existing colour; on an empty footer the
+        summary stands alone in faint."""
+        if not usage:
+            return
+        prompt = usage.get("prompt_tokens", 0)
+        completion = usage.get("completion_tokens", 0)
+        hit = usage.get("cache_hit_tokens", 0)
+        miss = usage.get("cache_miss_tokens", 0)
+        parts = []
+        if prompt:
+            parts.append(f"↑{prompt}")
+        if completion:
+            parts.append(f"↓{completion}")
+        total_prompt = hit + miss
+        if total_prompt:
+            parts.append(f"⚡{round(hit / total_prompt * 100)}%")
+        if not parts:
+            return
+        current = self._footer.cget("text")
+        sep = " · " if current else ""
+        fg = self._footer.cget("fg") if current else THEMES[self._theme_name]["faint"]
+        self._footer.configure(text=f"{current}{sep}{' '.join(parts)}", fg=fg)
 
     # ── Card lifecycle ───────────────────────────────────────────────────
 

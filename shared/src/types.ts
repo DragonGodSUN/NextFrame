@@ -50,6 +50,8 @@ export interface ConfigData {
   attach_scrap_enabled: boolean;
   /** Max records kept in the bin; oldest are pruned. */
   attach_scrap_capacity: number;
+  /** Tail cap (chars) on the context sent to the LLM; 0 = send the full prefix. */
+  attach_context_chars: number;
 }
 
 /** One installed launcher animation pack (GET /api/attach/packs). */
@@ -212,6 +214,8 @@ export interface HintResponse {
   hint_text: string;
   reasoning_text: string;
   tokens_used: number;
+  prompt_tokens?: number;      // context fed to the model (0 when unknown)
+  completion_tokens?: number;  // tokens the model generated (0 when unknown)
   cache_hit_tokens: number;
   cache_miss_tokens: number;
 }

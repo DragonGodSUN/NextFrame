@@ -38,8 +38,6 @@ WEB_TRIGGER_WINDOW = 2.0
 # Small pause before the yield check, so a web request fired by the very same
 # F2 press has time to reach the middleware first.
 PRE_CAPTURE_PAUSE = 0.15
-# Attach contexts are trimmed like the streaming endpoints do.
-MAX_CONTEXT_CHARS = 4000
 
 _DEFAULT_HOTKEY = "f2"
 
@@ -411,6 +409,20 @@ def _notify_overlay(event: dict) -> None:
         pass
 
 
+def _usage_from_chunk(chunk) -> dict | None:
+    """Terminal-chunk token usage for the card footer, or None when the
+    provider reported nothing (the footer simply stays without numbers)."""
+    if not (chunk.prompt_tokens or chunk.completion_tokens
+            or chunk.cache_hit_tokens or chunk.cache_miss_tokens):
+        return None
+    return {
+        "prompt_tokens": chunk.prompt_tokens,
+        "completion_tokens": chunk.completion_tokens,
+        "cache_hit_tokens": chunk.cache_hit_tokens,
+        "cache_miss_tokens": chunk.cache_miss_tokens,
+    }
+
+
 # ── The pipeline ─────────────────────────────────────────────────────────────
 
 def _run_pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None:
@@ -478,7 +490,11 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
     if not context:
         _notify_overlay({"type": "notice", "message": "上下文为空", "theme": theme})
         return
-    context = context[-MAX_CONTEXT_CHARS:]
+    # Optional tail cap (attach_context_chars, 0 = full prefix — the default,
+    # matching the web side). The tail nearest the caret is what the
+    # continuation hangs off, hence cutting from the head of the text.
+    if cfg.attach_context_chars > 0:
+        context = context[-cfg.attach_context_chars:]
 
     # ── 3. Prompt, same rules as the streaming endpoints ──
     if not cfg.llm_api_key:
@@ -511,7 +527,7 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
         "context": effective,
     })
 
-    async def _stream() -> tuple[str, str, bool]:
+    async def _stream() -> tuple[str, str, bool, dict | None]:
         full_text = ""
         reasoning_accum = ""
         cancelled = False
@@ -535,7 +551,10 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
                     missing = chunk.full_reasoning[len(reasoning_accum):]
                     if missing:
                         _notify_overlay({"type": "reasoning", "text": missing})
-                    return chunk.full_text, chunk.full_reasoning, False
+                    return (
+                        chunk.full_text, chunk.full_reasoning, False,
+                        _usage_from_chunk(chunk),
+                    )
                 if chunk.text:
                     full_text += chunk.text
                     _notify_overlay({"type": "text", "text": chunk.text})
@@ -549,10 +568,10 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
                     await aclose()
                 except Exception:  # noqa: BLE001 — already finished/closed
                     pass
-        return full_text, reasoning_accum, cancelled
+        return full_text, reasoning_accum, cancelled, None
 
     try:
-        full_text, full_reasoning, cancelled = asyncio.run(_stream())
+        full_text, full_reasoning, cancelled, usage = asyncio.run(_stream())
     except LLMError as exc:
         _notify_overlay({"type": "error", "message": str(exc), "theme": theme})
         return
@@ -567,7 +586,10 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
         return
 
     if not full_text.strip():
-        _notify_overlay({"type": "done", "message": "（模型没有返回内容）", "theme": theme})
+        _notify_overlay({
+            "type": "done", "message": "（模型没有返回内容）", "theme": theme,
+            "usage": usage,
+        })
         return
 
     # ── 5. Where the record goes: project folder → scrap bin → discard ──
@@ -602,4 +624,4 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
     except Exception:  # noqa: BLE001 — saving must not break the display
         logger.exception("挂载运行保存提示记录失败")
 
-    _notify_overlay({"type": "done", "theme": theme})
+    _notify_overlay({"type": "done", "theme": theme, "usage": usage})

@@ -46,6 +46,7 @@ class TestDefaults:
         assert cfg.attach_context == "selection"
         assert cfg.attach_scrap_enabled is True
         assert cfg.attach_scrap_capacity == 100
+        assert cfg.attach_context_chars == 0  # 0 = send the full prefix
 
     def test_attach_fields_persist_in_config_json(self, config_home: Path) -> None:
         cfg = ConfigData(
@@ -65,6 +66,7 @@ class TestDefaults:
             attach_context="cursor",
             attach_scrap_enabled=False,
             attach_scrap_capacity=250,
+            attach_context_chars=8000,
         )
 
         config_service.save_config(cfg)
@@ -86,6 +88,7 @@ class TestDefaults:
         assert loaded.attach_context == "cursor"
         assert loaded.attach_scrap_enabled is False
         assert loaded.attach_scrap_capacity == 250
+        assert loaded.attach_context_chars == 8000
 
     def test_config_json_with_only_attach_fields_loads(self, config_home: Path) -> None:
         """A config.json written by a newer build carries the attach keys;
@@ -114,6 +117,11 @@ class TestDefaults:
             ConfigData(attach_ball_size=31)  # below 32
         with pytest.raises(pydantic.ValidationError):
             ConfigData(attach_ball_size=257)  # above 256
+        with pytest.raises(pydantic.ValidationError):
+            ConfigData(attach_context_chars=-1)  # negative
+        with pytest.raises(pydantic.ValidationError):
+            ConfigData(attach_context_chars=1000001)  # above the sanity ceiling
+        assert ConfigData(attach_context_chars=0).attach_context_chars == 0  # 0 = full prefix
         with pytest.raises(pydantic.ValidationError):
             ConfigData(attach_ball_intensity=0.3)  # below 0.4
         with pytest.raises(pydantic.ValidationError):

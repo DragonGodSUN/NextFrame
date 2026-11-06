@@ -33,7 +33,7 @@ def _cfg(**overrides) -> ConfigData:
 
 
 def _completion(content="hello", reasoning=None, finish="stop",
-                cache_hit=0, cache_miss=0, total=10):
+                cache_hit=0, cache_miss=0, total=10, prompt=0, completion=0):
     """Build a non-streaming chat-completion JSON body."""
     msg = {"content": content}
     if reasoning is not None:
@@ -43,6 +43,10 @@ def _completion(content="hello", reasoning=None, finish="stop",
         usage["prompt_cache_hit_tokens"] = cache_hit
     if cache_miss:
         usage["prompt_cache_miss_tokens"] = cache_miss
+    if prompt:
+        usage["prompt_tokens"] = prompt
+    if completion:
+        usage["completion_tokens"] = completion
     return {
         "choices": [{"message": msg, "finish_reason": finish}],
         "usage": usage,
@@ -84,6 +88,7 @@ class TestComplete:
         assert sent["temperature"] == 0.7
         assert sent["stream"] is False
         assert "thinking" not in sent  # thinking off
+        assert "stream_options" not in sent  # usage switch is streaming-only
 
     @pytest.mark.asyncio
     @respx.mock
@@ -124,13 +129,40 @@ class TestComplete:
     @respx.mock
     async def test_cache_tokens_parsed(self):
         respx.post(LLM_URL).mock(
-            return_value=httpx.Response(200, json=_completion(cache_hit=800, cache_miss=200, total=1000))
+            return_value=httpx.Response(200, json=_completion(
+                cache_hit=800, cache_miss=200, total=1000, prompt=1000, completion=77,
+            ))
         )
         client = LLMClient(_cfg())
         resp = await client.complete(system="s", user="u", max_tokens=10, temperature=1.0)
         assert resp.cache_hit_tokens == 800
         assert resp.cache_miss_tokens == 200
         assert resp.tokens_used == 1000
+        assert resp.prompt_tokens == 1000
+        assert resp.completion_tokens == 77
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_openai_style_cached_tokens_normalized(self):
+        """OpenAI-style providers hide the cache hit inside
+        prompt_tokens_details and never report a miss — derive it."""
+        usage = {
+            "total_tokens": 1100,
+            "prompt_tokens": 1000,
+            "completion_tokens": 100,
+            "prompt_tokens_details": {"cached_tokens": 800},
+        }
+        respx.post(LLM_URL).mock(return_value=httpx.Response(200, json={
+            "choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}],
+            "usage": usage,
+        }))
+        client = LLMClient(_cfg())
+        resp = await client.complete(system="s", user="u", max_tokens=10, temperature=1.0)
+        assert resp.cache_hit_tokens == 800
+        assert resp.cache_miss_tokens == 200  # prompt - hit
+        assert resp.prompt_tokens == 1000
+        assert resp.completion_tokens == 100
+        assert resp.tokens_used == 1100
 
     @pytest.mark.asyncio
     @respx.mock
@@ -251,6 +283,31 @@ class TestStream:
         assert terminal.done is True
         assert terminal.cache_hit_tokens == 500
         assert terminal.cache_miss_tokens == 100
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_stream_captures_prompt_completion_split(self):
+        """The terminal chunk must carry the input/output split (and the
+        payload asks the provider for usage via stream_options)."""
+        chunks = [
+            {"choices": [{"delta": {"content": "x"}}]},
+            {"choices": [{"delta": {}}],
+             "usage": {"prompt_tokens": 1234, "completion_tokens": 56, "total_tokens": 1290}},
+        ]
+        route = respx.post(LLM_URL).mock(
+            return_value=httpx.Response(200, text=_sse_lines(*chunks))
+        )
+        client = LLMClient(_cfg())
+        collected = []
+        async for c in client.stream(system="s", user="u", max_tokens=50, temperature=1.0):
+            collected.append(c)
+
+        sent = json.loads(route.calls[0].request.content)
+        assert sent["stream_options"] == {"include_usage": True}
+        terminal = collected[-1]
+        assert terminal.prompt_tokens == 1234
+        assert terminal.completion_tokens == 56
+        assert terminal.total_tokens == 1290
 
     @pytest.mark.asyncio
     @respx.mock
