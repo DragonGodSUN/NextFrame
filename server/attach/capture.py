@@ -247,6 +247,83 @@ def capture_selection(
     return selected
 
 
+def _plain_copy(copy_delay: float, backend: CaptureBackend) -> str | None:
+    """One sentinel + plain Ctrl+C round-trip — nothing else.
+
+    Unlike capture_selection this sends no select combo and no collapse
+    keystrokes: the foreground selection and the caret must survive
+    untouched, because the cursor-mode flow still needs both for the
+    Ctrl+Shift+Home capture that follows. Returns None when nothing was
+    copied (or only whitespace).
+    """
+    original = ""
+    try:
+        original = backend.read()
+    except Exception:  # noqa: BLE001 — unreadable clipboard must not kill the run
+        original = ""
+    found = ""
+    try:
+        backend.write("")
+        backend.send_copy()
+        time.sleep(copy_delay)
+        found = backend.read()
+        if not found:
+            # Slow editors may still be mid-copy — same retry window as
+            # capture_selection before declaring "nothing was copied".
+            time.sleep(max(copy_delay, 0.3))
+            found = backend.read()
+    except Exception:  # noqa: BLE001
+        found = ""
+    finally:
+        try:
+            backend.write(original)
+        except Exception:  # noqa: BLE001 — restoring is best-effort
+            pass
+    return found if found.strip() else None
+
+
+def _capture_cursor_mode(copy_delay: float, backend: CaptureBackend) -> tuple[str | None, str]:
+    """Cursor mode (光标前): the prefix wins, a real 划线 still wins over it.
+
+    Obsidian and VS Code put the whole CURRENT LINE on the clipboard for a
+    Ctrl+C with no selection, and the collapse-diff cannot unmask that junk
+    when the caret sits at end-of-line: the nudge crosses into the next
+    line, so the two copies differ and the line is mistaken for a real
+    selection ( Reported as: 续写只对上当前段落 ). So both signals are
+    taken while the caret is still where the author left it —
+
+      probe  = plain Ctrl+C copy (no keystroke moves anything);
+      prefix = Ctrl+Shift+Home copy — everything before the caret; a live
+               selection is *extended* by the combo, so its right end still
+               bounds the prefix and the fold lands back on the caret;
+
+    and the probe is only believed when it is NOT the line at the caret:
+    the line up to the caret is the prefix's text after its last newline,
+    and a full-line copy starts with exactly that (mid-line caret: proper
+    prefix of the probe; caret at EOL: equal). Misfires — a real selection
+    that happens to start at that line's start — end at the same caret, so
+    returning the prefix keeps the continuation point identical.
+    """
+    probe = _plain_copy(copy_delay=copy_delay, backend=backend)
+    prefix = capture_selection(copy_delay=copy_delay, backend=backend, mode="cursor")
+    if probe is None:
+        # Nothing on a plain copy: no selection (or a non-copying app) —
+        # the prefix is the context.
+        return prefix, "cursor"
+    if prefix is None:
+        # Could not take the prefix (caret at the document start, clipboard
+        # trouble): keep the old behaviour and trust the probe. Position-
+        # independent junk (the Obsidian note name) is masked downstream by
+        # the window-title check in worker._pipeline.
+        return probe, "selection"
+    tail = prefix.rpartition("\n")[2]
+    if probe.startswith(tail):
+        # The plain copy is just the line at the caret — Obsidian / VS Code
+        # line-copy junk. The full prefix is the context.
+        return prefix, "cursor"
+    return probe, "selection"
+
+
 def capture_for_mode(
     copy_delay: float = 0.25,
     backend: CaptureBackend | None = None,
@@ -255,27 +332,28 @@ def capture_for_mode(
     """Capture context for a configured attach mode; returns (text, mode).
 
     Selection always wins when one exists — a mouse 划线 is the user's
-    strongest signal of intent, so "cursor" tries a plain copy FIRST and
-    only falls back to the caret-to-doc-start selection when the clipboard
-    stayed empty. Consequences worth knowing:
+    strongest signal of intent, so "cursor" probes with a plain copy first
+    and only keeps the caret-to-doc-start prefix when the probe is empty or
+    exposed as line-copy junk. Consequences worth knowing:
 
-      - "selection" keeps the old behaviour (plain copy, no fallback).
+      - "selection" keeps the old behaviour (plain copy + collapse-diff).
       - "document" ignores selections entirely (explicit full-doc intent).
       - in editors whose Ctrl+C copies the current line when nothing is
-        selected (VS Code), cursor mode gets that line instead of the
-        document prefix — treated as an acceptable context.
+        selected (Obsidian, VS Code), cursor mode sees through that junk
+        and still delivers the full document prefix — see
+        _capture_cursor_mode.
     """
+    backend = backend or PyperclipBackend()
+
     if mode == "document":
         text = capture_selection(copy_delay=copy_delay, backend=backend, mode="document")
         return text, "document"
 
+    if mode == "cursor":
+        return _capture_cursor_mode(copy_delay, backend)
+
     text = capture_selection(copy_delay=copy_delay, backend=backend, mode="selection")
     if text is not None:
         return text, "selection"
-
-    if mode == "cursor":
-        text = capture_selection(copy_delay=copy_delay, backend=backend, mode="cursor")
-        if text is not None:
-            return text, "cursor"
 
     return None, mode

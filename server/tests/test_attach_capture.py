@@ -13,6 +13,12 @@ class FakeBackend(CaptureBackend):
     selected". After the selection is collapsed, real apps copy nothing
     (``after_collapse=""``) while Obsidian puts the note NAME there —
     pass ``after_collapse="未命名"`` to simulate that junk.
+
+    ``copied_when_selected`` is what a copy returns once a select combo
+    (Ctrl+A / Ctrl+Shift+Home) has formed a selection — the prefix, say —
+    while ``copied`` keeps describing the bare probe copy. Line-copy apps
+    (Obsidian) use ``copied`` for the line at the caret and
+    ``copied_when_selected`` for the doc-start selection.
     """
 
     def __init__(
@@ -25,6 +31,7 @@ class FakeBackend(CaptureBackend):
         fail_restore: bool = False,
         read_script: list[str] | None = None,
         after_collapse: str = "",
+        copied_when_selected: str | None = None,
     ) -> None:
         self.original = original
         self.copied = copied
@@ -34,9 +41,11 @@ class FakeBackend(CaptureBackend):
         self.fail_restore = fail_restore
         self.read_script = list(read_script) if read_script else None
         self.after_collapse = after_collapse
+        self.copied_when_selected = copied_when_selected
         self.clipboard = original
         self._copied = False
         self._collapsed = False
+        self._selected = False
         self.events: list[str] = []
 
     def read(self) -> str:
@@ -60,17 +69,24 @@ class FakeBackend(CaptureBackend):
             raise OSError("simulated keys rejected")
         self.events.append("send")
         self._copied = True
-        self.clipboard = self.after_collapse if self._collapsed else self.copied
+        if self._collapsed:
+            self.clipboard = self.after_collapse
+        elif self._selected and self.copied_when_selected is not None:
+            self.clipboard = self.copied_when_selected
+        else:
+            self.clipboard = self.copied
 
     def send_select_all(self) -> None:
         if self.fail_select_all:
             raise OSError("simulated keys rejected")
         self.events.append("select_all")
+        self._selected = True
 
     def send_select_to_cursor(self) -> None:
         if self.fail_select_all:
             raise OSError("simulated keys rejected")
         self.events.append("select_to_cursor")
+        self._selected = True
 
     def send_collapse_selection(self) -> None:
         self.events.append("collapse")
@@ -200,8 +216,9 @@ def test_default_backend_is_pyperclip():
 
 
 class TestCaptureForMode:
-    """Selection always wins when one exists; cursor mode falls back to the
-    caret-to-doc-start selection only when the clipboard stayed empty."""
+    """Selection always wins when one exists; cursor mode captures the
+    caret-to-doc-start prefix and only keeps a probe copy that is not
+    exposed as line-copy junk (see TestCursorModeJunk)."""
 
     @pytest.fixture
     def scripted(self, monkeypatch: pytest.MonkeyPatch) -> dict:
@@ -224,28 +241,22 @@ class TestCaptureForMode:
         assert (text, eff) == ("整篇", "document")
         assert scripted["calls"] == ["document"]
 
-    def test_cursor_mode_prefers_a_live_selection(self, scripted) -> None:
-        scripted["by_mode"] = {"selection": "划线的内容"}
-
-        text, eff = capture_for_mode(mode="cursor", backend=object())
-
-        assert (text, eff) == ("划线的内容", "selection")
-        assert scripted["calls"] == ["selection"]  # never reached the combo
-
-    def test_cursor_mode_falls_back_to_caret_selection(self, scripted) -> None:
+    def test_cursor_mode_uses_the_prefix_when_the_probe_is_empty(self, scripted) -> None:
         scripted["by_mode"] = {"cursor": "光标前文字"}
 
         text, eff = capture_for_mode(mode="cursor", backend=object())
 
+        # The plain probe is not part of capture_selection — with the probe
+        # returning nothing, the prefix capture decides.
         assert (text, eff) == ("光标前文字", "cursor")
-        assert scripted["calls"] == ["selection", "cursor"]
+        assert scripted["calls"] == ["cursor"]
 
     def test_cursor_mode_empty_everywhere_reports_cursor(self, scripted) -> None:
         text, eff = capture_for_mode(mode="cursor", backend=object())
 
         assert text is None
         assert eff == "cursor"
-        assert scripted["calls"] == ["selection", "cursor"]
+        assert scripted["calls"] == ["cursor"]
 
     def test_selection_mode_never_falls_back(self, scripted) -> None:
         text, eff = capture_for_mode(mode="selection", backend=object())
@@ -259,6 +270,87 @@ class TestCaptureForMode:
 
         assert eff == "bogus"
         assert scripted["calls"] == ["selection"]
+
+
+class TestCursorModeJunk:
+    """Obsidian / VS Code copy the whole CURRENT LINE for a Ctrl+C with no
+    selection. The collapse-diff mistakes that junk for a real selection
+    whenever the caret sits at end-of-line (the nudge crosses into the next
+    line, so the two copies differ) — the reported bug: 续写只对上当前段落.
+    Cursor mode must see through it and deliver the full caret-prefix."""
+
+    PARAGRAPH = "她推开了那扇沉重的木门，"
+    PREFIX_EOL = "第一章的开头。\n第二章的发展。\n" + PARAGRAPH  # caret at line end
+    PREFIX_MID = "第一章的开头。\n第二章的发展。\n她推开了那扇"  # caret mid-line
+
+    def test_eol_line_copy_junk_returns_full_prefix(self):
+        backend = FakeBackend(
+            original="old",
+            copied=self.PARAGRAPH,  # bare probe: the line at the caret
+            copied_when_selected=self.PREFIX_EOL,  # Ctrl+Shift+Home: the prefix
+            after_collapse="",  # a collapsed real selection copies nothing
+        )
+
+        text, eff = capture_for_mode(mode="cursor", backend=backend)
+
+        assert (text, eff) == (self.PREFIX_EOL, "cursor")
+        assert "select_to_cursor" in backend.events
+        assert backend.clipboard == "old"  # clipboard intact after the dance
+
+    def test_midline_line_copy_junk_returns_full_prefix(self):
+        backend = FakeBackend(
+            original="old",
+            copied=self.PARAGRAPH,
+            copied_when_selected=self.PREFIX_MID,
+            after_collapse="",
+        )
+
+        text, eff = capture_for_mode(mode="cursor", backend=backend)
+
+        assert (text, eff) == (self.PREFIX_MID, "cursor")
+
+    def test_real_selection_still_wins_over_the_prefix(self):
+        backend = FakeBackend(
+            original="old",
+            copied="沉重的门",  # the live 划线
+            copied_when_selected=self.PREFIX_EOL,  # prefix ends at its right end
+            after_collapse="",
+        )
+
+        text, eff = capture_for_mode(mode="cursor", backend=backend)
+
+        assert (text, eff) == ("沉重的门", "selection")
+        assert backend.clipboard == "old"
+
+    def test_nothing_copied_delivers_the_prefix(self):
+        """Normal apps copy nothing without a selection: straight to the
+        prefix, no probe text to doubt."""
+        backend = FakeBackend(
+            original="old",
+            copied="",
+            copied_when_selected=self.PREFIX_EOL,
+            after_collapse="",
+        )
+
+        text, eff = capture_for_mode(mode="cursor", backend=backend)
+
+        assert (text, eff) == (self.PREFIX_EOL, "cursor")
+
+    def test_prefix_unavailable_keeps_the_probe(self):
+        """Caret at the document start: the prefix capture comes back junk
+        (nothing before the caret, and the line-copy is invariant under the
+        collapse) — the probe is still delivered, as before the fix."""
+        backend = FakeBackend(
+            original="old",
+            copied="第一行",
+            copied_when_selected="第一行",
+            after_collapse="第一行",
+        )
+
+        text, eff = capture_for_mode(mode="cursor", backend=backend)
+
+        assert (text, eff) == ("第一行", "selection")
+        assert backend.clipboard == "old"
 
 
 class TestFullDocumentMode:
