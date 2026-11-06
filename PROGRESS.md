@@ -1,17 +1,17 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.8 | **更新日期**: 2026-10-31
+**版本**: beta-0.3.11 | **更新日期**: 2026-11-06
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.8）
+### 当前状态（beta-0.3.11）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.8-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步） |
-| 测试 | 后端 405 例、前端 121 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.8-beta-win64/` + 同名 zip（≈30 MB，目录 ≈60 MB），构建于 2026-10-31；已冒烟（`/api/health` 报 `0.3.8-beta`、`_internal/PIL` 完整、四个动画包齐全、`attach_ball_renderer=auto` 默认生效、`/api/quit` 干净退出） |
-| 本轮改动 | 「Fairy 之眼」升级到**真半透明渲染**（Fairy-DSH 升级准备区 M1–M4 全程）：Pillow RGBA 渲染器（`server/attach/render/`）逐像素 alpha 复刻上游 SVG——斜向渐变圆盘、三个径向渐变光晕、平滑背景辉光场、2.78× 五层脉冲、真实 clip-path 眼睑、逐行位移 threads / 五切片 blocks、真 alpha 眨眼 wash；Win32 分层窗口（`server/attach/layered.py`）+ A1 混合（Tk 窗口保留为不透明命中盘面，分层窗口 `WS_EX_TRANSPARENT` 只管显示，被 Tk 窗口拥有以维持 z-order）；`attach_ball_renderer = auto|tk` 与 `attach_ball_glow = 0–2×` 配置全链路 + 设置面板（渲染方式 / 光晕强度）；失败闩锁自动回退 Tk 渲染；时序对齐上游（眨眼 1.75–3.6s + 155–255ms、故障间隔 2.3/4.6s、threads 幅度按 feTurbulence 典型值）；32–40px 简化档（无光晕场/脉冲/扫描线）；渲染器接口覆盖全部 4 个动画包（`render.get_rgba_renderer` + `pack.render_rgba`，其余 3 包暂走 Tk） |
+| 版本 | `0.3.11-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步；状态栏曾在 0.3.9/0.3.10 两轮漏改显示 `beta-0.3.8`，0.3.10 时已修正） |
+| 测试 | 后端 418 例、前端 134 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
+| 本轮改动 | **续写上下文对齐**（修复「续写对不上前文」）：① 提示/指导（光标）模式默认发送**全部前文**（前缀稳定，DeepSeek 缓存命中率最高），新增 `hintContextLimit` 上限设置（0=全部，按项目持久化），超限弹窗三选一（取消 / 仍发送全部 / 按句子边界对齐截断：段落换行→句末标点→硬切），预警期间 F2 不重复触发；② memory 模式截断重写（`_build_memory_context`）：先对当前章节自身文本按光标切片再拼接前文，不再 `rfind("---")` 猜边界——修复章节内 `---` 场景分割导致当前章前半段被丢弃、单章节截断被跳过两个 bug；③ 移除服务端 hint 上下文 4000 字硬切与 `skip_trim`，流式/非流式统一为「设定前缀 + 完整前文」；挂载运行（attach）独立的 4000 截断行为不变 |
 
 ### 常用命令
 
@@ -79,6 +79,41 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 5. 可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（默认动画包已改为 Fairy 之眼）。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
 7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
+
+### beta-0.3.10 其一：挂载运行「光标前」抓不到全前文（2026-11-04）
+
+| 项 | 说明 |
+|----|------|
+| 现象 | 在 Obsidian 用挂载运行、上下文=「光标前文字」按 F2，预测只对上**当前段落**，而非光标前全部前文 |
+| 根因 | 三层叠加：① Obsidian（和 VS Code）**空选区 Ctrl+C 会复制整行**（markdown 一段=一行），普通探测把行拷贝当成了真实选区；② collapse-diff 拦不住——光标在**段落末尾**（写作常态位）时，折叠探测的 Right 键在 CodeMirror 里跨到下一行行首，两次复制不同 → 误判「真实选区」并早退；③ 早退还跳过 Left 补偿，光标漂到下一行行首。光标在行中时反而正常（判为垃圾 → 正确回退），所以只在行末发作 |
+| 修复 | `capture.py` 重构光标路径：**裸探测先行**（`_plain_copy`：哨兵+Ctrl+C，不发任何移动按键，光标/选区纹丝不动）→ **前文抓取**（`Ctrl+Shift+Home` 会把现有选区扩展到文首，折叠恰好落回原光标位）→ **判真伪**：探测文本以前文的最后一行（末个换行后的尾巴）为前缀 ⇒ 是行拷贝垃圾 ⇒ 用前文；否则是真实划线 ⇒ 用划线。误判边缘情形（划线恰从该行行首开始）延续点相同，语义无害 |
+| 关键约束 | 裸探测**绝不能发 collapse 类按键**：先抓前文会消费掉用户划线（划线优先失效），带 collapse-diff 的探测会漂移光标污染前文。泛型 `capture_selection` 的 collapse-diff **保持原样**（选中/全文模式仍走它）——其早退 break 对真实选区是「落回右端点」的正确行为，不加盲 Left 补偿（会把真实选区光标推偏 1 字） |
+| 测试 | 后端 405 → 415 例（`TestCursorModeJunk` 5 例回归：行末/行中行拷贝取全前文、真实划线仍胜出、普通应用无拷贝直取前文、文首前文不可用时保持旧行为）；FakeBackend 新增 `copied_when_selected`（选区成立后 Ctrl+C 的返回值），默认 None 不影响既有用例 |
+| 遗留 | ~~attach 独立的 4000 字截断（`worker.MAX_CONTEXT_CHARS`）~~ **已销账（见「其三」）：改为 `attach_context_chars` 配置项，默认 0 = 全发** |
+
+### beta-0.3.10 其二：提示卡 token 用量显示（2026-11-04）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 提示框显示每次预测的 **输入 / 输出 / 缓存命中** token 消耗；范围=站内 HintCard/GuideCard + 挂载悬浮卡 |
+| 根点 | `llm_client._extract_usage` 3 元组 → 5 元组（total/hit/miss/prompt/completion）；`LLMChunk` / `LLMResponse` 加 `prompt_tokens / completion_tokens / total_tokens`。**缓存字段跨厂商归一化**：DeepSeek 读 `prompt_cache_hit_tokens/miss`，OpenAI 系读 `prompt_tokens_details.cached_tokens` 且 miss=`prompt−hit` 推导 |
+| 请求 | 流式 payload 加 `stream_options: {"include_usage": true}`（OpenAI 标准；DeepSeek 本就返回 usage 不受影响，Ollama/Groq 接受）——没有它 OpenAI 系流式拿不到任何 usage |
+| SSE | `_forward_chunks` 终帧按条件展开追加 `prompt_tokens / completion_tokens / tokens_used`（草稿流共用免费获得）；非流式 `HintResponse`（pydantic + shared TS）加同名字段，`hint_service` → `hint_router` 4 处透传 |
+| 站内卡 | `stream.ts` 的 `onDone` 尾部 `(cacheHit, cacheMiss)` 两个位置参数收敛为单个 `usage?: HintUsage` 对象；hook 两个 state 合并为 `hintUsage`；原 `🗄️ 缓存命中` 行升级为 `📊 输入 1,234 · 输出 56 · 缓存命中 89%（1,100/1,234）`（i18n 键 `hintCard.usageInput/usageOutput/usageCache/usageTitle`，旧 `cache` 键删除；CSS 类 `.nf-hint-cache` → `.nf-hint-usage`） |
+| 挂载卡 | `worker._stream` 不再丢弃终帧 usage（返回 4 元组），两处 `done` 事件带 `usage`；`overlay._Card` 新增 `_show_usage`：`↑输入 ↓输出 ⚡命中率%` 追加到页脚（saved 消息之后，保留原色；空页脚单独显示 faint） |
+| 测试 | 后端 +3（OpenAI 归一化、流式 prompt/completion + stream_options 断言、attach done 事件携带 usage）；前端 +2（用量行渲染/无 usage 不渲染，测试内引入真实 i18n 资源——`t()` 无资源时回显键名且丢插值，断言必须用翻译后文案） |
+| 边界 | provider 不给 usage 时全部为 0、卡片不显示该行（条件渲染兜底）；不做本地 tiktoken 估算回退；提示记录 markdown 模板不加 token 字段（历史面板解析器不动）；草稿监视器 UI 暂不加显示 |
+
+### beta-0.3.11 其三：attach 上下文上限配置化（2026-11-06）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 「其一」修好抓取后，发送前仍有硬编码 4000 字尾切（原 `worker.MAX_CONTEXT_CHARS`）——做成配置项，与 web 端策略对齐 |
+| 字段 | `attach_context_chars`：`ConfigData` 加字段（默认 **0 = 不限制，发送抓到的全部前文**，镜像 web 端 `hintContextLimit` 默认；>0 时尾切保留离光标最近的 N 字；校验 `ge=0, le=1000000`）→ `config_service.NON_LLM_FIELDS` 持久化 → worker `_pipeline` 每次触发读 `cfg.attach_context_chars`（天然热生效，无需 worker 链路） |
+| UI | 设置面板挂载区「复制延迟」下方新增滑杆（0–20000、步进 500，镜像 web 端 hintContextLimit 样式），0 显示「全部前文」；i18n 中英文齐备（`settings.attachContextChars/attachContextAll/attachContextCharsDesc`）；设置面板走整份 PUT，新字段经 `...attach` 自动上送 |
+| 注意 | **升级行为变化**：老配置无此字段 → 默认 0 → attach 预测从「切尾 4000」变为「全发」。长文档会多花 token，介意就手动把滑杆拉回去 |
+| 测试 | 后端 418 → 419（删 1 钉死旧行为的 `test_context_trimmed_to_last_4000_chars`，加 2：cap>0 尾切、0=全发 5000 字不被切；`test_attach_config` 补默认值/持久化/校验边界断言）；前端 134 全绿 + `tsc -b` 0 错误（shared ConfigData 同步加字段并重建 dist） |
+| 范围 | 快捷面板（状态栏 🪝）保持精简不加此项，完整调整走设置面板；`context[-200:]` 记录摘要截取不变（与发送无关） |
 
 ---
 
