@@ -1,17 +1,18 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.11 | **更新日期**: 2026-11-06
+**版本**: beta-0.3.12 | **更新日期**: 2026-11-07
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.11）
+### 当前状态（beta-0.3.12）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.11-beta`（`package.json` / `package-lock.json` / `server/main.py` / 状态栏 / README / 本文档已同步；状态栏曾在 0.3.9/0.3.10 两轮漏改显示 `beta-0.3.8`，0.3.10 时已修正） |
-| 测试 | 后端 418 例、前端 134 例，全绿；`tsc -b` 0 错误 |
+| 版本 | `0.3.12-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / README / 本文档已同步） |
+| 测试 | 后端 419 例、前端 157 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源）。**`release/` 里还留着 0.3.9/0.3.10/0.3.11-beta 旧产物，发传注意别拿错** |
 | 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
-| 本轮改动 | **续写上下文对齐**（修复「续写对不上前文」）：① 提示/指导（光标）模式默认发送**全部前文**（前缀稳定，DeepSeek 缓存命中率最高），新增 `hintContextLimit` 上限设置（0=全部，按项目持久化），超限弹窗三选一（取消 / 仍发送全部 / 按句子边界对齐截断：段落换行→句末标点→硬切），预警期间 F2 不重复触发；② memory 模式截断重写（`_build_memory_context`）：先对当前章节自身文本按光标切片再拼接前文，不再 `rfind("---")` 猜边界——修复章节内 `---` 场景分割导致当前章前半段被丢弃、单章节截断被跳过两个 bug；③ 移除服务端 hint 上下文 4000 字硬切与 `skip_trim`，流式/非流式统一为「设定前缀 + 完整前文」；挂载运行（attach）独立的 4000 截断行为不变 |
+| 本轮改动 | **落子无悔三件套**（对抗「反复删改导致文章难产」）：① 落子无悔模式——`useNoRegret` 三层拦截编辑器删除（keydown / 剪贴板 / onChange 兜底还原），关闭必须点 `NoRegretModal` 确认弹窗，按项目 localStorage 持久化，后端零改动；② 小悔不是悔——`noRegretQuota` 可调删除额度（默认 50 字），额度内放行按真实字数扣账、超额还原拦截，quota=0 退化严格档；③ 告诫语——拦截 toast 副行随机轮播「厕纸/废稿」论 10 句（避免连续重复），关闭弹窗每次重抽。详见 beta-0.3.12 节 |
 
 ### 常用命令
 
@@ -115,7 +116,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | 测试 | 后端 418 → 419（删 1 钉死旧行为的 `test_context_trimmed_to_last_4000_chars`，加 2：cap>0 尾切、0=全发 5000 字不被切；`test_attach_config` 补默认值/持久化/校验边界断言）；前端 134 全绿 + `tsc -b` 0 错误（shared ConfigData 同步加字段并重建 dist） |
 | 范围 | 快捷面板（状态栏 🪝）保持精简不加此项，完整调整走设置面板；`context[-200:]` 记录摘要截取不变（与发送无关） |
 
-### beta-0.3.12（未发版）：落子无悔模式（⚫ 正文只进不退）+ 小悔不是悔
+### beta-0.3.12：落子无悔模式（⚫ 正文只进不退）+ 小悔不是悔 + 告诫语
 
 | 项 | 说明 |
 |----|------|

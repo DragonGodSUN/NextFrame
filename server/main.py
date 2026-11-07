@@ -54,7 +54,7 @@ from routers.scrap_router import router as scrap_router
 
 import attach
 
-VERSION = "0.3.11-beta"
+VERSION = "0.3.12-beta"
 
 app = FastAPI(
     title="NextFrame API",
