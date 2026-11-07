@@ -12,6 +12,7 @@
  *         draftWordCount, hintWordCount, temperature, showConfirm,
  *         backupIntervalMin, backupCount,
  *         memoryContextMode, memoryStartChapter,
+ *         hintContextLimit, noRegretMode, noRegretQuota,
  *         setupPrefixHint, setupPrefixMemory, setupPrefixDraft,
  *         lastOpened: timestamp,
  *       }
@@ -32,6 +33,11 @@ export interface ProjectConfig {
   memoryStartChapter: number;
   /** Hint-mode preceding-text cap in chars (0 = all preceding text). */
   hintContextLimit: number;
+  /** 「落子无悔」mode: editor rejects every deletion; only additions allowed. */
+  noRegretMode: boolean;
+  /** 「小悔不是悔」: chars of deletion allowed per session while 落子无悔 is
+   * on (0 = strictly no deletion at all). */
+  noRegretQuota: number;
   setupPrefixHint: boolean;
   setupPrefixMemory: boolean;
   setupPrefixDraft: boolean;
@@ -68,6 +74,8 @@ const DEFAULT_PROJECT: Omit<ProjectConfig, 'lastOpened'> = {
   memoryContextMode: 'end',
   memoryStartChapter: 1,
   hintContextLimit: 0,
+  noRegretMode: false,
+  noRegretQuota: 50,
   setupPrefixHint: false,
   setupPrefixMemory: true,
   setupPrefixDraft: true,
@@ -87,6 +95,8 @@ function normalizeProjectConfig(existing: any): ProjectConfig {
     memoryContextMode: mode === 'cursor' || mode === 'end' ? mode : DEFAULT_PROJECT.memoryContextMode,
     memoryStartChapter: existing?.memoryStartChapter ?? DEFAULT_PROJECT.memoryStartChapter,
     hintContextLimit: existing?.hintContextLimit ?? DEFAULT_PROJECT.hintContextLimit,
+    noRegretMode: existing?.noRegretMode ?? DEFAULT_PROJECT.noRegretMode,
+    noRegretQuota: existing?.noRegretQuota ?? DEFAULT_PROJECT.noRegretQuota,
     setupPrefixHint: existing?.setupPrefixHint ?? DEFAULT_PROJECT.setupPrefixHint,
     setupPrefixMemory: existing?.setupPrefixMemory ?? DEFAULT_PROJECT.setupPrefixMemory,
     setupPrefixDraft: existing?.setupPrefixDraft ?? DEFAULT_PROJECT.setupPrefixDraft,

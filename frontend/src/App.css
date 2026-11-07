@@ -185,6 +185,11 @@
   border-color: var(--nf-border);
   color: var(--nf-text);
 }
+/* 落子无悔 active: accent outline marks the guard as armed. */
+.nf-editor-tool-btn-on {
+  border-color: var(--nf-accent);
+  color: var(--nf-accent);
+}
 .nf-editor-tool-label {
   font-size: 10px;
   color: var(--nf-text-faint);

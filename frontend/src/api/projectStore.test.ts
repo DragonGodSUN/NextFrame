@@ -59,6 +59,8 @@ describe('loadProjectConfig', () => {
     expect(cfg.backupCount).toBe(10);
     expect(cfg.memoryContextMode).toBe('end');
     expect(cfg.memoryStartChapter).toBe(1);
+    expect(cfg.noRegretMode).toBe(false);
+    expect(cfg.noRegretQuota).toBe(50);
     expect(cfg.lastOpened).toBe(0);
   });
 
@@ -73,6 +75,8 @@ describe('loadProjectConfig', () => {
       backupCount: 5,
       memoryContextMode: 'cursor',
       memoryStartChapter: 3,
+      noRegretMode: true,
+      noRegretQuota: 120,
     });
     const cfg = loadProjectConfig(fp);
     expect(cfg.draftWordCount).toBe(5000);
@@ -83,6 +87,8 @@ describe('loadProjectConfig', () => {
     expect(cfg.backupCount).toBe(5);
     expect(cfg.memoryContextMode).toBe('cursor');
     expect(cfg.memoryStartChapter).toBe(3);
+    expect(cfg.noRegretMode).toBe(true);
+    expect(cfg.noRegretQuota).toBe(120);
     expect(cfg.lastOpened).toBeGreaterThan(0);
   });
 
@@ -122,6 +128,8 @@ describe('loadProjectConfig', () => {
     expect(cfg.backupCount).toBe(10);
     expect(cfg.memoryContextMode).toBe('end');
     expect(cfg.memoryStartChapter).toBe(1);
+    expect(cfg.noRegretMode).toBe(false);
+    expect(cfg.noRegretQuota).toBe(50);
   });
 });
 

@@ -12,10 +12,15 @@ export function Toast() {
   const text = typeof toast === 'string'
     ? toast
     : t(toast.key, toast.values ?? {});
+  // 告诫语（落子无悔）：副行小字，随机轮播。
+  const admonish = typeof toast === 'object' && toast.admonishKey
+    ? t(toast.admonishKey)
+    : null;
 
   return (
     <div className="nf-toast" onClick={() => dispatch({ type: 'SET_TOAST', payload: null })}>
       {text}
+      {admonish && <span className="nf-toast-admonish">{admonish}</span>}
     </div>
   );
 }

@@ -42,6 +42,14 @@ export interface AppSettings {
    * keeps the prompt prefix stable for cache hits). Over the cap, a warning
    * asks for confirmation before sending. */
   hintContextLimit: number;
+  /** 「落子无悔」mode: the editor rejects every deletion (Backspace/Delete/
+   * cut/undo/overwrite) and only accepts additions; turning it off requires
+   * clicking through a confirmation modal. */
+  noRegretMode: boolean;
+  /** 「小悔不是悔」: chars of deletion allowed per session while noRegretMode
+   * is on (0 = strictly no deletion). Charged by real deleted chars; resets
+   * when the mode is re-enabled or the app reloads. */
+  noRegretQuota: number;
   /** Guidance mode context source: 'cursor' (selection/before-cursor) or 'memory' (preceding chapters) */
   guideContextMode: 'cursor' | 'memory';
   /** Inject writing setup before normal hint context. */
@@ -72,8 +80,9 @@ export interface AppState {
   draftReasoningProgress: string;
   /** Last error message, null if ok */
   lastError: string | null;
-  /** Toast: string for plain text, {key, values} for i18n */
-  toast: string | { key: string; values?: Record<string, string | number> } | null;
+  /** Toast: string for plain text, {key, values} for i18n, optional
+   * admonishKey renders a smaller second line (落子无悔 告诫语). */
+  toast: string | { key: string; values?: Record<string, string | number>; admonishKey?: string } | null;
 }
 
 const GLOBAL_CONFIG = loadGlobalConfig();
@@ -93,6 +102,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   memoryContextMode: 'end',
   memoryStartChapter: 1,
   hintContextLimit: 0,
+  noRegretMode: false,
+  noRegretQuota: 50,
   guideContextMode: 'cursor',
   setupPrefixHint: false,
   setupPrefixMemory: true,
@@ -124,7 +135,7 @@ export type Action =
   | { type: 'GENERATING_END' }
   | { type: 'DRAFT_PROGRESS'; payload: { text: string; reasoning: string } }
   | { type: 'SET_ERROR'; payload: string | null }
-  | { type: 'SET_TOAST'; payload: string | { key: string; values?: Record<string, string | number> } | null }
+  | { type: 'SET_TOAST'; payload: string | { key: string; values?: Record<string, string | number>; admonishKey?: string } | null }
   | { type: 'THEME_TOGGLE' }
   | { type: 'FOCUS_TOGGLE' };
 

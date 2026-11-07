@@ -115,6 +115,42 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | 测试 | 后端 418 → 419（删 1 钉死旧行为的 `test_context_trimmed_to_last_4000_chars`，加 2：cap>0 尾切、0=全发 5000 字不被切；`test_attach_config` 补默认值/持久化/校验边界断言）；前端 134 全绿 + `tsc -b` 0 错误（shared ConfigData 同步加字段并重建 dist） |
 | 范围 | 快捷面板（状态栏 🪝）保持精简不加此项，完整调整走设置面板；`context[-200:]` 记录摘要截取不变（与发送无关） |
 
+### beta-0.3.12（未发版）：落子无悔模式（⚫ 正文只进不退）+ 小悔不是悔
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 开启后编辑器拦截删除，只允许往后写；关闭必须点确认弹窗——用摩擦对抗「反复删改导致文章难产」。其二追加「小悔不是悔」：可调的删除额度，额度内放行、超额拦截 |
+| 拦截范围（严格档 quota=0） | ① keydown：Backspace / Delete（含选区删除）、**选中文字后输入覆盖**（printable key × 非空选区）；Ctrl/Cmd+Z 撤销**放行**（尺寸在 keydown 时不可知，交给 onChange 兜底层按真实缩水计量扣账）；② 剪贴板：cut 有选区才拦（空选区 cut 是 no-op 放行）、paste 仅拦「覆盖选区」（纯插入粘贴放行）、drop 一律拦；③ onChange 兜底：真实删除量 = `max(事件层预估 credit, 文本净缩水)`，超出剩余额度即还原 DOM（`el.value = editorText` + rAF 恢复光标）并拦截——覆盖浏览器菜单撤销、Ctrl+Backspace 删整词（估 1 实删 N）等漏网路径 |
+| IME 安全 | 合成期（`isComposing` / keyCode 229 / composition 闩锁）全部放行，拼音中转自由增减；compositionend 后给 1 个事件宽限（Safari 先 end 后 input 的顺序），宽限事件无条件接受。已知取舍：在已有选区上开始 IME 合成，提交时会替换该选区 |
+| 状态与持久化 | 新配置 `noRegretMode: boolean`（默认 false），走**按项目 localStorage** 链路（`hintContextLimit` 同款）：`projectStore.ts`（ProjectConfig/DEFAULT_PROJECT/normalize）→ AppContext `AppSettings`/`DEFAULT_SETTINGS` → App.tsx 按项目加载 effect → SettingsPanel `handleSave`/`handleProjectJump`。EditorTools 开关**立即持久化**（saveProjectConfig），不等「保存」 |
+| 开关交互 | 入口两处：① 编辑器工具条 ⚪/⚫ 按钮（EditorTools，激活态 accent 描边 `.nf-editor-tool-btn-on`）；② 设置面板项目区开关（showConfirm 下方）。**开启即时生效**；**关闭两个入口都必须过确认弹窗**（防止绕过摩擦）：EditorTools 点击 → App.tsx `noRegretConfirmOpen`；设置面板取消勾选 → `noRegretConfirmOpen`，两条路都挂 `NoRegretModal`（仿 ContextLimitModal 受控组件形状 + ConfirmModal.css 样式，点击遮罩=取消） |
+| 反馈 | 额度内放行的删除弹「⚫ 小悔不是悔 · 本次删 N 字，还剩 M 字」；超额拦截弹「额度不足：本次需删 X 字，只剩 Y 字」（quota=0 时退回旧的计数 toast「第 N 次删除已被拦下」）；开启/关闭各有一条状态 toast。拦截 toast 均 2s 自动清除 |
+| 实现 | 新 hook `frontend/src/hooks/useNoRegret.ts`（三层拦截 + refs：enabled/账本 remaining+budget/credit 预估/合成闩锁，textarea handlers 整包返回 `{...noRegret}` 展开，关闭时全 no-op 不干扰原行为）；新组件 `frontend/src/components/NoRegretModal.tsx`；App.tsx 的 textarea `onChange` 换为 hook 的 `handleChange`（包住 `editor.handleEditorChange`）。**程序化写入不受影响**：文件加载/新建/AI 插入都走 `setEditorText`，不经过这些 handler |
+| 测试 | 前端 134 → 155：`useNoRegret.test.tsx` 17 例（严格档 9：Backspace/Delete 拦、撤销放行+兜底计量、选区覆盖拦、IME keydown 放行、cut/paste-over/drop 拦 + no-op cut/插入 paste 放行、onChange 兜底还原、合成期缩水放行 + 宽限恢复、关闭时零干扰；额度档 8：额度内放行+扣账+余量 toast、超额还原+exhausted toast、type-over 净增长按选区大小计费、超额 type-over/cut 拦、撤销按真实缩水扣账、重开模式账本重置）；`NoRegretModal.test.tsx` 4 例；projectStore round-trip/默认值断言。测试基建注意：`vi.spyOn(evt, 'preventDefault')` 返回的是 mock 函数本身（断言 `toHaveBeenCalled` 直接用返回值）；jsdom 的 change 事件无 `isComposing`（读取须 `=== true` 容错）；测「账本重置」要用「未重置会拦/重置后放行」的可观察差异，别用插入冒充删除 |
+| 后端 | 零改动（纯前端功能，配置存 localStorage 不进 config.json） |
+
+#### 其二：小悔不是悔（删除额度）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 「落子无悔」一刀切太狠——改个错别字都得去关模式。加可调额度：额度内允许少量删除，超出恢复拦截，兼顾纠错与防难产 |
+| 字段 | `noRegretQuota: number`（默认 **50 字**，0 = 严格拦截），与 `noRegretMode` 同一条按项目 localStorage 链路（projectStore / AppContext / App.tsx 加载 effect / SettingsPanel `handleSave`+`handleProjectJump`），无后端改动 |
+| 记账模型 | **事件层只做门卫**：按预估（选区长度，塌陷光标按 1）与剩余额度比较，超额 `preventDefault`，未超额放行并记 credit；**onChange 是权威账本**：`need = max(credit, 文本净缩水)`，≤ 剩余则扣账放行，> 则还原 DOM + exhausted toast。quota=0 时全部预估 ≥1 > 0，自然退化为严格拦截，无需特判分支 |
+| 重置时机 | 内存账本不持久化：重新开启模式、调整额度滑杆、重启应用时重置为全额（useEffect `[enabled, quota]`）。防钻空子不是目的，摩擦才是 |
+| 额度语义 | 按真实删除字数扣（Ctrl+Backspace 删 6 字词扣 6，type-over 净增长也按被替换的选区大小扣）；撤销（Ctrl+Z）按每次 undo 的实际缩水逐笔计量；IME 合成提交不计费；drop 与设置面板关闭确认不受额度影响 |
+| UI | 设置面板项目区「落子无悔」开关下方新增滑杆（0–500、步进 10，镜像 hintContextLimit 样式），0 显示「严格拦截」；i18n 中英文齐备（`settings.noRegretQuota/QuotaOff/QuotaDesc`、`editor.noRegretQuotaLeft/QuotaExhausted`） |
+
+#### 其三：告诫语（厕纸/废稿论 · 随机轮播）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 拦截弹窗中告诫作者：现在写的不过是「厕纸」「废稿」，不要浪费时间重复修改——多种句式随机播放，用毒舌代替说教 |
+| 文案池 | `editor.admonish0..9` 中英文各 10 句（zh：厕纸论×3、废稿论×3、拖延/砖块/堆出来等变体×4；en 对应意译），语气刻意刺人但落点是「往前写」 |
+| 弹窗面 1 · 拦截 toast | 每次拦截（严格档 `noRegretBlocked` 与超额 `noRegretQuotaExhausted` 都算）主文案下追加**告诫语副行**：`SET_TOAST` payload 加可选 `admonishKey`，`Toast.tsx` 渲染 `.nf-toast-admonish`（小一号、82% 透明度、随主题）。随机选取**避免连续重复**（`pickAdmonish(lastAdmonishRef)` 命中上次索引时重掷）；额度内放行的 `quotaLeft` toast 不带告诫语（那是合法操作，不骂） |
+| 弹窗面 2 · 关闭确认弹窗 | `NoRegretModal` 正文下新增斜体告诫语行，每次打开重新抽（`useEffect [open]` 重掷）——在「最想悔棋」的时刻加一道劝 |
+| 类型改动 | `AppContext` toast payload：`{ key, values?, admonishKey? }`（向后兼容，`Toast.tsx` 条件渲染） |
+| 测试 | 前端 155 → 157：告诫语轮换（连续两次拦截 admonishKey 必不同）、modal 告诫行渲染（desc span ×2）；既有 toast 断言改 `toMatchObject` + `admonishKey` 池模式校验 |
+
 ---
 
 ## beta-0.3.8：Fairy 之眼真半透明渲染（分层窗口）

@@ -15,6 +15,14 @@
   max-width: 420px;
   word-break: break-all;
 }
+/* 告诫语副行：小一号、稍淡，落子无悔拦截时随机轮播。 */
+.nf-toast-admonish {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.82;
+}
 @keyframes nf-toast-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }

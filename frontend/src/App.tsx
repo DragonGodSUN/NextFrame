@@ -7,9 +7,11 @@ import { useFileManager } from './hooks/useFileManager';
 import { useHintGeneration, type EditorMode } from './hooks/useHintGeneration';
 import { useAutoPersist } from './hooks/useAutoPersist';
 import { useShortcuts } from './hooks/useShortcuts';
-import { loadProjectConfig, touchProject, getRecentProjects } from './api/projectStore';
+import { useNoRegret } from './hooks/useNoRegret';
+import { loadProjectConfig, touchProject, getRecentProjects, saveProjectConfig } from './api/projectStore';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ContextLimitModal } from './components/ContextLimitModal';
+import { NoRegretModal } from './components/NoRegretModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { WritingSetupPanel } from './components/WritingSetupPanel';
 import { StatusBar } from './components/StatusBar';
@@ -37,6 +39,8 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [mode, setMode] = useState<EditorMode>('hint');
+  // 关闭「落子无悔」需点确认弹窗（开启无需确认）。
+  const [noRegretConfirmOpen, setNoRegretConfirmOpen] = useState(false);
 
   const editor = useEditor(settings.folderPath);
   const { elapsedStr } = useSessionStats();
@@ -66,6 +70,35 @@ function App() {
     }
   }, [editor, saveFile, dispatch]);
 
+  // ── 「落子无悔」toggle: enabling is instant; disabling requires clicking
+  //    through the confirmation modal (friction is the point) ──
+  const handleNoRegretToggle = useCallback(() => {
+    if (settings.noRegretMode) {
+      setNoRegretConfirmOpen(true);
+      return;
+    }
+    dispatch({ type: 'SETTINGS_UPDATE', payload: { noRegretMode: true } });
+    if (settings.folderPath) saveProjectConfig(settings.folderPath, { noRegretMode: true });
+    dispatch({ type: 'SET_TOAST', payload: { key: 'editor.noRegretEnabled' } });
+    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+  }, [settings.noRegretMode, settings.folderPath, dispatch]);
+
+  const handleNoRegretConfirmClose = useCallback(() => {
+    setNoRegretConfirmOpen(false);
+    dispatch({ type: 'SETTINGS_UPDATE', payload: { noRegretMode: false } });
+    if (settings.folderPath) saveProjectConfig(settings.folderPath, { noRegretMode: false });
+    dispatch({ type: 'SET_TOAST', payload: { key: 'editor.noRegretDisabled' } });
+    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
+  }, [settings.folderPath, dispatch]);
+
+  const noRegret = useNoRegret(
+    settings.noRegretMode,
+    settings.noRegretQuota,
+    editor.editorText,
+    editor.handleEditorChange,
+    editor.editorRef,
+  );
+
   // ── Shortcuts ──
   useShortcuts({
     onTrigger: hint.trigger,
@@ -91,6 +124,8 @@ function App() {
       cfg.memoryContextMode !== settings.memoryContextMode ||
       cfg.memoryStartChapter !== settings.memoryStartChapter ||
       cfg.hintContextLimit !== settings.hintContextLimit ||
+      cfg.noRegretMode !== settings.noRegretMode ||
+      cfg.noRegretQuota !== settings.noRegretQuota ||
       cfg.setupPrefixHint !== settings.setupPrefixHint ||
       cfg.setupPrefixMemory !== settings.setupPrefixMemory ||
       cfg.setupPrefixDraft !== settings.setupPrefixDraft
@@ -107,6 +142,8 @@ function App() {
           memoryContextMode: cfg.memoryContextMode,
           memoryStartChapter: cfg.memoryStartChapter,
           hintContextLimit: cfg.hintContextLimit,
+          noRegretMode: cfg.noRegretMode,
+          noRegretQuota: cfg.noRegretQuota,
           setupPrefixHint: cfg.setupPrefixHint,
           setupPrefixMemory: cfg.setupPrefixMemory,
           setupPrefixDraft: cfg.setupPrefixDraft,
@@ -174,6 +211,7 @@ function App() {
             <div className="nf-editor">
               <EditorTools
                 focusMode={focusMode}
+                noRegretMode={settings.noRegretMode}
                 fontSize={editor.fontSize}
                 currentFile={editor.currentFile}
                 onDecreaseFont={decreaseFont}
@@ -181,6 +219,7 @@ function App() {
                 onSave={() => saveFile(editor.currentFile!.path, editor.editorText).then((ok) => {
                   if (ok) reloadFiles();
                 })}
+                onNoRegretToggle={handleNoRegretToggle}
               />
               {/* Hint / guidance card — both share the hook's hint state */}
               {(hint.hintText || hint.hintReasoning || hint.hintLoading) && (
@@ -207,7 +246,7 @@ function App() {
                 className="nf-editor-textarea"
                 style={{ fontSize: `${editor.fontSize}px` }}
                 value={editor.editorText}
-                onChange={(e) => editor.handleEditorChange(e.target.value)}
+                {...noRegret}
                 placeholder={editor.currentFile ? t('hintCard.empty') : t('hintCard.empty')}
                 spellCheck={false}
                 autoFocus
@@ -229,6 +268,11 @@ function App() {
       <ContextLimitModal
         warning={hint.contextWarning}
         onResolve={hint.resolveContextWarning}
+      />
+      <NoRegretModal
+        open={noRegretConfirmOpen}
+        onConfirm={handleNoRegretConfirmClose}
+        onCancel={() => setNoRegretConfirmOpen(false)}
       />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />

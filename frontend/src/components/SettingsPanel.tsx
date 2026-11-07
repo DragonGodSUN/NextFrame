@@ -11,6 +11,7 @@ import {
   removeProject,
   loadProjectConfig,
 } from '../api/projectStore';
+import { NoRegretModal } from './NoRegretModal';
 import './SettingsPanel.css';
 
 interface Props {
@@ -104,6 +105,8 @@ export function SettingsPanel({ open, onClose }: Props) {
   const [revealing, setRevealing] = useState(false);
   // 开启挂载运行前的隐私确认弹窗（关闭无需确认）。
   const [attachConfirmOpen, setAttachConfirmOpen] = useState(false);
+  // 关闭「落子无悔」需确认（与编辑器工具条同一条规则，防止绕过摩擦）。
+  const [noRegretConfirmOpen, setNoRegretConfirmOpen] = useState(false);
 
   // Load LLM config from backend when panel opens
   useEffect(() => {
@@ -188,6 +191,8 @@ export function SettingsPanel({ open, onClose }: Props) {
         memoryContextMode: local.memoryContextMode,
         memoryStartChapter: local.memoryStartChapter,
         hintContextLimit: local.hintContextLimit,
+        noRegretMode: local.noRegretMode,
+        noRegretQuota: local.noRegretQuota,
         setupPrefixHint: local.setupPrefixHint,
         setupPrefixMemory: local.setupPrefixMemory,
         setupPrefixDraft: local.setupPrefixDraft,
@@ -240,6 +245,8 @@ export function SettingsPanel({ open, onClose }: Props) {
       memoryContextMode: cfg.memoryContextMode,
       memoryStartChapter: cfg.memoryStartChapter,
       hintContextLimit: cfg.hintContextLimit,
+      noRegretMode: cfg.noRegretMode,
+      noRegretQuota: cfg.noRegretQuota,
       setupPrefixHint: cfg.setupPrefixHint,
       setupPrefixMemory: cfg.setupPrefixMemory,
       setupPrefixDraft: cfg.setupPrefixDraft,
@@ -281,6 +288,20 @@ export function SettingsPanel({ open, onClose }: Props) {
     e.stopPropagation();
     const combo = comboFromKeydown(e);
     if (combo) updateAttach({ attach_hotkey: combo });
+  };
+
+  // 「落子无悔」：关闭方向必须先过确认弹窗（开启直接落 local，随「保存」持久化）。
+  const handleNoRegretChange = (checked: boolean) => {
+    if (!checked && local.noRegretMode) {
+      setNoRegretConfirmOpen(true);
+    } else {
+      update({ noRegretMode: checked });
+    }
+  };
+
+  const handleNoRegretConfirmClose = () => {
+    setNoRegretConfirmOpen(false);
+    update({ noRegretMode: false });
   };
 
   const showToast = (message: string, ms = 5000) => {
@@ -430,6 +451,23 @@ export function SettingsPanel({ open, onClose }: Props) {
                   <input type="checkbox" checked={local.showConfirm}
                     onChange={(e) => update({ showConfirm: e.target.checked })} />
                   <span>{t('settings.confirmBeforeDraft')}</span>
+                </label>
+                <label className="nf-setting-toggle">
+                  <input type="checkbox" checked={local.noRegretMode}
+                    onChange={(e) => handleNoRegretChange(e.target.checked)} />
+                  <span>{t('settings.noRegretMode')}</span>
+                </label>
+                <span className="nf-setting-desc" style={{ display: 'block', margin: '-6px 0 8px 2px' }}>
+                  {t('settings.noRegretModeDesc')}
+                </span>
+                <label className="nf-setting-label">
+                  {t('settings.noRegretQuota')}：<strong>
+                    {local.noRegretQuota === 0 ? t('settings.noRegretQuotaOff') : local.noRegretQuota.toLocaleString()}
+                  </strong>
+                  <input type="range" min={0} max={500} step={10}
+                    value={local.noRegretQuota}
+                    onChange={(e) => update({ noRegretQuota: Number(e.target.value) })} />
+                  <span className="nf-setting-desc">{t('settings.noRegretQuotaDesc')}</span>
                 </label>
               </>
             )}
@@ -1175,6 +1213,12 @@ export function SettingsPanel({ open, onClose }: Props) {
           </div>
         </div>
       )}
+
+      <NoRegretModal
+        open={noRegretConfirmOpen}
+        onConfirm={handleNoRegretConfirmClose}
+        onCancel={() => setNoRegretConfirmOpen(false)}
+      />
     </div>
   );
 }
