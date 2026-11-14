@@ -6,7 +6,12 @@ import { AttachQuickPanel } from './AttachQuickPanel';
 import './StatusBar.css';
 
 interface Props {
-  onSettingsOpen: () => void;
+  /**
+   * Open the full settings panel. `section` comes from the 🪝 quick panel's
+   * 「完整设置 →」 (which wants the attach block in view); plain ⚙️ clicks
+   * pass nothing and the panel opens at the top.
+   */
+  onSettingsOpen: (section?: 'attach') => void;
   onSetupOpen: () => void;
   onMonitorOpen: () => void;
 }
@@ -57,11 +62,23 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
   useEffect(() => {
     checkHealth();
     checkAttach();
-    const interval = setInterval(() => {
+    // Backend liveness keeps a slow poll; attach state does not. The hook and
+    // the icon can be toggled from the floating ball outside the browser —
+    // and the moment the user looks back here is exactly when focus fires,
+    // so a 15s poll mostly burned requests while still lagging behind.
+    const interval = setInterval(checkHealth, 15000);
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
       checkHealth();
       checkAttach();
-    }, 15000);
-    return () => clearInterval(interval);
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [checkHealth, checkAttach]);
 
   const checkHealthWithPid = async (): Promise<number | null> => {
@@ -180,7 +197,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
         <button className="nf-status-btn" onClick={onSetupOpen} title={t('statusBar.setup')}>
           🧾
         </button>
-        <button className="nf-status-btn" onClick={onSettingsOpen} title={t('statusBar.settings')}>
+        <button className="nf-status-btn" onClick={() => onSettingsOpen()} title={t('statusBar.settings')}>
           ⚙️
         </button>
         {backendOk && (
@@ -195,7 +212,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
         <span className="nf-status-version">beta-0.3.12</span>
       </div>
 
-      {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认 */}
+      {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认；「完整设置 →」定位到挂载区 */}
       <AttachQuickPanel
         open={attachQuickOpen}
         onClose={() => setAttachQuickOpen(false)}

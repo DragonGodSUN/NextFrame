@@ -34,6 +34,8 @@ function App() {
   const dispatch = useDispatch();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 「完整设置 →」从挂载快捷面板跳进来时定位到挂载区；普通 ⚙️ 入口为 null（停在顶部）。
+  const [settingsFocus, setSettingsFocus] = useState<'attach' | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -258,7 +260,10 @@ function App() {
 
       {!focusMode && (
         <StatusBar
-          onSettingsOpen={() => setSettingsOpen(true)}
+          onSettingsOpen={(section) => {
+            setSettingsFocus(section ?? null);
+            setSettingsOpen(true);
+          }}
           onSetupOpen={() => setSetupOpen(true)}
           onMonitorOpen={() => setMonitorOpen(true)}
         />
@@ -274,7 +279,11 @@ function App() {
         onConfirm={handleNoRegretConfirmClose}
         onCancel={() => setNoRegretConfirmOpen(false)}
       />
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsPanel
+        open={settingsOpen}
+        focusSection={settingsFocus}
+        onClose={() => { setSettingsOpen(false); setSettingsFocus(null); }}
+      />
       <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
       <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />

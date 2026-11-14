@@ -139,6 +139,12 @@
   cursor: pointer;
 }
 
+/* 保存目标提示：被动的一行说明，紧跟预测字数滑杆 */
+.nf-aq-save-hint {
+  display: block;
+  margin-top: 8px;
+}
+
 /* 状态栏 🪝 的关闭态：置灰提示入口仍可用 */
 .nf-status-btn.nf-attach-off {
   opacity: 0.45;

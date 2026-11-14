@@ -47,6 +47,10 @@ nextFrame.zip
 reasonix.toml
 logs/
 
+# 用户素材与调试产物（有意不入库）
+tmp/
+world_settings/
+
 # ...but the bundled sample project ships a writing-setup document, and the
 # `.nextframe/` rule above would otherwise swallow it.
 !packaging/sample_project/.nextframe/

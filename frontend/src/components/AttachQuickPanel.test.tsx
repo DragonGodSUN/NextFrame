@@ -70,13 +70,14 @@ function mockFetch(
 interface PanelOverrides {
   open?: boolean;
   onClose?: () => void;
-  onOpenFullSettings?: () => void;
+  onOpenFullSettings?: (section?: 'attach') => void;
   onChanged?: () => void;
 }
 
 async function renderPanel(props: PanelOverrides = {}) {
   const onClose = vi.fn();
   const onChanged = vi.fn();
+  const onOpenFullSettings = vi.fn();
   let utils!: ReturnType<typeof render>;
   await act(async () => {
     utils = render(
@@ -84,14 +85,14 @@ async function renderPanel(props: PanelOverrides = {}) {
         <AttachQuickPanel
           open
           onClose={onClose}
-          onOpenFullSettings={() => {}}
+          onOpenFullSettings={onOpenFullSettings}
           onChanged={onChanged}
           {...props}
         />
       </AppProvider>,
     );
   });
-  return { ...utils, onClose, onChanged };
+  return { ...utils, onClose, onChanged, onOpenFullSettings };
 }
 
 beforeEach(() => {
@@ -212,5 +213,59 @@ describe('AttachQuickPanel', () => {
       expect(patch).toBeTruthy();
       expect(patch!.body).toEqual({ attach_ball_pack: 'orbit' });
     });
+  });
+
+  it('patches the prediction word count once per slider gesture', async () => {
+    const calls = mockFetch({ config: config({ attach_word_count: 100 }) });
+    await renderPanel();
+
+    const slider = (await screen.findByRole('slider', {
+      name: '提示字数',
+    })) as HTMLInputElement;
+
+    // 20–500, step 10 — same bounds the server validates.
+    expect(slider.min).toBe('20');
+    expect(slider.max).toBe('500');
+    expect(slider.value).toBe('100');
+
+    fireEvent.change(slider, { target: { value: '260' } });
+    // Dragging must not PATCH on every tick; releasing commits once.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+
+    fireEvent.pointerUp(slider);
+
+    await waitFor(() => {
+      const patch = calls.find((c) => c.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(patch!.body).toEqual({ attach_word_count: 260 });
+    });
+    expect(slider.value).toBe('260');
+  });
+
+  it('shows the save-target hint for the configured project', async () => {
+    mockFetch({ config: config({ attach_save_folder: 'F:/proj/StrangeBox' }) });
+    await renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText(/预测记录将保存到「StrangeBox」/)).toBeTruthy();
+    });
+  });
+
+  it('falls back to the scrap-bin hint when no save folder is set', async () => {
+    mockFetch({ config: config({ attach_save_folder: '' }) });
+    await renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText(/废纸篓/)).toBeTruthy();
+    });
+  });
+
+  it('hands 「完整设置 →」 the attach section anchor', async () => {
+    mockFetch();
+    const { onOpenFullSettings } = await renderPanel();
+
+    fireEvent.click(await screen.findByText('完整设置 →'));
+
+    expect(onOpenFullSettings).toHaveBeenCalledWith('attach');
   });
 });

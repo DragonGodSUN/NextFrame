@@ -68,7 +68,10 @@
     "close": "关闭（Esc）",
     "loadFailed": "读取配置失败",
     "retry": "重试",
-    "demoContext": "她推开那扇沉重的木门，门后是更深的暗色，"
+    "demoContext": "她推开那扇沉重的木门，门后是更深的暗色，",
+    "wordUnit": "字",
+    "saveTargetOn": "预测记录将保存到「{{project}}」的 _提示记录/",
+    "saveTargetOff": "未指定保存项目 · 预测暂存废纸篓（历史面板 🗑 可回溯）"
   },
   "hintCard": {
     "generating": "正在生成提示…",

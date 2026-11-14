@@ -8,11 +8,25 @@ import { comboFromKeydown } from '../api/hotkey';
 import { useApp, useDispatch } from '../context/AppContext';
 import './AttachQuickPanel.css';
 
+/** Prediction word count bounds — must match `ConfigData.attach_word_count` (20–500). */
+const WORD_MIN_SIZE = 20;
+const WORD_MAX_SIZE = 500;
+const WORD_STEP = 10;
+
+const clampWordCount = (raw: number): number => {
+  const value = Number.isFinite(raw) ? raw : 100;
+  return Math.min(WORD_MAX_SIZE, Math.max(WORD_MIN_SIZE, Math.round(value / WORD_STEP) * WORD_STEP));
+};
+
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** 「完整设置 →」: close this panel and open the full settings panel. */
-  onOpenFullSettings: () => void;
+  /**
+   * 「完整设置 →」: close this panel and open the full settings panel.
+   * Passes `'attach'` so the settings panel scrolls to (and flashes) the
+   * 挂载运行 section instead of opening at the top.
+   */
+  onOpenFullSettings: (section?: 'attach') => void;
   /** Called after every successful apply so the status bar can refresh. */
   onChanged?: () => void;
 }
@@ -43,6 +57,8 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
   // Icon diameter draft: dragging the range thumb updates only this value, so
   // one gesture results in one PATCH (committed on release / blur / keys).
   const [sizeDraft, setSizeDraft] = useState<number>(clampBallSize(72));
+  // Same draft pattern for the prediction word count (server validates 20–500).
+  const [wordDraft, setWordDraft] = useState<number>(clampWordCount(100));
 
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -94,9 +110,12 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
     return () => { cancelled = true; };
   }, [open, settings.backendUrl]);
 
-  // Keep the slider draft in sync with the server value (panel open / apply).
+  // Keep the slider drafts in sync with the server value (panel open / apply).
   useEffect(() => {
-    if (cfg) setSizeDraft(clampBallSize(cfg.attach_ball_size));
+    if (cfg) {
+      setSizeDraft(clampBallSize(cfg.attach_ball_size));
+      setWordDraft(clampWordCount(cfg.attach_word_count ?? 100));
+    }
   }, [cfg]);
 
   useEffect(() => {
@@ -172,6 +191,13 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
     const size = clampBallSize(Number(raw));
     setSizeDraft(size);
     if (size !== cfg.attach_ball_size) apply({ attach_ball_size: size });
+  };
+
+  const commitWordCount = (raw: string) => {
+    if (!cfg) return;
+    const count = clampWordCount(Number(raw));
+    setWordDraft(count);
+    if (count !== cfg.attach_word_count) apply({ attach_word_count: count });
   };
 
   const handleEnableToggle = (checked: boolean) => {
@@ -292,6 +318,42 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
               </div>
             </div>
 
+            {/* 预测字数：与设置面板同款滑杆，一次手势一次 PATCH */}
+            <div className="nf-aq-row">
+              <div className="nf-aq-size-head">
+                <span className="nf-setting-desc">{t('settings.attachWordCount')}</span>
+                <span className="nf-aq-size-value">{wordDraft} {t('attachQuick.wordUnit')}</span>
+              </div>
+              <input
+                type="range"
+                className="nf-aq-range"
+                min={WORD_MIN_SIZE}
+                max={WORD_MAX_SIZE}
+                step={WORD_STEP}
+                value={wordDraft}
+                aria-label={t('settings.attachWordCount')}
+                aria-valuetext={`${wordDraft} ${t('attachQuick.wordUnit')}`}
+                onChange={(e) => setWordDraft(clampWordCount(Number(e.target.value)))}
+                onPointerUp={(e) => commitWordCount((e.target as HTMLInputElement).value)}
+                onKeyUp={(e) => {
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+                    'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                    commitWordCount((e.target as HTMLInputElement).value);
+                  }
+                }}
+                onBlur={(e) => commitWordCount((e.target as HTMLInputElement).value)}
+              />
+            </div>
+
+            {/* 保存目标提示：预测记录落在哪，完整设置里可指定项目 */}
+            <span className="nf-setting-desc nf-aq-save-hint">
+              📝 {cfg.attach_save_folder
+                ? t('attachQuick.saveTargetOn', {
+                  project: cfg.attach_save_folder.split(/[\\/]/).pop() || cfg.attach_save_folder,
+                })
+                : t('attachQuick.saveTargetOff')}
+            </span>
+
             {/* 悬浮图标 + 大小（图标独立于挂载运行） */}
             <label className="nf-setting-toggle nf-aq-row">
               <input
@@ -373,7 +435,7 @@ export function AttachQuickPanel({ open, onClose, onOpenFullSettings, onChanged 
               </button>
               <button
                 className="nf-btn nf-btn-primary"
-                onClick={() => { onClose(); onOpenFullSettings(); }}
+                onClick={() => { onClose(); onOpenFullSettings('attach'); }}
               >
                 {t('attachQuick.openFull')}
               </button>

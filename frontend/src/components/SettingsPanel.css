@@ -58,6 +58,19 @@
 .nf-setting-section {
   margin-bottom: 4px;
 }
+/* 「完整设置 →」定位到挂载区时的引导高亮（2s 后由 JS 移除类名） */
+.nf-setting-section-focus {
+  animation: nf-section-flash 2s ease;
+}
+@keyframes nf-section-flash {
+  0%, 55% {
+    box-shadow: 0 0 0 2px var(--nf-accent);
+    border-radius: 8px;
+  }
+  100% {
+    box-shadow: none;
+  }
+}
 .nf-setting-section-title {
   font-size: 12px;
   font-weight: 700;

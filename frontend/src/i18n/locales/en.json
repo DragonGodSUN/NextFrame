@@ -68,7 +68,10 @@
     "close": "Close (Esc)",
     "loadFailed": "Could not load the configuration",
     "retry": "Retry",
-    "demoContext": "She pushed the heavy wooden door open; beyond it the dark deepened,"
+    "demoContext": "She pushed the heavy wooden door open; beyond it the dark deepened,",
+    "wordUnit": "chars",
+    "saveTargetOn": "Predictions are saved to \"{{project}}\" → _提示记录/",
+    "saveTargetOff": "No save project set · predictions land in the scrap bin (🗑 tab of the history panel)"
   },
   "hintCard": {
     "generating": "Generating Hint…",

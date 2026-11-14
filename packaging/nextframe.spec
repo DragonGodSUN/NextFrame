@@ -114,6 +114,8 @@ exe = EXE(
     # startup crash still raises a message box so it is not silently dead.
     console=False,
     disable_windowed_traceback=False,
+    # Fairy 图标（assets/fairy/，粉丝向原创，见 assets/fairy/README.md）。
+    icon=str(ROOT / "assets" / "fairy" / "fairy-icon.ico"),
 )
 
 coll = COLLECT(

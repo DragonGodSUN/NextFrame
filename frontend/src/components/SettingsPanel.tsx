@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
@@ -17,6 +17,12 @@ import './SettingsPanel.css';
 interface Props {
   open: boolean;
   onClose: () => void;
+  /**
+   * Optional section to scroll to (and briefly flash) once the panel opens —
+   * the 🪝 quick panel's 「完整设置 →」 passes `'attach'` so the 挂载运行
+   * block is in view instead of the panel opening at the top.
+   */
+  focusSection?: 'attach' | null;
 }
 
 interface LlmConfig {
@@ -91,7 +97,7 @@ const DEFAULT_ATTACH: AttachConfig = {
   attach_context_chars: 0, // 0 = send the full captured prefix
 };
 
-export function SettingsPanel({ open, onClose }: Props) {
+export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
   const { settings } = useApp();
   const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
@@ -168,6 +174,25 @@ export function SettingsPanel({ open, onClose }: Props) {
       .catch(() => setPacks([]));
   }, [open, settings, settings.backendUrl]);
 
+  // 「完整设置 →」从快捷面板跳进来时，把挂载区滚进视野并闪两秒——
+  // 面板很长，靠用户自己找会以为跳错了地方。
+  const sectionFlashTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || focusSection !== 'attach') return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById('nf-settings-attach');
+      if (!el) return;
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      el.classList.add('nf-setting-section-focus');
+      if (sectionFlashTimer.current !== null) window.clearTimeout(sectionFlashTimer.current);
+      sectionFlashTimer.current = window.setTimeout(() => {
+        el.classList.remove('nf-setting-section-focus');
+        sectionFlashTimer.current = null;
+      }, 2000);
+    }, 60); // 等面板完成首帧布局再滚，否则目标位置还没算出来
+    return () => window.clearTimeout(timer);
+  }, [open, focusSection]);
+
   if (!open) return null;
 
   const handleSave = async () => {
@@ -199,9 +224,12 @@ export function SettingsPanel({ open, onClose }: Props) {
       });
     }
 
-    // Persist LLM config to backend
+    // Persist LLM config to backend.
+    // PATCH, not PUT: the panel can stay open a long time while edits happen
+    // elsewhere (🪝 quick panel, floating-ball menu). A whole-snapshot PUT
+    // would silently revert those; a merge makes only these fields win.
     try {
-      await getClient(settings.backendUrl).updateConfig({
+      await getClient(settings.backendUrl).patchConfig({
         draft_word_count: local.draftWordCount,
         temperature: local.temperature,
         show_confirm: local.showConfirm,
@@ -682,7 +710,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           </div>
 
           {/* ── 挂载运行 (attach) ── */}
-          <div className="nf-setting-section">
+          <div className="nf-setting-section" id="nf-settings-attach">
             <div className="nf-setting-section-title">🪝 {t('settings.attach')}</div>
             <span className="nf-setting-desc">{t('settings.attachDesc')}</span>
 

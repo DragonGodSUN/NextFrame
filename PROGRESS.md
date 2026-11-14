@@ -10,7 +10,7 @@
 |------|------|
 | 版本 | `0.3.12-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / README / 本文档已同步） |
 | 测试 | 后端 419 例、前端 157 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源）。**`release/` 里还留着 0.3.9/0.3.10/0.3.11-beta 旧产物，发传注意别拿错** |
+| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源）。`release/` 已清理，只留 0.3.12 一版 |
 | 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
 | 本轮改动 | **落子无悔三件套**（对抗「反复删改导致文章难产」）：① 落子无悔模式——`useNoRegret` 三层拦截编辑器删除（keydown / 剪贴板 / onChange 兜底还原），关闭必须点 `NoRegretModal` 确认弹窗，按项目 localStorage 持久化，后端零改动；② 小悔不是悔——`noRegretQuota` 可调删除额度（默认 50 字），额度内放行按真实字数扣账、超额还原拦截，quota=0 退化严格档；③ 告诫语——拦截 toast 副行随机轮播「厕纸/废稿」论 10 句（避免连续重复），关闭弹窗每次重抽。详见 beta-0.3.12 节 |
 
@@ -42,7 +42,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
 10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
 11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-12. **工作区遗留**：`world_settings/奇异魔匣.nextframe-setup.md` 是用户素材，未纳入版本库；`release/` 里还留着 0.3.0–0.3.6 的旧产物（缺 0.3.1），发版时注意别拿错（可按需清理）。
+12. **工作区遗留**：`world_settings/`（用户设定素材）与 `tmp/`（调试截图）已进 `.gitignore`，不再挂在 git status；`release/` 已清理至只留 0.3.12 与当前版本产物。
 13. **Fairy 图标资产是粉丝向原创**：`assets/fairy/` 下的 SVG/PNG/ICO 是按公开视觉特征重绘的，没有使用官方素材；版权归 miHoYo，仅用于非商业个人项目。渲染脚本 `render-icon.ps1`（.NET System.Drawing，无第三方依赖）+ `build-ico.py`（PNG 条目打包 ICO）可随时重新生成；应用内的「Fairy 妖精」是同一造型的 tkinter Canvas 版本（`server/attach/packs/fairy.py`），两者比例/配色需一起改。
 14. **长周期动画用 `PackContext.clock`，不要用 `phase`**：`phase` 只有 0..2π、约 2.9 秒就回绕，15 秒一圈的睫毛旋转、4 秒脉冲、4.6 秒故障调度一旦用 `phase` 会在回绕处跳帧。`clock` 是悬浮球自己用 `time.monotonic()` 累计的连续秒数（`overlay._Ball._anim_clock`），新增慢周期动画一律读它；`phase` 继续供只做快周期（≤2.9s）的老模组使用。
 15. **Tk 色键窗口没有 alpha，且本机 Tk 实测忽略 stipple**：`-stipple` / `-outlinestipple` 画出来仍是实心（`fairy-eye` 开发时在 32–256px 实机验证）。要「半透明」只能用预混合色 + `dash` 虚线（空隙才是真正的透明像素），或整帧调亮调色；不要指望 stipple。
@@ -73,11 +73,11 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 ### 下一步（建议优先级）
 
-1. 快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区。
-2. 设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动。
-3. 状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新（图标/热键分离后更容易不一致）。
+1. ~~快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区~~ **已完成（beta-0.3.13）**。
+2. ~~设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动~~ **已完成（beta-0.3.13）**。
+3. ~~状态栏 🪝 目前 15s 轮询，考虑改为事件推送或窗口聚焦时刷新（图标/热键分离后更容易不一致）~~ **已完成（beta-0.3.13，聚焦/可见性刷新，健康检查保留慢轮询）**。
 4. 图标动画可以继续加包（例如涟漪/像素/极简光点），接口已就绪；动画强度 / 故障开关已落地，后续可给单个模组加专属参数。
-5. 可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标（默认动画包已改为 Fairy 之眼）。
+5. ~~可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标~~ **已完成（beta-0.3.13）**。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
 7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
 
@@ -151,6 +151,21 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | 弹窗面 2 · 关闭确认弹窗 | `NoRegretModal` 正文下新增斜体告诫语行，每次打开重新抽（`useEffect [open]` 重掷）——在「最想悔棋」的时刻加一道劝 |
 | 类型改动 | `AppContext` toast payload：`{ key, values?, admonishKey? }`（向后兼容，`Toast.tsx` 条件渲染） |
 | 测试 | 前端 155 → 157：告诫语轮换（连续两次拦截 admonishKey 必不同）、modal 告诫行渲染（desc span ×2）；既有 toast 断言改 `toMatchObject` + `admonishKey` 池模式校验 |
+
+### beta-0.3.13：快捷面板补齐 + 设置面板 PATCH 化 + 聚焦刷新（0.3.13 清账）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 清掉「下一步」清单的前三笔 attach 一致性欠账 + exe 图标：① 快捷面板缺预测字数与保存目标提示；② 设置面板整份 `PUT` 会在面板开着期间覆盖别处改动；③ 🪝 状态 15s 轮询滞后且烧请求 |
+| 快捷面板 · 预测字数 | 新增 `attach_word_count` 滑杆（20–500、步进 10，与服务端校验一致），复用悬浮球大小的 **draft 模式**：拖动只改 `wordDraft`，pointerUp / 方向键 / blur 才提交一次 PATCH（`clampWordCount` 模块级助手，防 fixture 缺字段 NaN）；i18n 沿用 `settings.attachWordCount`（提示字数 / Hint length）+ 新键 `attachQuick.wordUnit`（字 / chars） |
+| 快捷面板 · 保存目标提示 | 字数滑杆下的被动提示行 `📝`：`attach_save_folder` 非空显示「预测记录将保存到「<项目名>」的 _提示记录/」（取 basename），为空显示「未指定保存项目 · 预测暂存废纸篓（历史面板 🗑 可回溯）」；新键 `attachQuick.saveTargetOn/saveTargetOff`，纯提示不改配置 |
+| 「完整设置 →」定位 | `AttachQuickPanel.onOpenFullSettings` 签名扩为 `(section?: 'attach') => void`；StatusBar props 同步扩为 `(section?: 'attach') => void`（**⚙️ 按钮的 `onClick` 必须包箭头函数**，否则 MouseEvent 会当 section 传下去）；App.tsx 新增 `settingsFocus` state → `SettingsPanel` 新 prop `focusSection`；挂载区 div 挂 `id="nf-settings-attach"`，打开后延迟 60ms（等首帧布局）`scrollIntoView({block:'start'})` + `.nf-setting-section-focus` 类闪烁 2s（`@keyframes nf-section-flash` accent 描边，JS 定时移除） |
+| 设置面板 PATCH | `handleSave` 的 `updateConfig`（PUT）→ `patchConfig`，payload 不变（面板本就发送全部 29 个 ConfigData 字段）。服务端 PATCH 是 merge 语义（`config_router.patch_config` 先 merge 再走 `update_config`，脱敏 `****` key 的保留逻辑不受影响）——长时间开面板时快捷面板/悬浮球的改动不再被整份快照回写 |
+| 🪝 聚焦刷新 | StatusBar effect 拆分：健康检查保留 15s 慢轮询（后端存活检测不能只靠聚焦，卡片全屏写作时也需要）；attach 状态从轮询移除，改为 `window.focus` + `document.visibilitychange`（`visibilityState === 'hidden'` 时跳过）时刷新 + 快捷面板 `onChanged` 回调。悬浮球在浏览器外切换挂载/图标后，用户切回窗口的瞬间即同步 |
+| exe 图标 | `packaging/nextframe.spec` 的 `EXE(...)` 增加 `icon=str(ROOT / "assets" / "fairy" / "fairy-icon.ico")`——发行版 exe 从默认 PyInstaller 图标换为 Fairy（assets/fairy/，粉丝向原创） |
+| 工程卫生 | `release/` 删除 0.3.0–0.3.11 全部旧目录与 zip（970 MB → 93 MB，只留 0.3.12 + 新构建）；`.gitignore` 加 `tmp/`（Fairy 之眼调试截图）与 `world_settings/`（用户素材，此前一直挂在 git status） |
+| 测试 | 前端 157 → 161（`AttachQuickPanel.test.tsx` +4：字数滑杆一次手势一次 PATCH、saveTargetOn 显示项目名、saveTargetOff 落废纸篓、「完整设置 →」以 `'attach'` 回调）；`renderPanel` 的 `onOpenFullSettings` 改为可断言 mock。后端 419 例无改动全绿 |
+| 版本 | `package.json` / `package-lock.json`（顶层与 `packages[""]`）/ `server/main.py` `VERSION` / `StatusBar.tsx` 状态栏文本，四处同步 0.3.13 |
 
 ---
 
@@ -864,6 +879,6 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | API 端点 | 44 个 |
 | 前端组件 | 17 个（另含 10 个单测文件） |
 | 自定义 Hook | 8 个 |
-| 测试用例 | 528 个（后端 407 / 前端 121） |
+| 测试用例 | 580 个（后端 419 / 前端 161） |
 | 免安装发行版 | ≈46 MB（zip 约 23 MB） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |
