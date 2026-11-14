@@ -1,18 +1,19 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.12 | **更新日期**: 2026-11-07
+**版本**: beta-0.3.13 | **更新日期**: 2026-11-14
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.12）
+### 当前状态（beta-0.3.13）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.12-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / README / 本文档已同步） |
-| 测试 | 后端 419 例、前端 157 例，全绿；`tsc -b` 0 错误 |
-| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源）。`release/` 已清理，只留 0.3.12 一版 |
+| 版本 | `0.3.13-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / README / 本文档已同步） |
+| 测试 | 后端 419 例、前端 161 例，全绿；`tsc -b` 0 错误 |
+| 发行版 | `release/NextFrame-0.3.13-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-14（快捷面板补齐/设置面板 PATCH 化/🪝 聚焦刷新/exe 图标，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.13-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.13` 标记与 `saveTargetOn` 资源；PyInstaller 日志确认 `Copying icon to EXE`）。`release/` 已清理至只留 0.3.12 与 0.3.13 两版 |
+| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源） |
 | 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
-| 本轮改动 | **落子无悔三件套**（对抗「反复删改导致文章难产」）：① 落子无悔模式——`useNoRegret` 三层拦截编辑器删除（keydown / 剪贴板 / onChange 兜底还原），关闭必须点 `NoRegretModal` 确认弹窗，按项目 localStorage 持久化，后端零改动；② 小悔不是悔——`noRegretQuota` 可调删除额度（默认 50 字），额度内放行按真实字数扣账、超额还原拦截，quota=0 退化严格档；③ 告诫语——拦截 toast 副行随机轮播「厕纸/废稿」论 10 句（避免连续重复），关闭弹窗每次重抽。详见 beta-0.3.12 节 |
+| 本轮改动 | **快捷面板补齐 + 全局配置写入统一 PATCH**（详见 beta-0.3.13 节）：① 快捷面板新增预测字数滑杆（20–500，一次手势一次 PATCH）与保存目标提示行（指定项目显示项目名 / 未指定提示落废纸篓）；② 「完整设置 →」带 `attach` 锚点，设置面板滚到挂载区并闪烁 2s；③ 设置面板保存 PUT → PATCH（merge 语义，不再覆盖面板开着期间别处的改动）；④ 状态栏 attach 状态 15s 轮询改为窗口聚焦/可见时刷新（健康检查保留慢轮询）；⑤ exe 图标接入 `nextframe.spec`（Fairy ICO）。工程卫生：`release/` 清掉 0.3.0–0.3.11 旧产物（970 MB → 93 MB），`tmp/` 与 `world_settings/` 进 `.gitignore` |
 
 ### 常用命令
 
