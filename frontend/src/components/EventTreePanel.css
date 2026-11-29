@@ -1,0 +1,381 @@
+/* Event tree panel (事件树) — graph canvas + node detail drawer. */
+
+.nf-et-overlay {
+  position: fixed; inset: 0; background: var(--nf-overlay);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 2600; backdrop-filter: blur(4px);
+}
+.nf-et {
+  background: var(--nf-surface); border: 1px solid var(--nf-glass-border);
+  border-radius: 14px; width: 94vw; max-width: 1280px; height: 88vh;
+  display: flex; flex-direction: column;
+  box-shadow: var(--nf-modal-shadow); color: var(--nf-text);
+  overflow: hidden;
+}
+.nf-et-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 16px; border-bottom: 1px solid var(--nf-border); flex-shrink: 0;
+}
+.nf-et-title { font-size: 14px; font-weight: 600; }
+.nf-et-actions { display: flex; align-items: center; gap: 8px; }
+.nf-et-close {
+  background: none; border: none; color: var(--nf-text-faint);
+  cursor: pointer; font-size: 16px; padding: 2px;
+}
+.nf-et-btn {
+  background: none; border: 1px solid var(--nf-border); border-radius: 5px;
+  padding: 3px 10px; font-size: 11px; color: var(--nf-text-faint); cursor: pointer;
+  transition: all 0.15s;
+}
+.nf-et-btn:hover:not(:disabled) { color: var(--nf-text); border-color: var(--nf-text-faint); }
+.nf-et-btn:disabled { opacity: 0.5; cursor: default; }
+.nf-et-btn-primary { border-color: var(--nf-accent); color: var(--nf-accent); }
+.nf-et-btn-danger { border-color: var(--nf-accent-red); color: var(--nf-accent-red); font-weight: 600; }
+.nf-et-btn-danger-solid { background: var(--nf-accent-red); color: var(--nf-surface); }
+
+/* ── Empty state ── */
+.nf-et-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px;
+}
+.nf-et-empty-icon { font-size: 42px; opacity: 0.6; }
+.nf-et-empty-text { font-size: 14px; font-weight: 600; }
+.nf-et-empty-hint { font-size: 12px; color: var(--nf-text-faint); margin-bottom: 8px; }
+
+/* ── Canvas ── */
+.nf-et-main { flex: 1; display: flex; min-height: 0; }
+.nf-et-canvas {
+  flex: 1; position: relative; overflow: hidden; cursor: grab;
+  touch-action: none;
+  background-image: radial-gradient(var(--nf-border) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.nf-et-canvas:active { cursor: grabbing; }
+.nf-et-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.nf-et-svg { position: absolute; top: 0; left: 0; pointer-events: none; }
+.nf-et-edge {
+  stroke: var(--nf-border); stroke-width: 1.5; fill: none;
+}
+.nf-et-edge-fictional {
+  stroke: var(--nf-accent); stroke-dasharray: 5 4; opacity: 0.65;
+}
+.nf-et-edge-synthetic {
+  stroke-dasharray: 2 4; opacity: 0.55;
+}
+
+.nf-et-node {
+  position: absolute;
+  background: var(--nf-bg); border: 1px solid var(--nf-border);
+  border-radius: 10px; padding: 8px 10px; height: 72px; overflow: hidden;
+  cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s;
+}
+.nf-et-node:hover { border-color: var(--nf-text-faint); }
+.nf-et-node-written { border-left: 3px solid var(--nf-border); }
+.nf-et-node-fictional {
+  border: 1px dashed var(--et-node-color, var(--nf-accent)); opacity: 0.82;
+  background: var(--nf-surface);
+}
+.nf-et-node:active { cursor: grabbing; }
+.nf-et-node-selected {
+  border-color: var(--nf-accent);
+  box-shadow: 0 0 0 2px var(--nf-accent);
+}
+.nf-et-node-stale { background: var(--nf-warn-bg, var(--nf-surface)); }
+
+.nf-et-node-title {
+  font-size: 12px; font-weight: 600; margin-top: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nf-et-node-summary {
+  font-size: 10px; color: var(--nf-text-faint); margin-top: 3px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.nf-et-stale-badge { color: var(--nf-accent-red); font-size: 10px; }
+.nf-et-chip-btn {
+  background: none; border: none; cursor: pointer; font-size: 11px;
+  padding: 0 2px; opacity: 0.8;
+}
+.nf-et-chip-btn:hover:not(:disabled) { opacity: 1; transform: scale(1.15); }
+.nf-et-chip-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* Chapter collection card (章节集合): column-0 section header. */
+.nf-et-chapter-card {
+  position: absolute;
+  background: var(--nf-surface); border: 1px solid var(--nf-border);
+  border-left: 3px solid var(--nf-accent);
+  border-radius: 10px; padding: 8px 10px; height: 92px; overflow: hidden;
+  cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s;
+}
+.nf-et-chapter-card:hover { border-color: var(--nf-text-faint); }
+.nf-et-cc-title {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 4px;
+}
+.nf-et-cc-label {
+  font-size: 11px; font-weight: 600; color: var(--nf-accent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nf-et-cc-summary {
+  font-size: 10px; color: var(--nf-text); margin-top: 4px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nf-et-cc-nosum { color: var(--nf-text-faint); font-style: italic; opacity: 0.7; }
+.nf-et-cc-meta {
+  position: absolute; bottom: 6px; left: 10px;
+  font-size: 9px; color: var(--nf-text-faint);
+}
+.nf-et-cc-filename {
+  font-size: 11px; color: var(--nf-text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.nf-et-branch-chip {
+  position: absolute; top: -20px; left: 0;
+  font-size: 10px; color: var(--et-node-color, var(--nf-accent)); white-space: nowrap;
+}
+
+/* ── branch color palette (分支换色) ──
+   Keys mirror the backend NODE_COLORS tuple; hexes are theme-aware and the
+   only place raw color values live. data-color rules resolve the key into
+   --et-node-color for node borders / branch chips; edges consume the
+   palette vars directly. */
+[data-theme='dark'] .nf-et-overlay {
+  --et-c-rose: #f38ba8; --et-c-peach: #fab387; --et-c-yellow: #f9e2af;
+  --et-c-green: #a6e3a1; --et-c-teal: #94e2d5; --et-c-blue: #89b4fa;
+  --et-c-mauve: #cba6f7; --et-c-pink: #f5c2e7;
+}
+[data-theme='light'] .nf-et-overlay {
+  --et-c-rose: #dd7878; --et-c-peach: #e5834c; --et-c-yellow: #df8e1d;
+  --et-c-green: #40a02b; --et-c-teal: #179299; --et-c-blue: #1e66f5;
+  --et-c-mauve: #8839ef; --et-c-pink: #d20f92;
+}
+.nf-et-node[data-color="rose"]   { --et-node-color: var(--et-c-rose); }
+.nf-et-node[data-color="peach"]  { --et-node-color: var(--et-c-peach); }
+.nf-et-node[data-color="yellow"] { --et-node-color: var(--et-c-yellow); }
+.nf-et-node[data-color="green"]  { --et-node-color: var(--et-c-green); }
+.nf-et-node[data-color="teal"]   { --et-node-color: var(--et-c-teal); }
+.nf-et-node[data-color="blue"]   { --et-node-color: var(--et-c-blue); }
+.nf-et-node[data-color="mauve"]  { --et-node-color: var(--et-c-mauve); }
+.nf-et-node[data-color="pink"]   { --et-node-color: var(--et-c-pink); }
+.nf-et-edge-fictional[data-color="rose"]   { stroke: var(--et-c-rose); }
+.nf-et-edge-fictional[data-color="peach"]  { stroke: var(--et-c-peach); }
+.nf-et-edge-fictional[data-color="yellow"] { stroke: var(--et-c-yellow); }
+.nf-et-edge-fictional[data-color="green"]  { stroke: var(--et-c-green); }
+.nf-et-edge-fictional[data-color="teal"]   { stroke: var(--et-c-teal); }
+.nf-et-edge-fictional[data-color="blue"]   { stroke: var(--et-c-blue); }
+.nf-et-edge-fictional[data-color="mauve"]  { stroke: var(--et-c-mauve); }
+.nf-et-edge-fictional[data-color="pink"]   { stroke: var(--et-c-pink); }
+
+.nf-et-zoomctl {
+  position: absolute; right: 12px; bottom: 12px;
+  display: flex; flex-direction: column; gap: 4px; align-items: center;
+  background: var(--nf-surface); border: 1px solid var(--nf-border);
+  border-radius: 8px; padding: 6px;
+}
+.nf-et-zoomctl button {
+  background: none; border: none; color: var(--nf-text-faint);
+  cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 4px;
+}
+.nf-et-zoomctl button:hover { color: var(--nf-text); background: var(--nf-border); }
+.nf-et-zoom-label { font-size: 9px; color: var(--nf-text-faint); }
+
+/* ── folding (章节 / 节点折叠) ── */
+.nf-et-cc-btns { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.nf-et-cc-collapsed { opacity: 0.72; }
+.nf-et-collapse-chip {
+  position: absolute; top: 4px; right: 4px;
+  background: var(--nf-surface); border: 1px solid var(--nf-border);
+  border-radius: 4px; font-size: 9px; padding: 0 4px;
+  color: var(--nf-text-faint); cursor: pointer; line-height: 1.5;
+}
+.nf-et-collapse-chip:hover { color: var(--nf-text); border-color: var(--nf-text-faint); }
+.nf-et-collapse-chip.folded {
+  color: var(--nf-accent); border-color: var(--nf-accent); font-weight: 600;
+}
+
+/* ── navigator minimap ── */
+.nf-et-minimap {
+  position: absolute; left: 12px; bottom: 12px;
+  background: var(--nf-surface); border: 1px solid var(--nf-border);
+  border-radius: 8px; padding: 4px; cursor: pointer;
+  box-shadow: var(--nf-modal-shadow);
+}
+.nf-et-mm-node { fill: var(--nf-text-faint); rx: 1.5; }
+.nf-et-mm-fictional { fill: var(--nf-accent); opacity: 0.65; rx: 1.5; }
+.nf-et-mm-chapter { fill: var(--nf-text); opacity: 0.85; rx: 1.5; }
+.nf-et-mm-viewport {
+  fill: var(--nf-accent); fill-opacity: 0.08;
+  stroke: var(--nf-accent); stroke-width: 1;
+}
+
+/* ── stale notification banner (锚点失配通知) ── */
+.nf-et-banner {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+  padding: 6px 16px; border-bottom: 1px solid var(--nf-border);
+  background: var(--nf-warn-bg, var(--nf-surface));
+}
+.nf-et-banner-text { font-size: 11px; color: var(--nf-accent-red); flex: 1; }
+
+/* ── anchor display (锚点原文) ── */
+.nf-et-anchor {
+  display: flex; flex-direction: column; gap: 2px;
+  border: 1px dashed var(--nf-border); border-radius: 6px;
+  padding: 6px 8px; font-size: 10px;
+}
+.nf-et-anchor-label { color: var(--nf-text-faint); font-weight: 600; }
+.nf-et-anchor-text { color: var(--nf-text); font-style: italic; }
+.nf-et-anchor-offset { color: var(--nf-text-faint); }
+
+/* ── bottom pane tabs + records list ── */
+.nf-et-pane-tab {
+  background: none; border: none; border-bottom: 2px solid transparent;
+  padding: 3px 8px; font-size: 11px; cursor: pointer;
+  color: var(--nf-text-faint);
+}
+.nf-et-pane-tab.active {
+  color: var(--nf-accent); border-bottom-color: var(--nf-accent); font-weight: 600;
+}
+.nf-et-monitor-head .nf-et-mon-clear { margin-left: auto; }
+.nf-et-records-body {
+  flex: 1; overflow-y: auto; padding: 6px 12px;
+}
+.nf-et-records-tabs { display: flex; gap: 6px; padding-bottom: 4px; }
+.nf-et-record-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 4px; border-bottom: 1px solid var(--nf-border);
+}
+.nf-et-record-item:last-child { border-bottom: none; }
+.nf-et-record-info { flex: 1; min-width: 0; }
+.nf-et-record-name {
+  font-size: 11px; font-family: ui-monospace, Consolas, monospace;
+  color: var(--nf-text);
+}
+.nf-et-record-preview {
+  font-size: 10px; color: var(--nf-text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ── Detail drawer ── */
+.nf-et-drawer {
+  width: 280px; flex-shrink: 0; border-left: 1px solid var(--nf-border);
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  overflow-y: auto;
+}
+.nf-et-drawer-head {
+  display: flex; align-items: center; gap: 8px;
+  justify-content: space-between;
+}
+.nf-et-kind { font-size: 11px; color: var(--nf-text-faint); font-weight: 600; }
+.nf-et-kind-fictional { color: var(--nf-accent); }
+.nf-et-field {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 11px; color: var(--nf-text-faint);
+}
+.nf-et-field input[type='text'], .nf-et-field input:not([type]),
+.nf-et-field textarea {
+  background: var(--nf-bg); border: 1px solid var(--nf-border);
+  border-radius: 6px; color: var(--nf-text); padding: 6px 8px;
+  font-size: 12px; font-family: inherit; resize: vertical;
+}
+.nf-et-field input:focus, .nf-et-field textarea:focus { outline: none; border-color: var(--nf-accent); }
+.nf-et-count { color: var(--nf-accent); font-weight: 600; }
+.nf-et-spec {
+  border-top: 1px solid var(--nf-border); padding-top: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.nf-et-drawer-note {
+  font-size: 10px; color: var(--nf-text-faint); font-style: italic;
+  opacity: 0.8;
+}
+
+/* ── 监控台 monitor console ── */
+.nf-et-monitor {
+  flex-shrink: 0; border-top: 1px solid var(--nf-border);
+  display: flex; flex-direction: column; height: 200px;
+}
+.nf-et-monitor-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 12px; border-bottom: 1px solid var(--nf-border);
+}
+.nf-et-monitor-title { font-size: 11px; font-weight: 600; color: var(--nf-text-faint); }
+.nf-et-mon-clear {
+  background: none; border: 1px solid var(--nf-border); border-radius: 4px;
+  padding: 1px 8px; font-size: 10px; color: var(--nf-text-faint); cursor: pointer;
+}
+.nf-et-mon-clear:hover { color: var(--nf-text); }
+.nf-et-monitor-head .nf-et-close { margin-left: auto; }
+.nf-et-monitor-body {
+  flex: 1; overflow-y: auto; padding: 6px 12px;
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: 11px; line-height: 1.5;
+}
+.nf-et-mon-line {
+  white-space: pre-wrap; word-break: break-all;
+  color: var(--nf-text-faint);
+}
+.nf-et-mon-meta { color: var(--nf-text); font-weight: 600; }
+.nf-et-mon-chapter { color: var(--nf-accent); font-weight: 600; margin-top: 4px; }
+.nf-et-mon-token { color: var(--nf-text); opacity: 0.85; }
+.nf-et-mon-skip { color: var(--nf-text-faint); margin-top: 2px; }
+.nf-et-mon-retry { color: var(--nf-accent-red); margin-top: 2px; }
+.nf-et-mon-done { color: var(--nf-accent); margin-top: 2px; }
+.nf-et-mon-error { color: var(--nf-accent-red); font-weight: 600; margin-top: 2px; }
+.nf-et-mon-empty { opacity: 0.6; font-style: italic; }
+
+/* ── branch label / color swatches (改名换色) ── */
+.nf-et-color-label { font-weight: 600; }
+.nf-et-swatches {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+.nf-et-swatch {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid transparent; padding: 0; cursor: pointer;
+}
+.nf-et-swatch:hover:not(:disabled) { transform: scale(1.15); }
+.nf-et-swatch.active { border-color: var(--nf-text); box-shadow: 0 0 0 1px var(--nf-text-faint); }
+.nf-et-swatch:disabled { opacity: 0.4; cursor: default; }
+.nf-et-sw-rose   { background: var(--et-c-rose); }
+.nf-et-sw-peach  { background: var(--et-c-peach); }
+.nf-et-sw-yellow { background: var(--et-c-yellow); }
+.nf-et-sw-green  { background: var(--et-c-green); }
+.nf-et-sw-teal   { background: var(--et-c-teal); }
+.nf-et-sw-blue   { background: var(--et-c-blue); }
+.nf-et-sw-mauve  { background: var(--et-c-mauve); }
+.nf-et-sw-pink   { background: var(--et-c-pink); }
+.nf-et-swatch-none {
+  background: var(--nf-bg); border: 1px solid var(--nf-border);
+  color: var(--nf-text-faint); font-size: 9px; line-height: 1;
+}
+
+/* ── speculate draft (📜 推演草稿) ── */
+.nf-et-draft {
+  border: 1px solid var(--nf-border); border-radius: 6px; overflow: hidden;
+  flex-shrink: 0;
+}
+.nf-et-draft-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 8px; background: var(--nf-surface);
+  font-size: 11px; font-weight: 600; color: var(--nf-accent);
+}
+.nf-et-draft-body {
+  padding: 6px 8px; font-size: 11px; line-height: 1.6;
+  max-height: 180px; overflow-y: auto; white-space: pre-wrap;
+  color: var(--nf-text);
+}
+
+/* ── speculate extras (方向 / 草稿开关) + 手动加节点 ── */
+.nf-et-spec-title { font-size: 11px; font-weight: 600; color: var(--nf-text); }
+.nf-et-check {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--nf-text-faint); cursor: pointer;
+}
+
+/* ── monitor: draft run (📜 草稿流) ── */
+.nf-et-mon-draft {
+  color: var(--nf-text); opacity: 0.85; margin-top: 4px;
+  border-top: 1px dashed var(--nf-border);
+}
+.nf-et-mon-label { color: var(--nf-accent); font-weight: 600; }

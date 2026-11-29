@@ -18,6 +18,7 @@ EXPECTED_KEYS = {
     "draft", "draft_continue",
     "guidance", "guidance_thinking", "guidance_memory", "guidance_memory_thinking",
     "empty_hint",
+    "event_weave", "event_speculate", "event_speculate_draft",
 }
 
 

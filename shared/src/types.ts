@@ -130,6 +130,213 @@ export interface GenerateResponse {
   error_message: string;
 }
 
+// ── Event Tree（事件树）──
+
+/** One event node: a chapter-derived unit on the main axis (written) or an
+ * LLM-speculated future unit (fictional). The tree is single-parent linked. */
+export interface EventTreeNode {
+  id: string;
+  /** Parent node id; null for the first event of the first chapter. */
+  parent_id: string | null;
+  /** "written" = decomposed from chapter text; "fictional" = speculated. */
+  kind: 'written' | 'fictional';
+  title: string;
+  summary: string;
+  /** written only: 1-based chapter number this event belongs to. */
+  chapter_index?: number;
+  /** fictional branch root only: display label, e.g. "分支③". */
+  branch_label?: string | null;
+  /** fictional branch root only: chapter the branch originally grew from,
+   * used to re-attach the branch when that chapter is rebuilt. */
+  origin_chapter_index?: number | null;
+  /** written only: verbatim quote pinning the event in the chapter text. */
+  anchor_text?: string | null;
+  /** written only: char offsets of the quote in the chapter (null when the
+   * quote wasn't found — e.g. hand-edited records). */
+  anchor_start?: number | null;
+  anchor_end?: number | null;
+  /** fictional only: palette key ("rose"|"peach"|…|null) tinting the node
+   * and its descendants (nearest colored ancestor wins). */
+  color?: string | null;
+  /** fictional only: prose draft generated alongside a speculation run
+   * (stored on the run's first created node). */
+  draft?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One woven chapter's record: content hash + filename at decomposition
+ * time, plus the LLM-generated (and hand-editable) chapter digest. */
+export interface EventTreeChapterRecord {
+  hash: string;
+  name: string;
+  summary?: string;
+}
+
+export interface EventTreeData {
+  version: number;
+  counter: number;
+  /** chapter number → decomposition record (hash / name / summary). */
+  chapters: Record<string, EventTreeChapterRecord>;
+  nodes: EventTreeNode[];
+}
+
+export interface ChapterStatus {
+  name: string;
+  /** True when the chapter has decomposed events. */
+  woven: boolean;
+  /** True when the chapter changed on disk after decomposition. */
+  stale: boolean;
+}
+
+export interface EventTreeResponse {
+  status: 'ok';
+  folder_path: string;
+  tree: EventTreeData;
+  /** chapter number → status, computed against the files on disk right now. */
+  chapter_status: Record<string, ChapterStatus>;
+}
+
+export type EventTreeWeaveMode = 'new' | 'full' | 'chapter';
+
+export interface EventTreeWeaveRequest {
+  folder_path: string;
+  mode: EventTreeWeaveMode;
+  /** chapter mode only: which chapter to re-weave. */
+  chapter_index?: number;
+  lang?: string;
+}
+
+export interface EventTreeWeaveResponse {
+  status: 'ok';
+  tree: EventTreeData;
+  /** Chapter numbers actually decomposed this run. */
+  woven: number[];
+  /** Chapter numbers detected stale but left untouched. */
+  stale: number[];
+  tokens_used: number;
+}
+
+export interface EventTreeSpeculateRequest {
+  folder_path: string;
+  origin_node_id: string;
+  /** 1–10 speculative events per run. */
+  count: number;
+  /** "new_branch" = fork a fresh branch at the origin; "append" = extend the
+   * branch the origin belongs to (origin must be that branch's tail). */
+  attach: 'new_branch' | 'append';
+  /** Optional author steering hint prepended to the speculation context. */
+  direction?: string;
+  /** Also ask the LLM to turn the speculated events into a prose draft. */
+  draft?: boolean;
+  /** Target draft length in characters (100–3000, default 500). */
+  draft_chars?: number;
+  lang?: string;
+}
+
+export interface EventTreeSpeculateResponse {
+  status: 'ok';
+  tree: EventTreeData;
+  /** Ids of the fictional nodes created by this run, in chain order. */
+  created_ids: string[];
+  tokens_used: number;
+  /** Prose draft when requested (also stored on the first created node). */
+  draft?: string | null;
+  /** Set when the draft leg failed but the events were still saved. */
+  draft_error?: string | null;
+}
+
+export interface EventTreeNodeCreateRequest {
+  folder_path: string;
+  /** Any existing node; a written parent starts a labeled branch root. */
+  parent_id: string;
+  title: string;
+  summary?: string;
+}
+
+export interface EventTreeNodeCreateResponse {
+  status: 'ok';
+  tree: EventTreeData;
+  node: EventTreeNode;
+}
+
+export interface EventTreeNodeUpdateRequest {
+  folder_path: string;
+  node_id: string;
+  /** Omitted fields stay unchanged; "" clears branch_label/color. */
+  title?: string;
+  summary?: string;
+  /** Branch-root display label (fictional only). */
+  branch_label?: string | null;
+  /** Palette key from the fixed set, "" clears (fictional only). */
+  color?: string | null;
+}
+
+export interface EventTreeNodeUpdateResponse {
+  status: 'ok';
+  tree: EventTreeData;
+}
+
+export interface EventTreeChapterUpdateRequest {
+  folder_path: string;
+  chapter_index: number;
+  summary: string;
+}
+
+export interface EventTreeChapterUpdateResponse {
+  status: 'ok';
+  tree: EventTreeData;
+}
+
+export interface EventTreeNodeDeleteResponse {
+  status: 'ok';
+  tree: EventTreeData;
+  /** Ids removed (the node plus its fictional descendants). */
+  removed_ids: string[];
+}
+
+export interface EventTreeResetResponse {
+  status: 'ok';
+  tree: EventTreeData;
+}
+
+// ── Event tree run records（编织/推演记录）──
+
+export interface EventTreeRecordItem {
+  name: string;
+  modified: string;
+  size: number;
+  preview: string;
+}
+
+export interface EventTreeRecordsResponse {
+  status: 'ok';
+  records: EventTreeRecordItem[];
+}
+
+export interface EventTreeRecordReadResponse {
+  status: 'ok';
+  name: string;
+  content: string;
+}
+
+export type EventTreeRecordKind = 'weave' | 'speculate';
+
+export interface EventTreeRestoreRequest {
+  folder_path: string;
+  kind: EventTreeRecordKind;
+  name: string;
+}
+
+export interface EventTreeRestoreResponse {
+  status: 'ok';
+  tree: EventTreeData;
+  kind: EventTreeRecordKind;
+  /** Restored chapter indices (weave) or created node ids (speculate). */
+  restored: Array<number | string>;
+  summary: string;
+}
+
 // ── API Error ──
 
 export interface ApiErrorDetail {

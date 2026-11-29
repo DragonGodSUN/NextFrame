@@ -43,6 +43,8 @@ NON_LLM_FIELDS = {
     "attach_scrap_enabled",
     "attach_scrap_capacity",
     "attach_context_chars",
+    # 事件树 (event tree)
+    "event_tree_context_chars",
 }
 
 

@@ -51,6 +51,7 @@ from routers.backup_router import router as backup_router
 from routers.settings_router import router as settings_router
 from routers.attach_router import router as attach_router
 from routers.scrap_router import router as scrap_router
+from routers.event_tree_router import router as event_tree_router
 
 import attach
 
@@ -86,6 +87,7 @@ app.include_router(backup_router)
 app.include_router(settings_router)
 app.include_router(attach_router)
 app.include_router(scrap_router)
+app.include_router(event_tree_router)
 
 
 # ── 挂载运行 (attach): web-trigger bookkeeping ──────────────────────────────

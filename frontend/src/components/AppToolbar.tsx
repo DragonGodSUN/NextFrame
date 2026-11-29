@@ -12,11 +12,12 @@ interface Props {
   elapsedStr: string;
   onHistoryOpen: () => void;
   onParamsToggle: () => void;
+  onEventTreeOpen: () => void;
 }
 
 export function AppToolbar({
   mode, setMode, currentFile, dirty, charCount, elapsedStr,
-  onHistoryOpen, onParamsToggle,
+  onHistoryOpen, onParamsToggle, onEventTreeOpen,
 }: Props) {
   const { settings } = useApp();
   const { t } = useTranslation();
@@ -83,6 +84,9 @@ export function AppToolbar({
           </button>
         </div>
         <button className="nf-mode-btn nf-params-btn" onClick={onHistoryOpen} title={t('toolbar.history')}>📋</button>
+        {settings.folderPath && (
+          <button className="nf-mode-btn nf-params-btn" onClick={onEventTreeOpen} title={t('toolbar.eventTree')}>🌳</button>
+        )}
         <button className="nf-mode-btn nf-params-btn" onClick={onParamsToggle} title={t('toolbar.params')}>🎚️</button>
         <span className="nf-toolbar-hint">
           {t('toolbar.f2Prefix')} <kbd>{settings.shortcutKey}</kbd> {mode === 'hint' ? t('toolbar.f2Hint') : mode === 'memory' ? t('toolbar.f2Memory') : mode === 'guide' ? t('toolbar.f2Guide') : t('toolbar.f2Draft')} · <kbd>Ctrl+S</kbd>

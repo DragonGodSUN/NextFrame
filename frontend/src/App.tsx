@@ -20,6 +20,7 @@ import { DraftMonitor } from './components/DraftMonitor';
 import { HintCard } from './components/HintCard';
 import { GuideCard } from './components/GuideCard';
 import { HistoryPanel } from './components/HistoryPanel';
+import { EventTreePanel } from './components/EventTreePanel';
 import { ProjectScreen } from './components/ProjectScreen';
 import { QuickParams } from './components/QuickParams';
 import { Toast } from './components/Toast';
@@ -39,6 +40,7 @@ function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [eventTreeOpen, setEventTreeOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [mode, setMode] = useState<EditorMode>('hint');
   // 关闭「落子无悔」需点确认弹窗（开启无需确认）。
@@ -187,6 +189,7 @@ function App() {
           charCount={editor.charCount}
           elapsedStr={elapsedStr}
           onHistoryOpen={() => setHistoryOpen(true)}
+          onEventTreeOpen={() => setEventTreeOpen(true)}
           onParamsToggle={() => setParamsOpen((v) => !v)}
         />
       )}
@@ -287,6 +290,7 @@ function App() {
       <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
       <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <EventTreePanel open={eventTreeOpen} onClose={() => setEventTreeOpen(false)} />
       <DraftMonitor open={monitorOpen} onClose={() => setMonitorOpen(false)} />
       <Toast />
     </div>

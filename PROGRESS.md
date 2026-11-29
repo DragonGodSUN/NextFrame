@@ -9,11 +9,12 @@
 | 项目 | 状态 |
 |------|------|
 | 版本 | `0.3.13-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / README / 本文档已同步） |
-| 测试 | 后端 419 例、前端 161 例，全绿；`tsc -b` 0 错误 |
+| 测试 | 后端 532 例、前端 210 例，全绿（含开发中的事件树模块；beta-0.3.13 发版时为 468/178）；`tsc -b` 0 错误 |
 | 发行版 | `release/NextFrame-0.3.13-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-14（快捷面板补齐/设置面板 PATCH 化/🪝 聚焦刷新/exe 图标，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.13-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.13` 标记与 `saveTargetOn` 资源；PyInstaller 日志确认 `Copying icon to EXE`）。`release/` 已清理至只留 0.3.12 与 0.3.13 两版 |
 | 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源） |
 | 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
 | 本轮改动 | **快捷面板补齐 + 全局配置写入统一 PATCH**（详见 beta-0.3.13 节）：① 快捷面板新增预测字数滑杆（20–500，一次手势一次 PATCH）与保存目标提示行（指定项目显示项目名 / 未指定提示落废纸篓）；② 「完整设置 →」带 `attach` 锚点，设置面板滚到挂载区并闪烁 2s；③ 设置面板保存 PUT → PATCH（merge 语义，不再覆盖面板开着期间别处的改动）；④ 状态栏 attach 状态 15s 轮询改为窗口聚焦/可见时刷新（健康检查保留慢轮询）；⑤ exe 图标接入 `nextframe.spec`（Fairy ICO）。工程卫生：`release/` 清掉 0.3.0–0.3.11 旧产物（970 MB → 93 MB），`tmp/` 与 `world_settings/` 进 `.gitignore` |
+| 进行中 | **事件树模块**（详见下方专节，2026-11-29 二轮打磨）：已写章节编织成事件主轴 + 任意节点推演虚构分支树；增量编织/重构/手动编辑全链路 + 本轮五项（手动加节点 / 分支改名换色 / 节点拖拽 / 推演方向 / 推演草稿）已落地，后端 532 前端 210 全绿，未发版 |
 
 ### 常用命令
 
@@ -71,6 +72,12 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 26. **长文档做多次锚点字符串手术时，每次写入后立刻校验完整性**（行数/章节锚点），
     并在动手前留 `git show HEAD:file` 底稿——本轮 PROGRESS.md 曾在一次编辑后被截断，
     靠 git 原稿重放全部编辑恢复。
+27. **LLM 出站请求必须走 `build_ssl_context()`**：httpx 在 `SSL_CERT_FILE` 已设时**只信该文件**
+    （本地代理/MITM 工具常导出它），公共 LLM API 会报 `CERTIFICATE_VERIFY_FAILED … self-signed
+    certificate in certificate chain`。`server/services/ssl_context.py` 的 `build_ssl_context()`
+    保留 certifi 公共根、把 `NEXTFRAME_CA_BUNDLE` / `SSL_CERT_FILE` 作为附加信任包叠加（lru_cache）；
+    `llm_client`（complete/stream）与 `llm_router.test` 已接入。**新增任何出站 httpx 请求都不要裸
+    `AsyncClient()`**，一律 `verify=build_ssl_context()`；回归 `test_ssl_context.py`。
 
 ### 下一步（建议优先级）
 
@@ -81,6 +88,28 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 5. ~~可选：把 `assets/fairy/fairy-icon.ico` 接进 `packaging/nextframe.spec` 作为 exe 图标~~ **已完成（beta-0.3.13）**。
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
 7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
+8. ~~事件树打磨：节点手动增删 / 分支重命名换色 / 节点拖拽 / 推演方向 / 推演草稿~~ **已完成（2026-11-29，见专节二轮）**；余下：推演上下文纳入章节原文（质量-成本权衡待观察）、拖拽位置持久化（当前为面板会话态）。
+
+### 事件树模块（🌳 事件线主轴 + 虚构分支推演）（2026-11-28 首轮 · 2026-11-29 二轮打磨，开发中未发版）
+
+| 项 | 说明 |
+|----|------|
+| 需求 | 把已写章节编织成事件线：每章拆解成事件（基本单元）、各章首尾连接成**主轴**；后续推演剧情挂在主轴/任意节点之后，构成**虚构分支事件树**（作者未落笔）。增量契约：文章未修改则旧事件线保持不变、只推演未来；作者可手动编辑节点，可整树或按章重构；同一节点可多次推演成多分支 |
+| 数据模型 | 单 JSON：`<project>/.nextframe/事件树.json`（`.nextframe` 是应用专属目录，章节扫描天然不见）。节点单亲指针成树：`kind: written/fictional`，written 带 `chapter_index` 与**原文锚点**（`anchor_text` 逐字引文 + `anchor_start/end` 字符区间——LLM 摘 15-40 字原句、后端 `find` 定位，未命中保留引文但区间为 null；引文查找单调前进 + 全局回退），fictional 分支根带 `branch_label`（分支1/2…按同起点兄弟序）与 `origin_chapter_index`（重构后重挂锚点）；`chapters` map 是**章节集合记录**：全文 sha256 + 文件名 + **章节级简述**（编织时 LLM 生成的 `{summary, events:[…]}` 对象、可手动编辑）。损坏/缺失降级空树 + warning（settings_service 风格），原子写 temp + `os.replace` |
+| 推演上下文 | **推演以起点锚点之前的原文为上下文，而非事件线本身**：前章全文 + 本章锚点前半（`_preceding_text`），`event_tree_context_chars` 尾截（锚点附近优先保留）；被截掉的早期章节退化为「章节简述」行（`_tail_cap` 返回 omitted 章号）；虚构起点回溯最近 written 祖先的锚点、并保留分支既有虚构路径（虚构事件没有原文）。锚点失配 = 章节 hash 失配 = stale（`chapter_status`），前端据之显示顶部通知条一键重构 |
+| 增量语义 | `weave mode=new` 只拆**从未拆过**的章：hash 相同 → 零 LLM 调用直接跳过（先前的文章未修改 → 事件线保持不变）；hash 变了 → 标记 stale 跳过，重构走 full/chapter。**先拆后换**：所有 LLM 拆解成功才一次性替换文档，中途失败旧主轴原封不动（回归测试钉死）。full 重构后虚构根按 `origin_chapter_index` 重挂该章新首事件（章已删挂主轴尾），章节简述随之重生成；chapter 重构替换该章新旧节点、重接前后章链、重挂其上的分支根；在已编织章节之间插入新章会自动重接后章链头 |
+| 推演 | `speculate`：设定前缀（`build_settings_prefix`）+ 主轴摘要链（新配置 `event_tree_context_chars` 尾截、整行丢弃、0=不限，**每章头下带「本章简述：…」行**）+ 起点若为虚构节点附分支既有路径 → LLM 输出 JSON。`attach=new_branch` 在起点建分支根再续链；`attach=append` 直接沿起点续链（前端只对虚构尾节点提供「延长」）。**本项目首个 LLM 结构化输出**：`parse_events_payload` 剥 ```围栏 → 首尾括号截取（`[`/`{` 双候选）→ 对象 `{summary, events}` 或裸数组双形态容忍；**空输出加固**（实机踩坑：模型对拆解请求回字面 `[]`）——解析失败自动带纠正信息重试一次 → 仍不行退回「1. 标题：摘要」行级兜底解析（`parse_events_lines`）→ 全败抛 `LLMOutputError`→502，每次失败原始输出落 `logger.warning`；prompt 用具体示例替代省略号并明确「非空数组」；拆解任务固定低温 0.2（抽取型任务，不用全局创作温度）；空章节文件直接跳过不烧调用。坑：prompt 模板过 `.format()`，JSON 示例的 `{}` 必须写成 `{{}}`（首版即踩） |
+| 后端 | 新增 `services/event_tree_store.py` / `event_tree_service.py` / `event_tree_records.py`（运行记录存取）/ `routers/event_tree_router.py`（GET 树+chapter_status、POST `/weave`、`/speculate`、**`/weave/stream` + `/speculate/stream`（SSE 监控帧）**、PATCH `/node` 任意节点可编辑、`/chapter` 编辑章节简述、DELETE `/node` **批量**（`node_ids` 重复参数；仅 fictional、含子树、缺 id 静默跳过、全缺 404）、DELETE 清空、GET `/records` + `/records/read`、POST `/records/restore`）；`prompt_service` 键 `event_weave`（要求 anchor 原句）/`event_speculate`（中英，无 thinking 变体）；config 字段 `event_tree_context_chars`（默认 6000） |
+| 运行记录 | **每次编织/推演落一个 markdown 记录**，双子文件夹分放：`.nextframe/事件编织/` 与 `.nextframe/事件推演/`（时间戳命名、同秒 `-2` 后缀；scrap_store 模式）。记录 = 人读元信息行 + ```json 围栏载荷（编织：mode + 各章 {index,name,hash,summary,events含锚点}；推演：origin_id/attach/events）。`POST /records/restore` 把载荷回填到树：编织记录按章替换拆解（保留前后章链、虚构根重挂、恢复进空树时用运行锚点跨章续链——回归钉死）；推演记录把分支重挂回起点（起点已删 → 明确报错）；载荷损坏 → 「记录损坏」。restore 不调 LLM |
+| 监控台 | 编织/重构/推演全部走 SSE 流式端点：`_complete_events_stream` 消费 `LLMClient.stream`（`timeout=None`），原始 LLM delta → `token` 帧，纠正重试/行级兜底 → `retry`/`fallback` 帧，逐章 → `chapter_start`/`chapter_done`/`skip`（unchanged/stale），终结 → `done`（携带已保存的树）或 `error`。**先拆后换在流式下依然成立**：树的变更只在内存、`run()` 成功才 save，LLM 中途 500 → `error` 帧 + 磁盘原样（回归钉死）。实现是 `_queue_frames(run)`：run 在 asyncio task 里跑、emit 推队列、生成器边到边 yield（回调无法直接 yield，队列是唯一活体流方案）；验证全部**急切**发生在返回生成器之前（404/400 语义保住）。非流式 `/weave` `/speculate` 端点保留不动（emit=None 走原 `complete()` 路径）。前端 `streamEventTree`（stream.ts 同款 SSE 读取器，返回 abort fn）→ 面板 🖥 监控台窗格：随操作自动打开、逐章标记、token 帧合并进同一条原始输出、自动滚底、两步确认的重构/推演也走同一链路 |
+| 前端 | 🌳 按钮进工具栏（有项目才显示）。`EventTreePanel`：portal overlay + 图形化画布——**主轴恒第 0 列竖排不中断**，**章节集合卡**（章节级简述 + 事件数 + stale ⚠ + ▾折叠 + ♻️ 重构本章）占据 column 0 各章段首；**推演链横向展开**：虚构子节点一律「父行右移一列」（`placeSubtree` 中 childCol = col+1、yRequest = 父行 y），链沿行向右读，兄弟分支/分叉靠 `columnBottom` 列高水位自动落到下一个空行——平面空间横向利用，长链不再竖成一柱；SVG 连线（主轴实线/虚构虚线/跨折叠段**愈合边**虚线）+ wheel 缩放 + 背景拖拽平移 + 缩放控制条；**折叠**：章节卡 ▸/▾（收起该章全部事件与其上的分支，卡片保留、空间回收、主轴以合成边跨接）+ 有子节点的节点 ▸/▾ chip（收起子树、显示 `+N` 隐藏数）；**导航小地图**（画布左下 176×120 SVG：章节条/写节点/虚构点三色缩略 + 当前视口框，点击/拖动居中跳转，ResizeObserver 跟随画布尺寸）；**stale 通知条**（锚点未对齐 + 每章一键 ♻️）；**多选**（Ctrl/⌘+点击、批量删虚构节点）；删除标签按形态区分（分支根「删整条分支」/中段「含下游」）；抽屉显示锚点原文+区间；底部窗格双 tab：🖥 监控台 / 🗂 运行记录（一键恢复）。折叠状态为面板会话态，重开面板重置 |
+| 手动增删 | **POST /api/event-tree/node** 手动加虚构节点：written 父 → 按分支根创建（`next_branch_label` 自动「分支N」+ `origin_chapter_index` 记录来源章供重构重挂），fictional 父 → 直接续链（与 speculate append 同语义）；空标题/父缺失 400/404。抽屉「➕ 手动添加后续事件」区（标题必填禁用态、摘要可选），成功后选中新节点；删除沿用既有批量 DELETE。**实测钉子：`add_node` 恒写入 `origin_chapter_index` 键（值为 null），断言链上节点要用「is None」而不是「not in」** |
+| 分支改名换色 | 节点新增 `color` 字段：固定 8 色调色板 `rose/peach/yellow/green/teal/blue/mauve/pink`（后端 `NODE_COLORS` 白名单校验、written 拒绝），显示**就近继承**——沿 parent 上溯取最近有色祖先（含自身、防御 64 层环），分支根染色即整条分支染色；节点 div 与虚构边挂 `data-color`，hex 只活在 CSS（`[data-theme]` 两套 `--et-c-*`）。PATCH /node 扩为**部分更新**（title/summary/branch_label/color 全可选、`""`=清空，store 层 `update_node_fields`）：分支根的标签输入随「保存」一起 PATCH（截 24 字），色板点击即 PATCH（一次点击一个 color-only 请求）。重构/恢复只改虚构节点 parent_id 不重建 → color/draft 天然存活（已核实） |
+| 节点拖拽 | 纯前端：布局工具新增 `applyDragOverrides(layout, nodes, overrides)`（可单测导出）——覆盖点钉绝对位置、**可见后代刚性跟随**、遇另一个覆盖子孙即停（覆盖按 id 升序处理=父先于子），重算 bounds；交互上位移 >4px 才算拖拽（子像素点击仍是选中）、`setPointerCapture` 跟手（jsdom 缺失/抛错需 try-catch 兜底）、pointerup 紧随的 click 被 `suppressClickRef` 吞掉（防拖完误选）；缩放条新增 ⤾ 重置布局。覆盖是面板会话态：重开面板、树 reload（done 帧→reload）即复位 |
+| 推演方向 | `SpeculateRequest.direction`（≤200 字，pydantic 校验）：strip 非空时以「# 推演方向（作者要求，事件走向必须遵循）」独立块注入 user 上下文（虚构分支路径之后、收尾指令之前）；抽屉推演区新增方向输入（placeholder 给示例）；方向随推演进运行记录（payload `direction` + meta 行「方向: …」），流式时监控台 meta 再显一行 |
+| 推演草稿 | `draft`/`draft_chars`（100–3000，默认 500）开启**第二段 LLM 调用**：原 speculate 上下文 + 「# 本次推演的事件（按顺序作为情节节拍）」行列表 → 新 prompt `event_speculate_draft`（中英，占位 `{origin}`/`{chars}`）→ 正文落**首个新建节点**的 `draft` 字段（`MAX_DRAFT=6000` 尾截）。流式 delta 走 `draft_token` 帧，监控台合并进带「📜 草稿」标头的独立条目（`MonitorEntry.label` 字段）；**草稿失败不毁事件**——流式 `draft_error` 帧 / 非流式 `draft_error` 字段带回原因，事件照常保存+落记录（回归钉死）；非流式 result 带 `draft`。抽屉有草稿的虚构节点显示 📜 草稿区（pre-wrap + 复制按钮）；推演记录 restore 回填 draft 到首个重建节点；顺带修正 `event_speculate` 措辞（原文而非事件线）与实际发送内容对齐 |
+| 测试 | 后端 419 → 510（store 15；service 44：增量契约、先拆后换、重构重挂、推演、空输出加固、payload 双形态、简述落库、锚点定位/未命中/单调前进/编织落锚点、推演上下文=锚点前原文/远章退化简述/虚构起点保留分支路径、编织记录写入+恢复/推演记录恢复/起点已删报错/双子文件夹/路径穿越拒绝；stream 12；router 15：批量删除+记录端点）；前端 161 → 194（`eventTreeLayout.test.ts` 15：主轴/章节卡/**横向链同行右移**/**兄弟分支换行**/**分叉落下一行再横向**/**折叠章保卡藏事件+空间回收+愈合边**/**折叠首章无愈合边**/**折叠节点藏子树**/**跨章分支不受折叠影响**/边界/孤儿兜底；`EventTreePanel.test.tsx` 18：portal、空态编织、编辑、推演、多选批量删、分支删除标签、锚点展示、stale 通知条、记录恢复、**章节折叠（事件消失卡保留+展开回位）**、**节点折叠（子树消失+▸ +N 计数）**、**小地图（节点点/章节条/视口框计数）**、Esc、监控台；jsdom 无 ResizeObserver → `test/setup.ts` 加 no-op stub）；**二轮 +22/+16 → 532/210**：后端（store 手动加节点/部分更新/颜色白名单/written 拒绝、router POST /node 各形态+404+空标题 400、PATCH color-only 保原文、direction 入上下文、draft 二段落首节点/失败保事件/默认单段不烧调用、restore 回填草稿、stream draft_token 帧序列/draft_error 帧后仍 done；prompt 键集测试补 `event_speculate_draft`）；前端（`applyDragOverrides` 4 例：后代刚性跟随/子孙覆盖接管绝对值/越界扩 bounds/未知 id 忽略+空覆盖原样返回；面板 12 例：添加节点 POST+空标题禁用、分支标签改名 PATCH、色板 color-only PATCH、**data-color 继承染色（自身/后代/边）**、拖拽位移+后代跟随+点击抑制、<4px 仍是点击、⤾ 重置、推演 body 带 direction/draft/draft_chars、📜 条目合并、draft_error 不毁 done、草稿展示+复制；**坑：面板测试不渲染 App 的 Toast → 别断言 toast 文案；拖后点击抑制要先 flush setTimeout 再点**） |
+| 已知取舍 | 画布推演链横向展开（非自由 mind-map）；小地图/节点手动增删/分支改名换色/节点拖拽/推演方向/推演草稿均已落地；speculate 上下文只含锚点**前**原文+设定（锚后原文不进，成本友好）；拖拽位置与推演方向是会话态（重开面板复位），草稿/颜色随树持久化；拖拽无碰撞回避（可叠放，⤾ 可复位）；节点文本上限 title 60 / summary 400 字符、草稿截 6000 |
 
 ### beta-0.3.10 其一：挂载运行「光标前」抓不到全前文（2026-11-04）
 

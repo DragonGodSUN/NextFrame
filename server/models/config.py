@@ -97,6 +97,9 @@ class ConfigData(BaseModel):
     # 0 = send the captured prefix in full (default, matching the web side,
     # whose hintContextLimit is the per-project frontend counterpart).
     attach_context_chars: int = Field(default=0, ge=0, le=1000000)
+    # Event tree (事件树): tail cap (chars) on the main-axis event summaries
+    # fed to the LLM when speculating future branches. 0 = send in full.
+    event_tree_context_chars: int = Field(default=6000, ge=0, le=200000)
 
     @classmethod
     def with_env_key(cls) -> "ConfigData":
