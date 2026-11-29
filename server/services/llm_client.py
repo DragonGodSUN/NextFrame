@@ -26,6 +26,7 @@ from typing import AsyncIterator
 import httpx
 
 from models.config import ConfigData
+from services.ssl_context import build_ssl_context
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ class LLMClient:
         )
 
         timeout = httpx.Timeout(self.timeout) if self.timeout is not None else None
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=build_ssl_context()) as client:
             resp = await client.post(
                 self.cfg.llm_api_url,
                 headers=_headers(self.cfg.llm_api_key),
@@ -272,7 +273,7 @@ class LLMClient:
         completion = 0
         total = 0
 
-        async with httpx.AsyncClient(timeout=client_timeout) as client:
+        async with httpx.AsyncClient(timeout=client_timeout, verify=build_ssl_context()) as client:
             async with client.stream(
                 "POST",
                 self.cfg.llm_api_url,

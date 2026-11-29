@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 
 from services.config_service import load_config
+from services.ssl_context import build_ssl_context
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
@@ -33,7 +34,9 @@ async def test_llm(lang: str = Query("zh-CN")):
         raise HTTPException(status_code=400, detail=msgs["no_key"])
 
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10, connect=5), verify=build_ssl_context()
+        ) as client:
             resp = await client.post(
                 cfg.llm_api_url,
                 headers={
