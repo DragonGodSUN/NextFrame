@@ -139,6 +139,8 @@ function mockFetch(
         status: 'ok', tree: treeResp.tree, kind: body?.kind ?? 'weave',
         restored: [1], summary: '已恢复 1 章的事件拆解',
       };
+    } else if (href.includes('/api/drafts/read')) {
+      payload = { status: 'ok', content: '草稿箱里的完整正文。', char_count: 10 };
     } else if (href.includes('/api/event-tree/records')) {
       payload = {
         status: 'ok',
@@ -179,14 +181,22 @@ function FolderSetter() {
   return null;
 }
 
-async function renderPanel(props: { open?: boolean; onClose?: () => void } = {}) {
+async function renderPanel(props: {
+  open?: boolean;
+  onClose?: () => void;
+  onOpenFile?: (file: unknown) => void;
+} = {}) {
   const onClose = vi.fn();
   let utils!: ReturnType<typeof render>;
   await act(async () => {
     utils = render(
       <AppProvider>
         <FolderSetter />
-        <EventTreePanel open={props.open ?? true} onClose={onClose} />
+        <EventTreePanel
+          open={props.open ?? true}
+          onClose={onClose}
+          onOpenFile={props.onOpenFile}
+        />
       </AppProvider>,
     );
   });
@@ -737,5 +747,126 @@ describe('EventTreePanel', () => {
     expect(screen.getByText('这是推演草稿正文。')).not.toBeNull();
     await act(async () => { fireEvent.click(screen.getByText('复制')); });
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('这是推演草稿正文。'));
+  });
+
+  // ── 草稿箱落盘：查看全文 / 跳转 / 字数上限 ──
+
+  function treeWithDraftFile(resp: EventTreeResponse): EventTreeResponse {
+    resp.tree = {
+      ...resp.tree,
+      nodes: resp.tree.nodes.map((n) =>
+        n.id === 'n4'
+          ? {
+              ...n,
+              draft: '这是推演草稿预览。',
+              draft_file: 'F:/proj/_续写草稿/推演_推演二_20261129_120000.md',
+            }
+          : n,
+      ),
+    } as typeof resp.tree;
+    return resp;
+  }
+
+  async function openDrawerWithDraftFile() {
+    mockFetch(treeWithDraftFile(treeResponse()));
+    const utils = await renderPanel();
+    fireEvent.click(await screen.findByText('推演二'));
+    await waitFor(() => expect(document.body.querySelector('.nf-et-draft')).not.toBeNull());
+    return utils;
+  }
+
+  it('shows the draft box file meta and raises the chars slider cap to 20000', async () => {
+    await openDrawerWithDraftFile();
+
+    // 文件 meta 行
+    expect(screen.getByText(/已存入草稿箱 · 推演_推演二_20261129_120000\.md/)).not.toBeNull();
+
+    // 字数滑杆上限 20000
+    fireEvent.click(screen.getByText(/同时生成草稿正文/));
+    const ranges = Array.from(
+      document.body.querySelectorAll('.nf-et-drawer input[type="range"]'),
+    ) as HTMLInputElement[];
+    const chars = ranges.find((r) => r.value === '500')!;
+    expect(chars.max).toBe('20000');
+  });
+
+  it('views the full draft from the draft box in the zoom layer (Esc layers)', async () => {
+    const calls = mockFetch(treeWithDraftFile(treeResponse()));
+    const { onClose } = await renderPanel();
+    fireEvent.click(await screen.findByText('推演二'));
+    await waitFor(() => expect(document.body.querySelector('.nf-et-draft')).not.toBeNull());
+
+    await act(async () => { fireEvent.click(screen.getByText('查看全文')); });
+    await waitFor(() => expect(document.body.querySelector('.nf-et-zoom')).not.toBeNull());
+    expect(document.body.querySelector('.nf-et-zoom')!.textContent).toContain('草稿箱里的完整正文。');
+    const read = calls.find((c) => c.url.includes('/api/drafts/read'));
+    expect(read!.url).toContain(encodeURIComponent('F:/proj/_续写草稿/推演_推演二_20261129_120000.md'));
+
+    // 第一个 Esc 只关放大层，面板保持
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.body.querySelector('.nf-et-zoom')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    // 第二个 Esc 关面板
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('jumps to the draft file in the editor (FileInfo adapted, panel closes)', async () => {
+    const onOpenFile = vi.fn();
+    mockFetch(treeWithDraftFile(treeResponse()));
+    await renderPanel({ onOpenFile });
+    fireEvent.click(await screen.findByText('推演二'));
+    await waitFor(() => expect(document.body.querySelector('.nf-et-draft')).not.toBeNull());
+
+    await act(async () => { fireEvent.click(screen.getByText('跳转到文件')); });
+
+    expect(onOpenFile).toHaveBeenCalledTimes(1);
+    const file = onOpenFile.mock.calls[0][0] as Record<string, unknown>;
+    expect(file).toMatchObject({
+      path: 'F:/proj/_续写草稿/推演_推演二_20261129_120000.md',
+      name: '推演_推演二_20261129_120000.md',
+      stem: '推演_推演二_20261129_120000',
+      index: 0,
+    });
+  });
+
+  it('copies the full draft from the draft box', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText }, configurable: true,
+    });
+    const calls = mockFetch(treeWithDraftFile(treeResponse()));
+    await renderPanel();
+    fireEvent.click(await screen.findByText('推演二'));
+    await waitFor(() => expect(document.body.querySelector('.nf-et-draft')).not.toBeNull());
+
+    await act(async () => { fireEvent.click(screen.getByText('复制')); });
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('草稿箱里的完整正文。'));
+    expect(calls.find((c) => c.url.includes('/api/drafts/read'))).toBeTruthy();
+  });
+
+  // ── 节点放大查看 ──
+
+  it('zooms a node via double-click and closes by overlay or Esc', async () => {
+    mockFetch();
+    const { onClose } = await renderPanel();
+    const node = await screen.findByText('事件甲');
+    await act(async () => { fireEvent.doubleClick(node); });
+    expect(document.body.querySelector('.nf-et-zoom')).not.toBeNull();
+    expect(document.body.querySelector('.nf-et-zoom')!.textContent).toContain('事件甲');
+    expect(document.body.querySelector('.nf-et-zoom')!.textContent).toContain('锚点原句');
+
+    // 遮罩点击关闭
+    fireEvent.click(document.body.querySelector('.nf-et-zoom-overlay')!);
+    await waitFor(() => expect(document.body.querySelector('.nf-et-zoom')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+
+    // ⛶ chip 打开 → Esc 只关放大层
+    await act(async () => { fireEvent.click(document.body.querySelector('.nf-et-zoom-chip')!); });
+    expect(document.body.querySelector('.nf-et-zoom')).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.body.querySelector('.nf-et-zoom')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

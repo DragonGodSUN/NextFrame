@@ -99,6 +99,22 @@ class TestWeaveAndSpeculate:
         assert root["parent_id"] == tail
 
 
+    def test_speculate_draft_chars_bounds(self):
+        """draft_chars 上限放开到 20000：15000 接受、25000 拒绝。"""
+        from pydantic import ValidationError
+
+        req = event_tree_router.SpeculateRequest(
+            folder_path="x", origin_node_id="n1", count=1, attach="new_branch",
+            draft=True, draft_chars=15000,
+        )
+        assert req.draft_chars == 15000
+        with pytest.raises(ValidationError):
+            event_tree_router.SpeculateRequest(
+                folder_path="x", origin_node_id="n1", count=1, attach="new_branch",
+                draft_chars=25000,
+            )
+
+
 class TestNodeEdit:
     async def _project_with_tree(self, tmp_path) -> str:
         write_chapter(tmp_path, 1, "开端", "# 开端\n\n正文。")

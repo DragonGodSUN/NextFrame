@@ -1,0 +1,30 @@
+/* Right dock for the hint / guide cards (预测栏) — a workspace column on
+   the right of the editor, with a draggable divider for width. */
+
+.nf-hint-dock-divider {
+  flex-shrink: 0;
+  width: 5px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: transparent;
+  border-left: 1px solid var(--nf-border);
+  transition: background 0.15s, border-color 0.15s;
+}
+.nf-hint-dock-divider:hover,
+.nf-hint-dock-divider:active {
+  background: var(--nf-accent-glow);
+  border-left-color: var(--nf-accent);
+}
+
+.nf-hint-dock {
+  flex-shrink: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--nf-surface);
+  border-left: 1px solid var(--nf-border);
+  display: flex;
+  flex-direction: column;
+}

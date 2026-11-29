@@ -5,6 +5,7 @@ import { useSessionStats } from './hooks/useSessionStats';
 import { useEditor } from './hooks/useEditor';
 import { useFileManager } from './hooks/useFileManager';
 import { useHintGeneration, type EditorMode } from './hooks/useHintGeneration';
+import { useFloatWindow } from './hooks/useFloatWindow';
 import { useAutoPersist } from './hooks/useAutoPersist';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useNoRegret } from './hooks/useNoRegret';
@@ -19,6 +20,7 @@ import { FileSidebar, type FileSidebarHandle } from './components/FileSidebar';
 import { DraftMonitor } from './components/DraftMonitor';
 import { HintCard } from './components/HintCard';
 import { GuideCard } from './components/GuideCard';
+import { HintDock } from './components/HintDock';
 import { HistoryPanel } from './components/HistoryPanel';
 import { EventTreePanel } from './components/EventTreePanel';
 import { ProjectScreen } from './components/ProjectScreen';
@@ -63,6 +65,9 @@ function App() {
   useAutoPersist(editor);
 
   const hint = useHintGeneration(editor, saveFile, mode);
+  // Float state hoisted here (single source of truth): the cards receive it
+  // as a prop and the dock shell hides itself while the card is floating.
+  const float = useFloatWindow();
 
   // ── Save handler for Ctrl+S (saveFile + toast + reload) ──
   const onSave = useCallback(async () => {
@@ -226,26 +231,6 @@ function App() {
                 })}
                 onNoRegretToggle={handleNoRegretToggle}
               />
-              {/* Hint / guidance card — both share the hook's hint state */}
-              {(hint.hintText || hint.hintReasoning || hint.hintLoading) && (
-                mode === 'guide' ? (
-                  <GuideCard
-                    text={hint.hintText}
-                    reasoning={hint.hintReasoning}
-                    loading={hint.hintLoading}
-                    onDismiss={hint.dismissHint}
-                    usage={hint.hintUsage ?? undefined}
-                  />
-                ) : (
-                  <HintCard
-                    text={hint.hintText}
-                    reasoning={hint.hintReasoning}
-                    loading={hint.hintLoading}
-                    onDismiss={hint.dismissHint}
-                    usage={hint.hintUsage ?? undefined}
-                  />
-                )
-              )}
               <textarea
                 ref={editor.editorRef}
                 className="nf-editor-textarea"
@@ -257,6 +242,56 @@ function App() {
                 autoFocus
               />
             </div>
+            {/* Hint / guidance dock — a right-hand column; both cards share
+                the hook's hint state. Sits OUTSIDE .nf-editor so a streaming
+                prediction never squeezes the textarea's height. The float
+                state is hoisted here: while the card floats, the dock shell
+                unmounts and the editor regains the full width. */}
+            {(hint.hintText || hint.hintReasoning || hint.hintLoading) && (
+              float.floating ? (
+                mode === 'guide' ? (
+                  <GuideCard
+                    text={hint.hintText}
+                    reasoning={hint.hintReasoning}
+                    loading={hint.hintLoading}
+                    onDismiss={hint.dismissHint}
+                    usage={hint.hintUsage ?? undefined}
+                    float={float}
+                  />
+                ) : (
+                  <HintCard
+                    text={hint.hintText}
+                    reasoning={hint.hintReasoning}
+                    loading={hint.hintLoading}
+                    onDismiss={hint.dismissHint}
+                    usage={hint.hintUsage ?? undefined}
+                    float={float}
+                  />
+                )
+              ) : (
+                <HintDock>
+                  {mode === 'guide' ? (
+                    <GuideCard
+                      text={hint.hintText}
+                      reasoning={hint.hintReasoning}
+                      loading={hint.hintLoading}
+                      onDismiss={hint.dismissHint}
+                      usage={hint.hintUsage ?? undefined}
+                      float={float}
+                    />
+                  ) : (
+                    <HintCard
+                      text={hint.hintText}
+                      reasoning={hint.hintReasoning}
+                      loading={hint.hintLoading}
+                      onDismiss={hint.dismissHint}
+                      usage={hint.hintUsage ?? undefined}
+                      float={float}
+                    />
+                  )}
+                </HintDock>
+              )
+            )}
           </div>
         )}
       </div>
@@ -290,7 +325,14 @@ function App() {
       <WritingSetupPanel open={setupOpen} onClose={() => setSetupOpen(false)} />
       <QuickParams open={paramsOpen} onClose={() => setParamsOpen(false)} mode={mode} />
       <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
-      <EventTreePanel open={eventTreeOpen} onClose={() => setEventTreeOpen(false)} />
+        <EventTreePanel
+          open={eventTreeOpen}
+          onClose={() => setEventTreeOpen(false)}
+          onOpenFile={(file) => {
+            setEventTreeOpen(false);
+            void handleFileSelect(file);
+          }}
+        />
       <DraftMonitor open={monitorOpen} onClose={() => setMonitorOpen(false)} />
       <Toast />
     </div>

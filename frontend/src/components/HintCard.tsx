@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { splitReasoning } from '../api/hintStore';
-import { useFloatWindow } from '../hooks/useFloatWindow';
+import { useFloatWindow, type FloatWindowApi } from '../hooks/useFloatWindow';
 import type { HintUsage } from '../api/stream';
 import './HintCard.css';
 
@@ -12,12 +12,17 @@ interface Props {
   loading?: boolean;
   onDismiss: () => void;
   usage?: HintUsage;
+  /** Hoisted float state from the App (single source of truth so the dock
+   * shell can hide itself while the card floats). Omitted → own instance,
+   * which is what the standalone tests use. */
+  float?: FloatWindowApi;
 }
 
-export function HintCard({ text, reasoning, loading, onDismiss, usage }: Props) {
+export function HintCard({ text, reasoning, loading, onDismiss, usage, float: floatProp }: Props) {
   const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
-  const float = useFloatWindow();
+  const internalFloat = useFloatWindow();
+  const float = floatProp ?? internalFloat;
   const paras = reasoning ? splitReasoning(reasoning) : [];
   const promptTotal = (usage?.cacheHitTokens ?? 0) + (usage?.cacheMissTokens ?? 0);
   const cacheRate = promptTotal > 0 ? Math.round((usage?.cacheHitTokens ?? 0) / promptTotal * 100) : 0;

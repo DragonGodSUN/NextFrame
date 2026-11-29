@@ -158,9 +158,13 @@ export interface EventTreeNode {
   /** fictional only: palette key ("rose"|"peach"|…|null) tinting the node
    * and its descendants (nearest colored ancestor wins). */
   color?: string | null;
-  /** fictional only: prose draft generated alongside a speculation run
-   * (stored on the run's first created node). */
+  /** fictional only: short preview of the speculation draft (the full prose
+   * lives in the project's draft box, linked via draft_file). Stored on the
+   * run's first created node. */
   draft?: string | null;
+  /** fictional only: absolute path of the full draft file in the project's
+   * draft box (`_续写草稿/`), when the run produced one. */
+  draft_file?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -229,7 +233,8 @@ export interface EventTreeSpeculateRequest {
   direction?: string;
   /** Also ask the LLM to turn the speculated events into a prose draft. */
   draft?: boolean;
-  /** Target draft length in characters (100–3000, default 500). */
+  /** Target draft length in characters (100–20000, default 500); longer
+   * targets run continuation rounds until met or the round cap is spent. */
   draft_chars?: number;
   lang?: string;
 }
@@ -240,8 +245,10 @@ export interface EventTreeSpeculateResponse {
   /** Ids of the fictional nodes created by this run, in chain order. */
   created_ids: string[];
   tokens_used: number;
-  /** Prose draft when requested (also stored on the first created node). */
+  /** Prose draft when requested (preview also stored on the first node). */
   draft?: string | null;
+  /** Absolute path of the draft file in the project's draft box. */
+  draft_file?: string | null;
   /** Set when the draft leg failed but the events were still saved. */
   draft_error?: string | null;
 }

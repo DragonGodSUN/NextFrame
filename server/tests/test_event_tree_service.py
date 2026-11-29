@@ -8,6 +8,7 @@ verify which chapters were actually re-decomposed.
 
 import json
 import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -77,13 +78,17 @@ def _mock_llm(counts: dict[int, int] | None = None):
 
 def _mock_two_leg(events_content: str, draft_content: str):
     """Speculate with a draft: leg 1 returns the events JSON, leg 2 (marked
-    by the ``本次推演的事件`` header in its user content) returns prose."""
+    by the ``本次推演的事件`` header in its user content) returns prose.
+    Continuation rounds (marked by the trailing ``继续：``) return empty —
+    short-prose tests therefore exhaust the round cap without appending."""
     def _respond(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         user = body["messages"][-1]["content"]
-        if "本次推演的事件" in user:
-            return httpx.Response(200, json=_completion(draft_content))
-        return httpx.Response(200, json=_completion(events_content))
+        if "本次推演的事件" not in user:
+            return httpx.Response(200, json=_completion(events_content))
+        if "继续：" in user:
+            return httpx.Response(200, json=_completion(""))
+        return httpx.Response(200, json=_completion(draft_content))
 
     return respx.post(LLM_URL).mock(side_effect=_respond)
 
@@ -555,20 +560,27 @@ class TestSpeculate:
 
     @respx.mock
     async def test_draft_leg_writes_prose_on_first_node(self, tmp_project):
-        """开启草稿：第二段 LLM 调用产出正文，落在首个新建节点上并进记录。"""
+        """开启草稿：第二段 LLM 调用产出正文，落草稿箱文件并链接首节点。"""
         folder, tree, tail = await self._weave_one_chapter(tmp_project)
-        _mock_two_leg(_events_json(9, 2), "夜色渐深，主角推门而出，心中已有了决断。")
+        prose = "夜色渐深，主角推门而出，心中已有了决断。"
+        _mock_two_leg(_events_json(9, 2), prose)
 
         result = await svc.speculate(
             folder, tail["id"], 2, "new_branch", _cfg(),
             direction="节奏放缓", draft=True, draft_chars=500,
         )
 
-        assert result["draft"] == "夜色渐深，主角推门而出，心中已有了决断。"
+        assert result["draft"] == prose
         assert result["draft_error"] is None
+        # 草稿箱落盘 + 节点链接（路径在 _续写草稿/ 下，内容=全文）
+        draft_path = Path(result["draft_file"])
+        assert draft_path.parent == (Path(folder) / "_续写草稿").resolve()
+        assert draft_path.read_text(encoding="utf-8") == prose
+        assert draft_path.name.startswith("推演_事件1-2_")  # 用起点标题命名
         tree = store.load_tree(folder)
         first = next(n for n in tree["nodes"] if n["id"] == result["created_ids"][0])
-        assert first["draft"] == result["draft"]
+        assert first["draft"] == prose  # 短文全文即预览
+        assert first["draft_file"] == result["draft_file"]
         chain = next(n for n in tree["nodes"] if n["id"] == result["created_ids"][1])
         assert "draft" not in chain  # 只有首节点带草稿
 
@@ -576,8 +588,47 @@ class TestSpeculate:
         payload = svc.event_tree_records.extract_payload(
             svc.event_tree_records.read_record(folder, "speculate", records[0]["name"])
         )
-        assert payload["draft"] == result["draft"]
+        assert payload["draft"] == prose
         assert payload["direction"] == "节奏放缓"
+
+    @respx.mock
+    async def test_draft_long_prose_is_previewed_and_stored_full(self, tmp_project):
+        """长草稿：节点只存 ≤400 字预览，全文在草稿箱文件里。"""
+        folder, tree, tail = await self._weave_one_chapter(tmp_project)
+        prose = "长" * 900
+        _mock_two_leg(_events_json(9, 2), prose)
+
+        result = await svc.speculate(folder, tail["id"], 2, "new_branch", _cfg(), draft=True)
+
+        tree = store.load_tree(folder)
+        first = next(n for n in tree["nodes"] if n["id"] == result["created_ids"][0])
+        assert len(first["draft"]) == store.DRAFT_EXCERPT_MAX
+        assert Path(first["draft_file"]).read_text(encoding="utf-8") == prose
+
+    @respx.mock
+    async def test_draft_continuation_loop_reaches_target(self, tmp_project):
+        """一次产出不足 → draft_continue 续写至达标（去空格口径）。"""
+        folder, tree, tail = await self._weave_one_chapter(tmp_project)
+
+        def _respond(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            user = body["messages"][-1]["content"]
+            if "本次推演的事件" not in user:
+                return httpx.Response(200, json=_completion(_events_json(9, 2)))
+            if "继续：" in user:
+                # 续写轮：一口气补足 500 字
+                return httpx.Response(200, json=_completion("续" * 500))
+            return httpx.Response(200, json=_completion("起" * 100))
+
+        respx.post(LLM_URL).mock(side_effect=_respond)
+
+        result = await svc.speculate(
+            folder, tail["id"], 2, "new_branch", _cfg(), draft=True, draft_chars=500,
+        )
+
+        assert svc._draft_chars(result["draft"]) >= 500
+        draft_path = Path(result["draft_file"])
+        assert svc._draft_chars(draft_path.read_text(encoding="utf-8")) >= 500
 
     @respx.mock
     async def test_draft_failure_keeps_events(self, tmp_project):
@@ -615,6 +666,61 @@ class TestSpeculate:
         result = await svc.speculate(folder, e1["id"], 2, "new_branch", _cfg())
         assert route.call_count == 1  # 只有事件一段
         assert result["draft"] is None
+
+
+class TestDraftBox:
+    """草稿箱落盘：命名安全化、冲突后缀、恢复重建。"""
+
+    def test_safe_draft_stem_strips_unsafe_chars(self):
+        # Windows 文件名非法字符（ASCII）；全角标点合法、保留
+        assert svc._safe_draft_stem('夜探:军营*上?"<>|空') == "夜探军营上空"
+        assert svc._safe_draft_stem("字" * 40) == "字" * 24
+        assert svc._safe_draft_stem("   ") == ""
+
+    def test_save_draft_file_collision_suffix(self, tmp_project, monkeypatch):
+        """同名（同秒同标题）→ _1 后缀，不覆盖。"""
+        from datetime import datetime as real_datetime
+
+        fixed = real_datetime(2026, 11, 29, 12, 0, 0)
+
+        class FakeDatetime:
+            @staticmethod
+            def now():
+                return fixed
+
+        monkeypatch.setattr(svc, "datetime", FakeDatetime)
+        folder = str(tmp_project)
+        p1 = svc._save_draft_file(folder, "夜探军营", "第一份")
+        p2 = svc._save_draft_file(folder, "夜探军营", "第二份")
+        assert Path(p1).name == "推演_夜探军营_20261129_120000.md"
+        assert Path(p2).name == "推演_夜探军营_20261129_120000_1.md"
+        assert Path(p1).read_text(encoding="utf-8") == "第一份"
+        assert Path(p2).read_text(encoding="utf-8") == "第二份"
+
+    @respx.mock
+    async def test_restore_rematerializes_draft_file(self, tmp_project):
+        """恢复记录：draft 重建为草稿箱新文件并链接到首节点。"""
+        folder = _make_project(tmp_project, {1: "开端"})
+        _mock_llm()
+        await svc.weave(folder, "new", _cfg())
+        _mock_two_leg(_events_json(9, 2), "恢复用的草稿正文。")
+        tree = store.load_tree(folder)
+        tail = [n for n in tree["nodes"] if n["kind"] == "written"][-1]
+        await svc.speculate(folder, tail["id"], 2, "new_branch", _cfg(), draft=True)
+
+        records = svc.event_tree_records.list_records(folder, "speculate")
+        tree = store.load_tree(folder)
+        fictional_ids = [n["id"] for n in tree["nodes"] if n.get("kind") == "fictional"]
+        store.remove_nodes(tree, fictional_ids)
+        store.save_tree(folder, tree)
+
+        await svc.restore_record(folder, "speculate", records[0]["name"])
+        tree = store.load_tree(folder)
+        roots = [n for n in tree["nodes"] if n.get("kind") == "fictional"]
+        assert roots[0]["draft"] == "恢复用的草稿正文。"
+        restored_path = Path(roots[0]["draft_file"])
+        assert restored_path.parent == (Path(folder) / "_续写草稿").resolve()
+        assert restored_path.read_text(encoding="utf-8") == "恢复用的草稿正文。"
 
 
 # ── chapter_status ──

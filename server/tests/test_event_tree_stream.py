@@ -7,6 +7,7 @@ milestones and the terminal done frame.
 """
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -56,11 +57,17 @@ def _mock_llm_stream(*deltas: str):
 
 def _mock_stream_two_leg(events_sse: str, draft_sse: str):
     """Speculate-with-draft: leg 1 (events JSON) and leg 2 (prose, marked by
-    the ``本次推演的事件`` header in its user content) both stream SSE."""
+    the ``本次推演的事件`` header in its user content) both stream SSE.
+    Continuation rounds (trailing ``继续：``) stream nothing — short-prose
+    tests exhaust the round cap without appending."""
     def _respond(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         user = body["messages"][-1]["content"]
-        return httpx.Response(200, text=draft_sse if "本次推演的事件" in user else events_sse)
+        if "本次推演的事件" not in user:
+            return httpx.Response(200, text=events_sse)
+        if "继续：" in user:
+            return httpx.Response(200, text=_sse_body())
+        return httpx.Response(200, text=draft_sse)
 
     return respx.post(LLM_URL).mock(side_effect=_respond)
 
@@ -202,7 +209,7 @@ class TestSpeculateStream:
 
     @respx.mock
     async def test_draft_token_frames_then_done(self, tmp_project):
-        """开启草稿：事件 token 帧之后是 draft_token 帧，草稿落在首节点。"""
+        """开启草稿：事件 token 帧之后是 draft_token 帧，草稿落草稿箱并链接首节点。"""
         folder = _make_project(tmp_project, {1: "开端"})
         _mock_llm()
         await svc.weave(folder, "new", _cfg())
@@ -222,9 +229,14 @@ class TestSpeculateStream:
         draft_tokens = [f for f in frames if f["type"] == "draft_token"]
         assert [f["text"] for f in draft_tokens] == ["夜色", "渐深，主角出发了。"]
         assert frames[-1]["type"] == "done"
+        from pathlib import Path as _Path
+        draft_path = _Path(frames[-1]["draft_file"])
+        assert draft_path.parent == (_Path(folder) / "_续写草稿").resolve()
+        assert draft_path.read_text(encoding="utf-8") == "夜色渐深，主角出发了。"
         saved = store.load_tree(folder)
         first = next(n for n in saved["nodes"] if n["id"] == frames[-1]["created_ids"][0])
         assert first["draft"] == "夜色渐深，主角出发了。"
+        assert first["draft_file"] == frames[-1]["draft_file"]
 
         records = svc.event_tree_records.list_records(folder, "speculate")
         payload = svc.event_tree_records.extract_payload(
@@ -232,6 +244,38 @@ class TestSpeculateStream:
         )
         assert payload["draft"] == "夜色渐深，主角出发了。"
         assert payload["direction"] == "节奏放缓"
+
+    @respx.mock
+    async def test_draft_continuation_rounds_stream_frames(self, tmp_project):
+        """一次产出不足 → 续写轮的 draft_token 帧继续追加（含 \n\n 分隔帧）。"""
+        folder = _make_project(tmp_project, {1: "开端"})
+        _mock_llm()
+        await svc.weave(folder, "new", _cfg())
+        tree = store.load_tree(folder)
+        tail = [n for n in tree["nodes"] if n["kind"] == "written"][-1]
+
+        def _respond(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            user = body["messages"][-1]["content"]
+            if "本次推演的事件" not in user:
+                return httpx.Response(200, text=_sse_body('[{"title": "推演", "summary": "虚"}]'))
+            if "继续：" in user:
+                return httpx.Response(200, text=_sse_body("续" * 500))
+            return httpx.Response(200, text=_sse_body("起" * 100))
+
+        respx.post(LLM_URL).mock(side_effect=_respond)
+
+        agen = await svc.speculate_stream(
+            folder, tail["id"], 1, "new_branch", _cfg(), draft=True, draft_chars=500,
+        )
+        frames = await _collect(agen)
+
+        draft_tokens = [f for f in frames if f["type"] == "draft_token"]
+        joined = "".join(f["text"] for f in draft_tokens)
+        assert "\n\n" in joined  # 轮间分隔帧
+        assert svc._draft_chars(joined) >= 500
+        assert frames[-1]["type"] == "done"
+        assert svc._draft_chars(frames[-1]["draft_file"] and Path(frames[-1]["draft_file"]).read_text(encoding="utf-8") or "") >= 500
 
     @respx.mock
     async def test_draft_error_frame_keeps_events(self, tmp_project):

@@ -28,7 +28,10 @@ TREE_VERSION = 1
 MAX_TITLE = 60
 MAX_SUMMARY = 400
 MAX_BRANCH_LABEL = 24
-MAX_DRAFT = 6000
+# The node stores only a short preview of a speculation draft — the full
+# prose lives in the project's draft box (`_续写草稿/`), linked via
+# ``draft_file``.
+DRAFT_EXCERPT_MAX = 400
 
 # Fixed palette keys a fictional node's ``color`` may hold (the panel maps
 # them to theme-aware hexes; the backend only whitelists the keys).

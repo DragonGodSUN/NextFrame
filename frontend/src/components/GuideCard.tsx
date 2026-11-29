@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { splitReasoning, splitSuggestions } from '../api/hintStore';
-import { useFloatWindow } from '../hooks/useFloatWindow';
+import { useFloatWindow, type FloatWindowApi } from '../hooks/useFloatWindow';
 import type { HintUsage } from '../api/stream';
 import './HintCard.css';
 import './GuideCard.css';
@@ -13,6 +13,8 @@ interface Props {
   loading?: boolean;
   onDismiss: () => void;
   usage?: HintUsage;
+  /** Hoisted float state from the App — see HintCard. */
+  float?: FloatWindowApi;
 }
 
 /**
@@ -21,10 +23,11 @@ interface Props {
  * "1. / 2. / 3." format, falling back to plain text otherwise. Shares the
  * hint card's chrome (reasoning toggle, token-usage line, non-selectable body).
  */
-export function GuideCard({ text, reasoning, loading, onDismiss, usage }: Props) {
+export function GuideCard({ text, reasoning, loading, onDismiss, usage, float: floatProp }: Props) {
   const { t } = useTranslation();
   const [showReasoning, setShowReasoning] = useState(true);
-  const float = useFloatWindow();
+  const internalFloat = useFloatWindow();
+  const float = floatProp ?? internalFloat;
   const paras = reasoning ? splitReasoning(reasoning) : [];
   const suggestions = text ? splitSuggestions(text) : [];
   const promptTotal = (usage?.cacheHitTokens ?? 0) + (usage?.cacheMissTokens ?? 0);

@@ -176,6 +176,8 @@ export interface EventTreeFrame {
   stale?: number[];
   created_ids?: string[];
   tokens_used?: number;
+  /** Speculation draft file path (done frame of a draft-enabled run). */
+  draft_file?: string | null;
   tree?: EventTreeData;
 }
 

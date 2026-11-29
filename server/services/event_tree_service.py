@@ -20,10 +20,11 @@ import hashlib
 import json
 import logging
 import re
+from datetime import datetime
 from pathlib import Path
 
 from models.config import ConfigData
-from services import event_tree_records, event_tree_store, file_service
+from services import event_tree_records, event_tree_store, file_service, generate_service
 from services.llm_client import LLMClient
 from services.prompt_service import get_prompt
 from services.settings_service import build_settings_prefix, load_settings
@@ -32,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 MIN_EVENTS_PER_RUN = 1
 MAX_EVENTS_PER_RUN = 10
+# Continuation rounds on top of the first draft call (generate-service
+# parity: 首次 1 次 + 续写 ≤ 5 次).
+MAX_DRAFT_ROUNDS = 5
 
 
 class LLMOutputError(ValueError):
@@ -810,45 +814,137 @@ def _draft_leg_user(parts: list[str], events: list[dict]) -> str:
     ])
 
 
+def _draft_chars(text: str) -> int:
+    """Char count the draft box uses (newlines/spaces excluded) — the same
+    yardstick as draft_router's char_count and generate_service's stop rule."""
+    return len(text.replace("\n", "").replace(" ", ""))
+
+
+def _continue_draft_user(draft_user: str, draft: str) -> str:
+    """Per-round user content for a continuation: full context + everything
+    written so far + the 继续 marker (generate-service idiom)."""
+    return f"{draft_user}\n\n{draft}\n\n---\n继续："
+
+
 async def _complete_draft(
-    client: LLMClient, system: str, user: str, cfg: ConfigData
+    client: LLMClient, system: str, user: str, cfg: ConfigData,
+    lang: str, target_chars: int,
 ) -> tuple[str, int]:
-    """Plain-prose second leg of a speculation run (no JSON parsing)."""
+    """Plain-prose draft leg with the generate-service continuation loop:
+    keep calling ``draft_continue`` until the target char count is met or
+    ``MAX_DRAFT_ROUNDS`` continuation rounds are spent. A failing
+    continuation round keeps the accumulated prose (first-call failures
+    propagate — the caller degrades to ``draft_error``)."""
     max_out = cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens
     resp = await client.complete(
         system=system, user=user, max_tokens=max_out, temperature=cfg.temperature
     )
-    return (resp.content or "").strip()[:event_tree_store.MAX_DRAFT], resp.tokens_used
+    draft = (resp.content or "").strip()
+    tokens = resp.tokens_used
+    for _ in range(MAX_DRAFT_ROUNDS):
+        if _draft_chars(draft) >= target_chars:
+            break
+        remaining = max(target_chars - _draft_chars(draft), 0)
+        try:
+            more = await client.complete(
+                system=get_prompt(lang, "draft_continue", remaining=remaining),
+                user=_continue_draft_user(user, draft),
+                max_tokens=max_out, temperature=cfg.temperature,
+            )
+        except Exception as e:  # noqa: BLE001 — keep what we already have
+            logger.warning("Draft continuation round failed: %s", e)
+            break
+        more_text = (more.content or "").strip()
+        if more_text:
+            draft = draft + "\n\n" + more_text
+        tokens += more.tokens_used
+    return draft, tokens
 
 
 async def _stream_draft(
-    client: LLMClient, system: str, user: str, cfg: ConfigData, emit
+    client: LLMClient, system: str, user: str, cfg: ConfigData,
+    lang: str, target_chars: int, emit,
 ) -> tuple[str, int]:
     """Streaming twin of :func:`_complete_draft`; deltas go out as
-    ``draft_token`` frames so the monitor console shows the prose live."""
+    ``draft_token`` frames (a ``\\n\\n`` separator frame opens each
+    continuation round) so the monitor console shows the prose live."""
     max_out = cfg.llm_max_tokens * 5 if cfg.thinking_enabled else cfg.llm_max_tokens
     text = ""
     tokens = 0
-    async for chunk in client.stream(
-        system=system, user=user, max_tokens=max_out,
-        temperature=cfg.temperature, timeout=None,
-    ):
-        if chunk.done:
-            text = chunk.full_text or text
-            tokens = chunk.total_tokens or tokens
-        elif chunk.text:
-            text += chunk.text
-            await emit({"type": "draft_token", "text": chunk.text})
-    return text.strip()[:event_tree_store.MAX_DRAFT], tokens
+    for round_no in range(MAX_DRAFT_ROUNDS + 1):
+        if round_no == 0:
+            round_system, round_user = system, user
+        else:
+            remaining = max(target_chars - _draft_chars(text), 0)
+            round_system = get_prompt(lang, "draft_continue", remaining=remaining)
+            round_user = _continue_draft_user(user, text)
+        round_text = ""
+        round_open = False
+        try:
+            async for chunk in client.stream(
+                system=round_system, user=round_user, max_tokens=max_out,
+                temperature=cfg.temperature, timeout=None,
+            ):
+                if chunk.done:
+                    round_text = chunk.full_text or round_text
+                    tokens += chunk.total_tokens or 0
+                elif chunk.text:
+                    if round_no > 0 and not round_open:
+                        # Open the continuation segment lazily — an empty
+                        # round emits no separator at all.
+                        await emit({"type": "draft_token", "text": "\n\n"})
+                        round_open = True
+                    round_text += chunk.text
+                    await emit({"type": "draft_token", "text": chunk.text})
+        except Exception as e:  # noqa: BLE001
+            if round_no == 0:
+                raise  # first call fails the whole leg (caller degrades)
+            logger.warning("Draft continuation round failed: %s", e)
+            break
+        stripped = round_text.strip()
+        if round_no == 0:
+            text = stripped
+        elif stripped:
+            text = f"{text}\n\n{stripped}"
+        if _draft_chars(text) >= target_chars:
+            break
+    return text, tokens
 
 
-def _store_draft(tree: dict, created_ids: list[str], draft: str) -> None:
-    """Attach the draft to the run's first created node."""
+def _safe_draft_stem(title: str) -> str:
+    """Filesystem-safe name fragment from the origin's title."""
+    return re.sub(r'[\\/:*?"<>|\r\n\t ]+', "", title or "")[:24]
+
+
+def _save_draft_file(folder_path: str, title: str, draft: str) -> str:
+    """Write the speculation draft into the project's draft box
+    (``_续写草稿/``, bare prose like every other draft there) and return
+    its absolute path. Name: ``推演_{title}_{ts}.md`` with ``_1/_2``
+    collision suffixes (generate-service idiom)."""
+    box = Path(folder_path) / generate_service.DRAFT_DIR_NAME
+    box.mkdir(parents=True, exist_ok=True)
+    stem = _safe_draft_stem(title)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    base = f"推演_{stem}_{ts}" if stem else f"推演_{ts}"
+    path = box / f"{base}.md"
+    counter = 1
+    while path.exists():
+        path = box / f"{base}_{counter}.md"
+        counter += 1
+    path.write_text(draft, encoding="utf-8")
+    return str(path.resolve())
+
+
+def _store_draft(
+    tree: dict, created_ids: list[str], draft: str, draft_file: str | None = None
+) -> None:
+    """Attach the draft preview + file link to the run's first created node."""
     if not created_ids:
         return
     node = event_tree_store.get_node(tree, created_ids[0])
     if node is not None:
-        node["draft"] = draft[:event_tree_store.MAX_DRAFT]
+        node["draft"] = draft[:event_tree_store.DRAFT_EXCERPT_MAX]
+        node["draft_file"] = draft_file
 
 
 async def speculate(
@@ -885,6 +981,7 @@ async def speculate(
     created_ids = _build_speculation_nodes(tree, origin, events, attach)
 
     draft_text: str | None = None
+    draft_file: str | None = None
     draft_error: str | None = None
     if draft and events:
         draft_system = get_prompt(
@@ -892,14 +989,17 @@ async def speculate(
         )
         try:
             draft_text, used = await _complete_draft(
-                client, draft_system, _draft_leg_user(parts, events), cfg
+                client, draft_system, _draft_leg_user(parts, events), cfg,
+                lang, draft_chars,
             )
             tokens_used += used
+            draft_file = _save_draft_file(folder_path, origin["title"], draft_text)
         except Exception as e:  # noqa: BLE001 — events must survive a draft failure
             logger.warning("Speculate draft leg failed: %s", e)
             draft_error = str(e)
+            draft_text = None
         else:
-            _store_draft(tree, created_ids, draft_text)
+            _store_draft(tree, created_ids, draft_text, draft_file)
 
     event_tree_store.save_tree(folder_path, tree)
     _write_speculate_record(
@@ -910,6 +1010,7 @@ async def speculate(
         "created_ids": created_ids,
         "tokens_used": tokens_used,
         "draft": draft_text,
+        "draft_file": draft_file,
         "draft_error": draft_error,
     }
 
@@ -1070,20 +1171,24 @@ async def speculate_stream(
         created_ids = _build_speculation_nodes(tree, origin, events, attach)
 
         draft_text: str | None = None
+        draft_file: str | None = None
         if draft and events:
             draft_system = get_prompt(
                 lang, "event_speculate_draft", origin=origin["title"], chars=draft_chars
             )
             try:
                 draft_text, used = await _stream_draft(
-                    client, draft_system, _draft_leg_user(parts, events), cfg, emit
+                    client, draft_system, _draft_leg_user(parts, events), cfg,
+                    lang, draft_chars, emit,
                 )
                 tokens += used
+                draft_file = _save_draft_file(folder_path, origin["title"], draft_text)
             except Exception as e:  # noqa: BLE001 — events must survive a draft failure
                 logger.warning("Speculate draft leg failed: %s", e)
+                draft_text = None
                 await emit({"type": "draft_error", "message": str(e)})
             else:
-                _store_draft(tree, created_ids, draft_text)
+                _store_draft(tree, created_ids, draft_text, draft_file)
 
         event_tree_store.save_tree(folder_path, tree)
         _write_speculate_record(
@@ -1092,7 +1197,7 @@ async def speculate_stream(
         )
         await emit({
             "type": "done", "created_ids": created_ids,
-            "tokens_used": tokens, "tree": tree,
+            "tokens_used": tokens, "tree": tree, "draft_file": draft_file,
         })
 
     return _queue_frames(run)
@@ -1178,7 +1283,17 @@ async def restore_record(folder_path: str, kind: str, name: str) -> dict:
         created_ids = _build_speculation_nodes(tree, origin, events, attach)
         draft = payload.get("draft")
         if isinstance(draft, str) and draft.strip() and created_ids:
-            _store_draft(tree, created_ids, draft.strip())
+            draft = draft.strip()
+            # The draft box is the real home: re-materialize the recorded
+            # prose as a fresh draft file (old inline-only records too).
+            try:
+                draft_path = _save_draft_file(
+                    folder_path, payload.get("origin_title") or "", draft
+                )
+            except Exception as e:  # noqa: BLE001 — restore must not die on the file leg
+                logger.warning("Draft file restore failed, preview only: %s", e)
+                draft_path = None
+            _store_draft(tree, created_ids, draft, draft_path)
         restored = created_ids
         summary = f"已恢复 {len(created_ids)} 个虚构事件"
     else:

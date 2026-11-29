@@ -8,24 +8,32 @@ import {
   listEventRecords, restoreEventRecord,
   type EventTreeFrame,
 } from '../api/eventTree';
+import { readDraft } from '../api/drafts';
 import {
   layoutEventTree, applyDragOverrides, NODE_W, NODE_H, CHAPTER_H,
   type EventTreeLayout, type LayoutPoint,
 } from '../utils/eventTreeLayout';
 import type {
   ChapterStatus, EventTreeData, EventTreeResponse, EventTreeNode,
-  EventTreeRecordItem, EventTreeRecordKind,
+  EventTreeRecordItem, EventTreeRecordKind, FileInfo,
 } from '@nextframe/shared';
 import './EventTreePanel.css';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** Open a file in the main editor (跳转到草稿文件) — closes the panel. */
+  onOpenFile?: (file: FileInfo) => void;
 }
 
 type Busy = 'weave' | 'rebuild' | 'reset' | 'speculate' | 'save' | null;
 type BottomPane = 'monitor' | 'records' | null;
 interface View { x: number; y: number; scale: number }
+/** Enlarged-viewer content: a canvas node's details or a draft's full text. */
+type ZoomView =
+  | { type: 'node'; node: EventTreeNode }
+  | { type: 'draft'; title: string; content: string }
+  | null;
 
 interface MonitorEntry {
   key: number;
@@ -46,7 +54,7 @@ const MM_H = 120;
  * hex values live in EventTreePanel.css (theme-aware). */
 const NODE_COLORS = ['rose', 'peach', 'yellow', 'green', 'teal', 'blue', 'mauve', 'pink'] as const;
 
-export function EventTreePanel({ open, onClose }: Props) {
+export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
   const { settings } = useApp();
   const dispatch = useDispatch();
   const { t, i18n } = useTranslation();
@@ -64,6 +72,8 @@ export function EventTreePanel({ open, onClose }: Props) {
   const [specDirection, setSpecDirection] = useState('');
   const [specDraft, setSpecDraft] = useState(false);
   const [specDraftChars, setSpecDraftChars] = useState(500);
+  /** Enlarged viewer: a canvas node's full details, or a draft's full text. */
+  const [zoom, setZoom] = useState<ZoomView>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [rebuildStep, setRebuildStep] = useState(0);
   const [resetStep, setResetStep] = useState(0);
@@ -110,17 +120,27 @@ export function EventTreePanel({ open, onClose }: Props) {
     setCollapsedChapters(new Set());
     setCollapsedNodes(new Set());
     setDragPos({});
+    setZoom(null);
     setNewTitle(''); setNewSummary('');
     setSpecDirection(''); setSpecDraft(false); setSpecDraftChars(500);
     if (settings.folderPath) reload();
   }, [open, settings.folderPath, reload]);
 
   // Capture phase: Esc closes the panel before the app's own Esc handler
-  // (focus mode) reacts behind it.
+  // (focus mode) reacts behind it. The enlarged viewer eats the first Esc —
+  // it sits above everything else in the panel.
+  const zoomRef = useRef<ZoomView>(null);
+  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (zoomRef.current) {
+        setZoom(null); // first Esc: close the viewer only
+        return;
+      }
+      onClose();
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
@@ -516,10 +536,47 @@ export function EventTreePanel({ open, onClose }: Props) {
     setBusy(null);
   };
 
+  const draftFileName = singleNode?.draft_file
+    ? singleNode.draft_file.split(/[\\/]/).pop() ?? ''
+    : '';
+
+  /** 查看全文：草稿箱文件取全文（无文件则内联预览），在放大层展示。 */
+  const handleViewDraft = async () => {
+    if (!singleNode?.draft) return;
+    if (singleNode.draft_file) {
+      try {
+        const resp = await readDraft(settings.backendUrl, singleNode.draft_file);
+        setZoom({ type: 'draft', title: draftFileName, content: resp.content });
+      } catch (e) {
+        toast('eventTree.opFailed', { reason: String((e as Error).message || e) });
+      }
+    } else {
+      setZoom({ type: 'draft', title: t('eventTree.draftSection'), content: singleNode.draft });
+    }
+  };
+
+  /** 跳转：草稿文件加载进主编辑器（关闭面板，复用文件打开链路）。 */
+  const handleJumpDraft = () => {
+    if (!singleNode?.draft_file || !onOpenFile) return;
+    onOpenFile({
+      name: draftFileName,
+      stem: draftFileName.replace(/\.md$/, ''),
+      path: singleNode.draft_file,
+      index: 0,
+      char_count: 0,
+      size_bytes: 0,
+      modified: '',
+    });
+    onClose();
+  };
+
   const handleCopyDraft = async () => {
     if (!singleNode?.draft) return;
     try {
-      await navigator.clipboard.writeText(singleNode.draft);
+      const full = singleNode.draft_file
+        ? (await readDraft(settings.backendUrl, singleNode.draft_file)).content
+        : singleNode.draft;
+      await navigator.clipboard.writeText(full);
       toast('eventTree.draftCopied');
     } catch {
       toast('eventTree.opFailed', { reason: 'clipboard' });
@@ -866,6 +923,10 @@ export function EventTreePanel({ open, onClose }: Props) {
                         if (suppressClickRef.current) return; // just finished a drag
                         selectNode(n, e.ctrlKey || e.metaKey);
                       }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setZoom({ type: 'node', node: n });
+                      }}
                       onPointerDown={(e) => startDrag(e, n)}
                       onPointerMove={(e) => moveDrag(e, n)}
                       onPointerUp={endDrag}
@@ -874,6 +935,10 @@ export function EventTreePanel({ open, onClose }: Props) {
                       {n.kind === 'fictional' && n.branch_label && (
                         <div className="nf-et-branch-chip">◇ {n.branch_label}</div>
                       )}
+                      <button className="nf-et-zoom-chip"
+                        onClick={(e) => { e.stopPropagation(); setZoom({ type: 'node', node: n }); }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        title={t('eventTree.nodeZoom')}>⛶</button>
                       {(childrenOf.get(n.id)?.length ?? 0) > 0 && (
                         <button className={`nf-et-collapse-chip ${collapsedNodes.has(n.id) ? 'folded' : ''}`}
                           onClick={(e) => { e.stopPropagation(); toggleNodeCollapse(n.id); }}
@@ -1003,11 +1068,26 @@ export function EventTreePanel({ open, onClose }: Props) {
                   <div className="nf-et-draft">
                     <div className="nf-et-draft-head">
                       <span>📜 {t('eventTree.draftSection')}</span>
-                      <button className="nf-et-btn" onClick={handleCopyDraft}>
-                        {t('eventTree.draftCopy')}
-                      </button>
+                      <span className="nf-et-draft-btns">
+                        <button className="nf-et-btn" onClick={handleViewDraft}>
+                          {t('eventTree.draftView')}
+                        </button>
+                        {singleNode.draft_file && onOpenFile && (
+                          <button className="nf-et-btn" onClick={handleJumpDraft}>
+                            {t('eventTree.draftJump')}
+                          </button>
+                        )}
+                        <button className="nf-et-btn" onClick={handleCopyDraft}>
+                          {t('eventTree.draftCopy')}
+                        </button>
+                      </span>
                     </div>
                     <div className="nf-et-draft-body">{singleNode.draft}</div>
+                    {singleNode.draft_file && (
+                      <div className="nf-et-draft-file" title={singleNode.draft_file}>
+                        🗂 {t('eventTree.draftFileLabel')} · {draftFileName}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1031,7 +1111,7 @@ export function EventTreePanel({ open, onClose }: Props) {
                   {specDraft && (
                     <label className="nf-et-field">
                       {t('eventTree.draftChars')}：<span className="nf-et-count">{specDraftChars}</span>
-                      <input type="range" min={100} max={3000} step={100} value={specDraftChars}
+                      <input type="range" min={100} max={20000} step={100} value={specDraftChars}
                         onChange={(e) => setSpecDraftChars(Number(e.target.value))} />
                     </label>
                   )}
@@ -1184,6 +1264,43 @@ export function EventTreePanel({ open, onClose }: Props) {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Enlarged viewer (节点放大 / 草稿全文) — above everything in the
+            panel; the capture-phase Esc closes it before the panel itself. */}
+        {zoom && (
+          <div className="nf-et-zoom-overlay" onClick={() => setZoom(null)}>
+            <div className="nf-et-zoom" onClick={(e) => e.stopPropagation()}>
+              <div className="nf-et-zoom-head">
+                <span className="nf-et-zoom-label">
+                  {zoom.type === 'node'
+                    ? (zoom.node.kind === 'fictional'
+                        ? `◇ ${t('eventTree.fictional')}`
+                        : `📖 ${t('eventTree.written')}`)
+                    : `📜 ${t('eventTree.draftSection')}`}
+                  {zoom.type === 'node' && zoom.node.branch_label && ` · ◇ ${zoom.node.branch_label}`}
+                </span>
+                <span className="nf-et-zoom-title">
+                  {zoom.type === 'node' ? zoom.node.title : zoom.title}
+                </span>
+                <button className="nf-et-close" onClick={() => setZoom(null)}>✕</button>
+              </div>
+              <div className="nf-et-zoom-body">
+                {zoom.type === 'node' && zoom.node.anchor_text && (
+                  <div className="nf-et-zoom-anchor">⚓ {t('eventTree.anchorLabel')}：{zoom.node.anchor_text}</div>
+                )}
+                <div className="nf-et-zoom-text">
+                  {zoom.type === 'node' ? (zoom.node.summary || t('eventTree.noSummary')) : zoom.content}
+                </div>
+                {zoom.type === 'node' && zoom.node.draft && (
+                  <div className="nf-et-zoom-draft">
+                    <div className="nf-et-zoom-draft-head">📜 {t('eventTree.draftSection')}</div>
+                    <div className="nf-et-zoom-text">{zoom.node.draft}</div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

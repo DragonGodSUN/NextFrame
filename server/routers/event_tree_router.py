@@ -39,7 +39,7 @@ class SpeculateRequest(BaseModel):
     direction: str = Field(default="", max_length=200)
     # Optional second LLM leg: turn the speculated events into a prose draft.
     draft: bool = False
-    draft_chars: int = Field(default=500, ge=100, le=3000)
+    draft_chars: int = Field(default=500, ge=100, le=20000)
     lang: str = "zh-CN"
 
 

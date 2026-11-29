@@ -205,3 +205,7 @@ export function useFloatWindow() {
     onResizePointerDown,
   };
 }
+
+/** The public shape of {@link useFloatWindow} — App hoists one instance and
+ * passes it down so the dock shell knows when the card has floated away. */
+export type FloatWindowApi = ReturnType<typeof useFloatWindow>;
