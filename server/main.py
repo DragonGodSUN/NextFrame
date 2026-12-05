@@ -55,7 +55,7 @@ from routers.event_tree_router import router as event_tree_router
 
 import attach
 
-VERSION = "0.3.14-beta"
+VERSION = "0.3.15-beta"
 
 app = FastAPI(
     title="NextFrame API",

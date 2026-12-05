@@ -1,21 +1,22 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.14 | **更新日期**: 2026-11-29
+**版本**: beta-0.3.15 | **更新日期**: 2026-12-05
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.14）
+### 当前状态（beta-0.3.15）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.14-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / 本文档已同步） |
-| 测试 | 后端 539 例、前端 223 例，全绿（含开发中的事件树模块；beta-0.3.13 发版时为 468/178）；`tsc -b` 0 错误 |
+| 版本 | `0.3.15-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / 本文档已同步） |
+| 测试 | 后端 539 例、前端 231 例，全绿；`tsc -b` 0 错误（beta-0.3.14 发版时为 539/223） |
 | 发行版 | `release/NextFrame-0.3.13-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-14（快捷面板补齐/设置面板 PATCH 化/🪝 聚焦刷新/exe 图标，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.13-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.13` 标记与 `saveTargetOn` 资源；PyInstaller 日志确认 `Copying icon to EXE`）。`release/` 已清理至只留 0.3.12 与 0.3.13 两版 |
 | 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源） |
 | 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
 | 本轮改动 | **快捷面板补齐 + 全局配置写入统一 PATCH**（详见 beta-0.3.13 节）：① 快捷面板新增预测字数滑杆（20–500，一次手势一次 PATCH）与保存目标提示行（指定项目显示项目名 / 未指定提示落废纸篓）；② 「完整设置 →」带 `attach` 锚点，设置面板滚到挂载区并闪烁 2s；③ 设置面板保存 PUT → PATCH（merge 语义，不再覆盖面板开着期间别处的改动）；④ 状态栏 attach 状态 15s 轮询改为窗口聚焦/可见时刷新（健康检查保留慢轮询）；⑤ exe 图标接入 `nextframe.spec`（Fairy ICO）。工程卫生：`release/` 清掉 0.3.0–0.3.11 旧产物（970 MB → 93 MB），`tmp/` 与 `world_settings/` 进 `.gitignore` |
 | ~~进行中~~ ✅ 已随 beta-0.3.14 发版 | **事件树模块**（三轮，详见下方专节）：编织/推演/监控台/运行记录全链路 + 手动增删 / 分支改名换色 / 节点拖拽 / 推演方向 / 推演草稿 / 草稿落草稿箱 / 节点放大 / 草稿查看跳转；**预测栏右侧停靠**（详见专节）。详见「beta-0.3.14」小节 |
-| 进行中 | **事件树画布四轮**（2026-11-29，未发版随下一版发布）：章节卡独立成列（主轴连续不断档）+ ☰ 左侧文字导航（点击跳转、折叠章自动展开）；前端 231 全绿，详见专节「布局四轮」 |
+| ~~进行中~~ ✅ 已随 beta-0.3.15 发版 | **事件树画布四轮**（2026-11-29 开发）：章节卡独立成列（主轴连续不断档）+ ☰ 左侧文字导航（点击跳转、折叠章自动展开）+ 🔒 口令锁，详见专节「布局四轮」；**💄 UI 设计 token 体系翻新**（2026-12-05）：圆角/阴影/光晕/动效全站 token 化 + 弹窗基座收编 + 渐变按钮/分段控件，详见「UI 设计 token 体系翻新」专节 |
+| 发行版 | `release/NextFrame-0.3.15-beta-win64/` + 同名 zip（31 MB，目录 ≈63 MB），构建于 2026-12-05（`build:release` 全量；内容 = 🌳 事件树画布四轮 + 💄 UI 设计 token 体系翻新）；已冒烟（health 报 `0.3.15-beta`/`frozen=true`、隔离 `NEXTFRAME_HOME`（走 `NEXTFRAME_PORT=8150` 避开本机 dev 后端占用的 8001）播种与干净退出、dist 含 beta-0.3.15 标记与 `nf-seg`/`--nf-radius-xl` 资源、PyInstaller 日志确认 `Copying icon to EXE`）；详见「beta-0.3.15」小节 |
 | 发行版 | `release/NextFrame-0.3.14-beta-win64/` + 同名 zip（30.2 MB，目录 ≈60 MB），构建于 2026-11-29（`build:release` 全量；内容 = 🌳 事件树整模块 + 📐 预测栏右侧停靠 + 🔒 LLM 出站 SSL 信任链修复）；已冒烟（health 报 `0.3.14-beta`/`frozen=true`、隔离 `NEXTFRAME_HOME` 播种与干净退出、dist 含 beta-0.3.14 标记）；详见「beta-0.3.14」小节 |
 
 ### 常用命令
@@ -46,7 +47,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
 10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
 11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-12. **工作区遗留**：`world_settings/`（用户设定素材）与 `tmp/`（调试截图）已进 `.gitignore`，不再挂在 git status；`release/` 已清理至只留 0.3.12 与当前版本产物。
+12. **工作区遗留**：`world_settings/`（用户设定素材）与 `tmp/`（调试截图）已进 `.gitignore`，不再挂在 git status；`release/` 目前存有 0.3.12–0.3.15 四版产物（≈245 MB），要瘦身就删更早版本、保留上一版 + 当前版。
 13. **Fairy 图标资产是粉丝向原创**：`assets/fairy/` 下的 SVG/PNG/ICO 是按公开视觉特征重绘的，没有使用官方素材；版权归 miHoYo，仅用于非商业个人项目。渲染脚本 `render-icon.ps1`（.NET System.Drawing，无第三方依赖）+ `build-ico.py`（PNG 条目打包 ICO）可随时重新生成；应用内的「Fairy 妖精」是同一造型的 tkinter Canvas 版本（`server/attach/packs/fairy.py`），两者比例/配色需一起改。
 14. **长周期动画用 `PackContext.clock`，不要用 `phase`**：`phase` 只有 0..2π、约 2.9 秒就回绕，15 秒一圈的睫毛旋转、4 秒脉冲、4.6 秒故障调度一旦用 `phase` 会在回绕处跳帧。`clock` 是悬浮球自己用 `time.monotonic()` 累计的连续秒数（`overlay._Ball._anim_clock`），新增慢周期动画一律读它；`phase` 继续供只做快周期（≤2.9s）的老模组使用。
 15. **Tk 色键窗口没有 alpha，且本机 Tk 实测忽略 stipple**：`-stipple` / `-outlinestipple` 画出来仍是实心（`fairy-eye` 开发时在 32–256px 实机验证）。要「半透明」只能用预混合色 + `dash` 虚线（空隙才是真正的透明像素），或整帧调亮调色；不要指望 stipple。
@@ -80,6 +81,11 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
     保留 certifi 公共根、把 `NEXTFRAME_CA_BUNDLE` / `SSL_CERT_FILE` 作为附加信任包叠加（lru_cache）；
     `llm_client`（complete/stream）与 `llm_router.test` 已接入。**新增任何出站 httpx 请求都不要裸
     `AsyncClient()`**，一律 `verify=build_ssl_context()`；回归 `test_ssl_context.py`。
+28. **UI 视觉一律走 `--nf-*` 设计 token**：圆角/阴影/光晕/渐变/动效时长与缓动/字体/z-index 全部定义在
+    `frontend/src/index.css` 的深浅两主题块（beta-0.3.15 起）；新样式禁止硬编码 px 阴影、hex 光晕或
+    `border-radius: '4px 0 0 4px'` 手搓分段。全屏遮罩/面板壳直接复用 index.css 的共享基座
+    （10 类 overlay + 11 类 shell 选择器，新弹窗把类名加进列表即可获得 blur+scale-in），分段控件用
+    `.nf-seg`，按钮用 `.nf-btn-*` 族。深浅主题只需维护变量块，组件引用 `var(--nf-*)` 自动适配。
 
 ### 下一步（建议优先级）
 
@@ -92,7 +98,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
 8. ~~事件树打磨：节点手动增删 / 分支重命名换色 / 节点拖拽 / 推演方向 / 推演草稿~~ **已完成（2026-11-29，见专节二轮）**；余下：推演上下文纳入章节原文（质量-成本权衡待观察）、拖拽位置持久化（当前为面板会话态）。
 
-### 事件树模块（🌳 事件线主轴 + 虚构分支推演）（2026-11-28 首轮 · 11-29 二/三轮随 beta-0.3.14 发版 · 四轮打磨中）
+### 事件树模块（🌳 事件线主轴 + 虚构分支推演）（2026-11-28 首轮 · 11-29 二/三轮随 beta-0.3.14 发版 · 四轮随 beta-0.3.15 发版）
 
 | 项 | 说明 |
 |----|------|
@@ -127,6 +133,29 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 | 测试 | 前端 210 → 218（`HintDock.test.tsx` 8 例：默认宽/恢复已存宽/拖宽落盘/拖窄/MIN-MAX 钳制/**半视口加载钳制**/坏 JSON 兜底/非主键忽略）。**坑：jsdom 的 CSS 解析器会丢弃 `min()/vw()` 函数值（`style.width` 变 `''`）——内联宽度一律纯 px 数字，视口封顶放 JS 做；测试用 `Object.defineProperty(window,'innerWidth',…)` stub 视口** |
 | 冒烟 | 隔离 `NEXTFRAME_HOME` + 本地 mock LLM（SSE 流式）：预测流式渲染进右侧栏、编辑器 806px 全高、拖分隔条 +100px 精准、刷新后宽度保持、⧉/⇲ 往返正常且悬浮时壳消失、关闭后编辑器全宽。**坑：attach 全局热键开着时，IAB 不在系统前台则 F2 被钩子吞掉——自动化冒烟用合成 `KeyboardEvent` 触发应用快捷键** |
 | 已知取舍 | 预测期间右侧栏占宽度（编辑器变窄是特性本身，可拖窄到 280）；GuideCard 同壳同宽；DraftMonitor 是独立模态不涉及；HintCard.test 直接渲染卡片不经壳，其 docked 断言不受影响 |
+
+### beta-0.3.15：事件树画布四轮 + UI 设计 token 翻新（2026-12-05）
+
+| 项 | 说明 |
+|----|------|
+| 🌳 事件树画布四轮 | 章节卡独立成列（col 0 章节列 / col 1 主轴列，主轴连续不断档）+ ☰ 左侧文字导航（点击跳转、折叠章自动展开、视口居中）+ 🔒 口令锁（type-to-confirm，Esc 分层 锁窗 > zoom > 面板）+ 折叠对齐修复 + 头部按钮左置。细节见「事件树模块」专节「布局四轮」行 |
+| 💄 UI 设计 token 翻新 | 全站视觉从硬编码迁到 `--nf-*` token：圆角/阴影/光晕/渐变/动效档位化 + 弹窗基座收编 + 按钮渐变化 + `.nf-seg` 分段控件统一。详见下方「UI 设计 token 体系翻新」专节 |
+| 测试 | 后端 539 例（零改动）、前端 223 → 231（事件树四轮 +8）；`tsc -b` 0 错误 |
+| 冒烟 | 已通过：隔离 `NEXTFRAME_HOME` + `NEXTFRAME_PORT=8150`（本机 8001 被一个手动起的 dev 后端占用，冒烟改走独立端口）启动 exe → `/api/health` 报 `0.3.15-beta`、`frozen=true`、根目录正确；`logs/`+`projects/` 播种；taskkill 后端口释放、隔离目录删除干净。前端 dist 含 `beta-0.3.15` 标记与 `nf-seg`/`--nf-radius-xl` 资源；PyInstaller 日志确认 `Copying icon to EXE` |
+
+### UI 设计 token 体系翻新（💄 大胆翻新 · 2026-12-05）
+
+| 项 | 说明 |
+|----|------|
+| token 层 | `index.css` 深浅双主题各一套：圆角 `--nf-radius-xs/sm/md/lg/xl/full`（6/8/12/16/20/999px）、阴影 `--nf-shadow-sm/md/lg`、彩色光晕 `--nf-glow-accent/green/red/yellow`、渐变 `--nf-gradient-accent/green/red`、动效 `--nf-ease`（cubic-bezier(0.22,1,0.36,1)）+ `--nf-dur-fast/base/slow`（0.15/0.25/0.4s）、字体 `--nf-font-ui/serif/mono`、字阶 `--nf-fs-xs~xl`、z 阶梯 `--nf-z-hint/modal/float/settings/setup/workspace/monitor/toast/top`。**顺手修复 `--nf-text-primary/secondary` 被引用 13 处但从未定义**（一直静默失效） |
+| 全局基建 | 滚动条 5px→8px 圆角药丸（透明 border + `background-clip: padding-box` 内嵌观感）+ Firefox `scrollbar-width/color` 兜底；`:focus-visible` 保持 accent outline（去掉强制 4px 圆角 hack——现代浏览器 outline 自动跟随元素圆角）；`::selection` accent 半透明；`.nf-app` 背景在原线性渐变上叠两团极淡 accent 径向光斑（`--nf-app-bg`，透明度 ≤7% 的 mesh 感） |
+| 弹窗基座收编 | index.css 一处定义：**10 类遮罩**（`.nf-modal-overlay` / `.nf-settings-overlay` / `.nf-setup-overlay` / `.nf-setup-confirm-overlay` / `.nf-hist-overlay` / `.nf-draft-overlay` / `.nf-monitor-overlay` / `.nf-et-overlay` / `.nf-et-zoom-overlay` / `.nf-et-lock-overlay`：fixed + blur(6px) + fade-in `both`）与 **11 类面板壳**（`.nf-modal` 等：surface/border/16px/shadow-lg/scale-in `both`）；z-index 与布局参数仍留各组件。此前 Settings/History/WritingSetup/Draft/EventTree 面板均无入场动画，现统一获得 scale-in；**类名零变更**，测试无感知。坑：WritingSetupPanel 的壳类是 `.nf-setup-panel` 不是 `.nf-setup`（首版选择器写错，靠读源码修正） |
+| 按钮体系 | `.nf-btn` 族从 ConfirmModal.css 提升到 index.css：统一 hover `translateY(-1px)`、active `scale(0.98)`、disabled 兜底；confirm=绿渐变+光晕、primary=accent 渐变、**新增 danger=红渐变**（口令锁确认/退出按钮可用）；cancel 带 border 的 surface 态 |
+| 分段控件 | 新增共享 `.nf-seg`（8px 圆角、激活段 accent 渐变、hover surface）；**SettingsPanel 5 处 + QuickParams 2 处共 13 个内联 `borderRadius: '4px 0 0 4px'` 手搓分段全部迁入**（TSX 同步删内联样式与 `nf-mode-btn` 依赖）；AttachQuickPanel 的 `.nf-aq-seg` 同规则对齐渐变 |
+| 组件打磨 | 侧栏列表项药丸化（list 内缩 8px、item 8px 圆角 + 渐变高亮 + 光晕，active 文字白）；事件树节点/章节卡 hover 浮起（shadow-md）、选中环带阴影、锁定输入框红光环；工具栏模式切换激活态渐变化；编辑器工具按钮 8px 圆角 + 浮起；输入框/文本域聚焦光环（`0 0 0 2px var(--nf-accent-glow)`）；设置面板关闭按钮 hover 旋转 90°；toast 14px 圆角 + 缩放入场；usage 徽章药丸化 + tabular-nums；散落的 font-family（JetBrains Mono/Noto Serif）全部归入 token |
+| main.tsx | 错误边界硬编码色（`#0d0d1a/#181830/#7c9ff5/#f07080/#606080`）→ `var(--nf-*)`，错误面板同样吃主题与圆角 |
+| 冒烟 | dev 双主题浏览器实测（截图逐面）：浅/深两主题下 mesh 背景、渐变按钮、药丸侧栏、毛玻璃弹窗、`.nf-seg` 分段、圆角滚动条、事件树面板暗色壳层全部确认 |
+| 已知取舍 | 字体仍系统栈（不引 webfont，保持零网络依赖与包体）；`backdrop-filter` 毛玻璃低配机有 GPU 开销；docked 预测卡保持方形贴合停靠栏（圆角只给悬浮形态）；UI 打磨与事件树四轮 WIP 曾在同工作区叠加，已按文件拆成两个 commit（`e02536e` 四轮 / `156f853` UI 翻新），EventTreePanel.css 归入前者并在 body 注明 |
 
 ### beta-0.3.14：事件树 + 预测栏右侧停靠（2026-11-29）
 

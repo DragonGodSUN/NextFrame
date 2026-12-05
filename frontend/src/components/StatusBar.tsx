@@ -209,7 +209,7 @@ export function StatusBar({ onSettingsOpen, onSetupOpen, onMonitorOpen }: Props)
             {quitArmed ? t('statusBar.quitConfirm') : '⏻'}
           </button>
         )}
-        <span className="nf-status-version">beta-0.3.14</span>
+        <span className="nf-status-version">beta-0.3.15</span>
       </div>
 
       {/* 🪝 快捷配置面板：所有改动即时生效，开启需隐私确认；「完整设置 →」定位到挂载区 */}
