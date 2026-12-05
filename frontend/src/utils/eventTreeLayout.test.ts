@@ -47,30 +47,30 @@ function axisChain(chapters: number[]): EventTreeNode[] {
 }
 
 describe('layoutEventTree', () => {
-  it('lays the main axis in column 0, top to bottom', () => {
+  it('lays the main axis in column 1 (chapter cards own column 0)', () => {
     const nodes = axisChain([1, 2]);
     const { positions } = layoutEventTree(nodes);
 
     const [w1, w2, w3, w4] = nodes;
-    expect(positions[w1.id].x).toBe(0);
-    expect(positions[w2.id].x).toBe(0);
-    expect(positions[w3.id].x).toBe(0);
-    expect(positions[w4.id].x).toBe(0);
+    expect(positions[w1.id].x).toBe(GAP_X);
+    expect(positions[w2.id].x).toBe(GAP_X);
+    expect(positions[w3.id].x).toBe(GAP_X);
+    expect(positions[w4.id].x).toBe(GAP_X);
     expect(positions[w2.id].y).toBe(positions[w1.id].y + NODE_H + GAP_Y);
-    expect(positions[w3.id].y).toBe(
-      positions[w2.id].y + NODE_H + GAP_Y + CHAPTER_H + CHAPTER_GAP,
-    );
+    // 跨章连续：章卡不再占轴空间
+    expect(positions[w3.id].y).toBe(positions[w2.id].y + NODE_H + GAP_Y);
     expect(positions[w4.id].y).toBe(positions[w3.id].y + NODE_H + GAP_Y);
   });
 
-  it('emits a chapter collection card above each chapter section', () => {
+  it('emits a chapter card in column 0 beside its first event', () => {
     const nodes = axisChain([1, 2]);
     const { positions, chapterCards } = layoutEventTree(nodes);
 
     expect(chapterCards.map((c) => c.chapterIndex)).toEqual([1, 2]);
     expect(chapterCards[0].x).toBe(0);
-    expect(chapterCards[0].y + CHAPTER_H + CHAPTER_GAP).toBe(positions[nodes[0].id].y);
-    expect(chapterCards[1].y + CHAPTER_H + CHAPTER_GAP).toBe(positions[nodes[2].id].y);
+    // 卡与该章第一个事件同行（章节列对齐事件列）
+    expect(chapterCards[0].y).toBe(positions[nodes[0].id].y);
+    expect(chapterCards[1].y).toBe(positions[nodes[2].id].y);
   });
 
   it('fans a fictional branch right of its origin at the same row', () => {
@@ -79,7 +79,7 @@ describe('layoutEventTree', () => {
     nodes.push(root);
     const { positions } = layoutEventTree(nodes);
 
-    expect(positions[root.id].x).toBe(GAP_X);
+    expect(positions[root.id].x).toBe(2 * GAP_X);
     expect(positions[root.id].y).toBe(positions[nodes[1].id].y);
   });
 
@@ -91,9 +91,9 @@ describe('layoutEventTree', () => {
     nodes.push(f1, f2, f3);
     const { positions } = layoutEventTree(nodes);
 
-    expect(positions[f1.id].x).toBe(GAP_X);
-    expect(positions[f2.id].x).toBe(2 * GAP_X);
-    expect(positions[f3.id].x).toBe(3 * GAP_X);
+    expect(positions[f1.id].x).toBe(2 * GAP_X);
+    expect(positions[f2.id].x).toBe(3 * GAP_X);
+    expect(positions[f3.id].x).toBe(4 * GAP_X);
     expect(positions[f2.id].y).toBe(positions[f1.id].y);
     expect(positions[f3.id].y).toBe(positions[f1.id].y);
   });
@@ -106,11 +106,11 @@ describe('layoutEventTree', () => {
     nodes.push(b1, b1child, b2);
     const { positions } = layoutEventTree(nodes);
 
-    // b1 的链横向占 (col1, col2) 同一行；b2 被高水位推到下一行
-    expect(positions[b1.id].x).toBe(GAP_X);
-    expect(positions[b1child.id].x).toBe(2 * GAP_X);
+    // b1 的链横向占 (col2, col3) 同一行；b2 被高水位推到下一行
+    expect(positions[b1.id].x).toBe(2 * GAP_X);
+    expect(positions[b1child.id].x).toBe(3 * GAP_X);
     expect(positions[b1child.id].y).toBe(positions[b1.id].y);
-    expect(positions[b2.id].x).toBe(GAP_X);
+    expect(positions[b2.id].x).toBe(2 * GAP_X);
     expect(positions[b2.id].y).toBe(positions[b1.id].y + NODE_H + GAP_Y);
   });
 
@@ -126,8 +126,8 @@ describe('layoutEventTree', () => {
     // 链在 f1 的行上横向；分叉被推到下一行、自己的链再横向
     expect(positions[f2.id].y).toBe(positions[f1.id].y);
     expect(positions[fork.id].y).toBe(positions[f1.id].y + NODE_H + GAP_Y);
-    expect(positions[fork.id].x).toBe(2 * GAP_X);
-    expect(positions[forkChild.id].x).toBe(3 * GAP_X);
+    expect(positions[fork.id].x).toBe(3 * GAP_X);
+    expect(positions[forkChild.id].x).toBe(4 * GAP_X);
     expect(positions[forkChild.id].y).toBe(positions[fork.id].y);
   });
 
@@ -140,8 +140,8 @@ describe('layoutEventTree', () => {
     nodes.push(longChain, c1, c2, shortBranch);
     const { positions } = layoutEventTree(nodes);
 
-    expect(positions[longChain.id].x).toBe(GAP_X);
-    expect(positions[shortBranch.id].x).toBe(GAP_X);
+    expect(positions[longChain.id].x).toBe(2 * GAP_X);
+    expect(positions[shortBranch.id].x).toBe(2 * GAP_X);
     // 同列不同行：w4 在更低的行，shortBranch 自然错开 longChain 的行
     expect(positions[shortBranch.id].y).toBeGreaterThan(positions[c2.id].y);
   });
@@ -159,12 +159,12 @@ describe('layoutEventTree', () => {
   });
 
   it('reports bounds covering every node and chapter card', () => {
-    const nodes = axisChain([1, 2, 3]); // six axis nodes, three headers
+    const nodes = axisChain([1, 2, 3]); // six axis nodes, three cards
     const { width, height } = layoutEventTree(nodes);
-    expect(width).toBeGreaterThan(NODE_W);
-    expect(height).toBeGreaterThanOrEqual(
-      3 * (CHAPTER_H + CHAPTER_GAP) + 5 * (NODE_H + GAP_Y) + NODE_H,
-    );
+    // 宽度：轴列 + 起点右移后的卡列
+    expect(width).toBeGreaterThanOrEqual(GAP_X + NODE_W);
+    // 高度：轴连续，只有事件行距（无章头空档）
+    expect(height).toBeGreaterThanOrEqual(5 * (NODE_H + GAP_Y) + NODE_H);
   });
 
   it('places orphaned nodes instead of dropping them', () => {
@@ -190,11 +190,38 @@ describe('layoutEventTree', () => {
     expect(positions[w4.id]).toBeUndefined();
     expect(positions[w5.id]).toBeDefined();
     expect(chapterCards.map((c) => c.chapterIndex)).toEqual([1, 2, 3]);
-    // 折叠章不占事件位：第 3 章卡紧跟第 2 章卡
+    // 折叠章的事件推不动轴 → 第 3 章卡靠 cardBottom 紧跟第 2 章卡
     expect(chapterCards[2].y).toBe(chapterCards[1].y + CHAPTER_H + CHAPTER_GAP);
     // 跨折叠段的愈合边（虚线合成边）：第 1 章尾 → 第 3 章头
     const healed = edges.find((e) => e.synthetic);
     expect(healed).toMatchObject({ from: w2.id, to: w5.id, fictional: false });
+    // 折叠章之后，事件与自己的章卡对齐（不重置到顶端）
+    expect(positions[w5.id].y).toBe(chapterCards[2].y);
+  });
+
+  it('aligns the next chapter events with their card after a fold', () => {
+    // 回归：折叠第 1 章后，第 2 章事件曾重置到 y=0 而卡在下方
+    const nodes = axisChain([1, 2]);
+    const [, , w3] = nodes;
+    const { positions, chapterCards } = layoutEventTree(nodes, {
+      hiddenChapters: new Set([1]),
+    });
+    expect(chapterCards[1].y).toBe(CHAPTER_H + CHAPTER_GAP);
+    expect(positions[w3.id].y).toBe(chapterCards[1].y); // 事件与章卡同行
+  });
+
+  it('stacks cards of consecutive folded chapters without overlap', () => {
+    const nodes = axisChain([1, 2, 3]); // 全部折叠：三张卡纵向堆叠
+    const [w5] = nodes.slice(4);
+    const { positions, chapterCards } = layoutEventTree(nodes, {
+      hiddenChapters: new Set([1, 2]),
+    });
+
+    // 三张卡依次排；第 3 章的事件与自己的卡对齐（轴随卡下移）
+    expect(chapterCards[0].y).toBe(0);
+    expect(chapterCards[1].y).toBe(CHAPTER_H + CHAPTER_GAP);
+    expect(chapterCards[2].y).toBe(2 * (CHAPTER_H + CHAPTER_GAP));
+    expect(positions[w5.id]).toEqual({ x: GAP_X, y: 2 * (CHAPTER_H + CHAPTER_GAP) });
   });
 
   it('folding the first chapter emits no healing edge (nothing to heal from)', () => {
@@ -236,7 +263,7 @@ describe('layoutEventTree', () => {
 
     expect(positions[b1.id]).toBeUndefined();
     expect(positions[b2.id]).toBeDefined();
-    expect(positions[b2.id].x).toBe(GAP_X);
+    expect(positions[b2.id].x).toBe(2 * GAP_X);
   });
 });
 

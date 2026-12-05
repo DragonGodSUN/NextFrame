@@ -75,11 +75,15 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
   /** Enlarged viewer: a canvas node's full details, or a draft's full text. */
   const [zoom, setZoom] = useState<ZoomView>(null);
   const [busy, setBusy] = useState<Busy>(null);
-  const [rebuildStep, setRebuildStep] = useState(0);
-  const [resetStep, setResetStep] = useState(0);
+  /** Passphrase lock for 全部重构/清空: which destructive op awaits the
+   * typed challenge phrase, plus the current input. */
+  const [lockModal, setLockModal] = useState<'rebuild' | 'reset' | null>(null);
+  const [lockInput, setLockInput] = useState('');
   const [deleteStep, setDeleteStep] = useState(0);
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [bottomPane, setBottomPane] = useState<BottomPane>(null);
+  /** Left-hand text navigator (章节列表 → 画布跳转), toggled by ☰. */
+  const [navOpen, setNavOpen] = useState(false);
   const [monitor, setMonitor] = useState<MonitorEntry[]>([]);
   const [records, setRecords] = useState<EventTreeRecordItem[]>([]);
   const [recordsKind, setRecordsKind] = useState<EventTreeRecordKind>('weave');
@@ -114,30 +118,38 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
     if (!open) return;
     setSelectedIds([]);
     setSelectedChapter(null);
-    setRebuildStep(0); setResetStep(0); setDeleteStep(0);
+    setDeleteStep(0);
+    setLockModal(null); setLockInput('');
     setView(DEFAULT_VIEW);
     setData(null);
     setCollapsedChapters(new Set());
     setCollapsedNodes(new Set());
     setDragPos({});
     setZoom(null);
+    setNavOpen(false);
     setNewTitle(''); setNewSummary('');
     setSpecDirection(''); setSpecDraft(false); setSpecDraftChars(500);
     if (settings.folderPath) reload();
   }, [open, settings.folderPath, reload]);
 
   // Capture phase: Esc closes the panel before the app's own Esc handler
-  // (focus mode) reacts behind it. The enlarged viewer eats the first Esc —
-  // it sits above everything else in the panel.
+  // (focus mode) reacts behind it. Topmost layer eats the first Esc —
+  // order: passphrase lock > enlarged viewer > the panel itself.
   const zoomRef = useRef<ZoomView>(null);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  const lockRef = useRef<'rebuild' | 'reset' | null>(null);
+  useEffect(() => { lockRef.current = lockModal; }, [lockModal]);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
+      if (lockRef.current) {
+        setLockModal(null); // first Esc: close the lock only
+        return;
+      }
       if (zoomRef.current) {
-        setZoom(null); // first Esc: close the viewer only
+        setZoom(null); // then: close the viewer only
         return;
       }
       onClose();
@@ -283,6 +295,30 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const cx = (e.clientX - rect.left - mm.ox) / mm.scale;
     const cy = (e.clientY - rect.top - mm.oy) / mm.scale;
+    setView((v) => ({
+      ...v,
+      x: viewportSize.w / 2 - cx * v.scale,
+      y: viewportSize.h / 2 - cy * v.scale,
+    }));
+  };
+
+  // ── 文字导航（左侧章节列表 → 画布跳转）──
+
+  /** Center the viewport on a chapter's card. Unfolds the chapter first if
+   * folded — the card's y is stable across unfolding its OWN chapter (the
+   * preceding flow is untouched), so the current layout position works. */
+  const jumpToChapter = (chapterIndex: number) => {
+    if (collapsedChapters.has(chapterIndex)) {
+      setCollapsedChapters((prev) => {
+        const next = new Set(prev);
+        next.delete(chapterIndex);
+        return next;
+      });
+    }
+    const card = layout.chapterCards.find((c) => c.chapterIndex === chapterIndex);
+    if (!card) return;
+    const cx = card.x + NODE_W / 2;
+    const cy = card.y + CHAPTER_H / 2;
     setView((v) => ({
       ...v,
       x: viewportSize.w / 2 - cx * v.scale,
@@ -463,15 +499,35 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
 
   const handleWeave = () => { void runWeave('new'); };
 
-  const handleRebuildAll = () => {
+  // 全部重构 / 清空 are destructive enough to demand a passphrase lock:
+  // the buttons only open the lock modal; execution happens after the
+  // displayed challenge phrase is typed exactly (type-to-confirm).
+  const openLock = (kind: 'rebuild' | 'reset') => {
     if (!settings.folderPath || busy) return;
-    if (rebuildStep === 0) {
-      setRebuildStep(1);
-      setTimeout(() => setRebuildStep(0), 3000);
-      return;
+    setLockModal(kind);
+    setLockInput('');
+  };
+
+  const confirmLock = () => {
+    if (!lockModal || busy) return;
+    const kind = lockModal;
+    setLockModal(null);
+    if (kind === 'rebuild') {
+      void runWeave('full', undefined, 'rebuild');
+    } else {
+      void (async () => {
+        setBusy('reset');
+        try {
+          const resp = await resetEventTree(settings.backendUrl, settings.folderPath!);
+          setData((prev) => (prev ? { ...prev, tree: resp.tree } : prev));
+          setSelectedIds([]);
+          setSelectedChapter(null);
+        } catch (e) {
+          toast('eventTree.opFailed', { reason: String((e as Error).message || e) });
+        }
+        setBusy(null);
+      })();
     }
-    setRebuildStep(0);
-    void runWeave('full', undefined, 'rebuild');
   };
 
   const handleRebuildChapter = (chapterIndex: number) => {
@@ -669,26 +725,6 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
     setBusy(null);
   };
 
-  const handleReset = async () => {
-    if (!settings.folderPath || busy) return;
-    if (resetStep === 0) {
-      setResetStep(1);
-      setTimeout(() => setResetStep(0), 3000);
-      return;
-    }
-    setResetStep(0);
-    setBusy('reset');
-    try {
-      const resp = await resetEventTree(settings.backendUrl, settings.folderPath);
-      setData((prev) => (prev ? { ...prev, tree: resp.tree } : prev));
-      setSelectedIds([]);
-      setSelectedChapter(null);
-    } catch (e) {
-      toast('eventTree.opFailed', { reason: String((e as Error).message || e) });
-    }
-    setBusy(null);
-  };
-
   // ── canvas interactions ──
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -769,30 +805,48 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
     height: layout.height,
   };
 
+  // ── 口令锁（全部重构 / 清空）──
+  const lockPhrase = lockModal === 'rebuild'
+    ? t('eventTree.lockPhraseRebuild')
+    : t('eventTree.lockPhraseReset');
+  const lockUnlocked = lockModal !== null && lockInput.trim() === lockPhrase;
+  const lockTitle = lockModal === 'rebuild'
+    ? t('eventTree.rebuildAll')
+    : t('eventTree.reset');
+  const lockWarning = lockModal === 'rebuild'
+    ? t('eventTree.lockWarnRebuild')
+    : t('eventTree.lockWarnReset');
+
   const panel = (
     <div className="nf-et-overlay" onClick={onClose}>
       <div className="nf-et" onClick={(e) => e.stopPropagation()}>
         <div className="nf-et-header">
-          <span className="nf-et-title">🌳 {t('eventTree.title')}</span>
-          <div className="nf-et-actions">
+          {/* 主操作在左（编织/重构/清空），视图开关与关闭在右 */}
+          <div className="nf-et-header-left">
+            <span className="nf-et-title">🌳 {t('eventTree.title')}</span>
             <button className="nf-et-btn" disabled={busy !== null || !settings.folderPath}
               onClick={handleWeave}>
               {busy === 'weave' ? t('eventTree.weaving') : t('eventTree.weave')}
             </button>
             {nodes.length > 0 && (
               <>
-                <button className={`nf-et-btn ${rebuildStep === 1 ? 'nf-et-btn-danger' : ''}`}
+                <button className="nf-et-btn"
                   disabled={busy !== null}
-                  onClick={handleRebuildAll}>
-                  {rebuildStep === 0 ? t('eventTree.rebuildAll') : t('eventTree.rebuildAllConfirm')}
+                  onClick={() => openLock('rebuild')}>
+                  {t('eventTree.rebuildAll')}
                 </button>
-                <button className={`nf-et-btn ${resetStep === 1 ? 'nf-et-btn-danger' : ''}`}
+                <button className="nf-et-btn"
                   disabled={busy !== null}
-                  onClick={handleReset}>
-                  {resetStep === 0 ? t('eventTree.reset') : t('eventTree.resetConfirm')}
+                  onClick={() => openLock('reset')}>
+                  {t('eventTree.reset')}
                 </button>
               </>
             )}
+          </div>
+          <div className="nf-et-actions">
+            <button className={`nf-et-btn ${navOpen ? 'nf-et-btn-primary' : ''}`}
+              onClick={() => setNavOpen((v) => !v)}
+              title={t('eventTree.nav')}>☰</button>
             <button className={`nf-et-btn ${bottomPane === 'monitor' ? 'nf-et-btn-primary' : ''}`}
               onClick={() => setBottomPane((v) => (v === 'monitor' ? null : 'monitor'))}
               title={t('eventTree.monitor')}>🖥</button>
@@ -829,6 +883,31 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
           </div>
         ) : (
           <div className="nf-et-main">
+            {/* 文字导航：章节列表，点击居中跳转（目标章折叠则先展开） */}
+            {navOpen && (
+              <aside className="nf-et-nav">
+                {layout.chapterCards.length === 0 ? (
+                  <div className="nf-et-nav-empty">{t('eventTree.navEmpty')}</div>
+                ) : layout.chapterCards.map((card) => {
+                  const status = chapterStatus[String(card.chapterIndex)];
+                  const folded = collapsedChapters.has(card.chapterIndex);
+                  const count = chapterEventCounts.get(card.chapterIndex) ?? 0;
+                  return (
+                    <button key={card.chapterIndex} className="nf-et-nav-item"
+                      onClick={() => jumpToChapter(card.chapterIndex)}
+                      title={t('eventTree.navJumpHint')}>
+                      <span className="nf-et-nav-title">
+                        📖 {t('eventTree.chapter', { index: card.chapterIndex })}
+                        {status?.stale && <span className="nf-et-stale-badge"> ⚠</span>}
+                        {folded && <span className="nf-et-nav-folded"> ▸</span>}
+                      </span>
+                      <span className="nf-et-nav-name">{status?.name ?? ''}</span>
+                      <span className="nf-et-nav-meta">{t('eventTree.eventCount', { count })}</span>
+                    </button>
+                  );
+                })}
+              </aside>
+            )}
             <div className="nf-et-canvas" ref={viewportRef}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove}
               onPointerUp={onPointerUp} onPointerLeave={onPointerUp}
@@ -1299,6 +1378,35 @@ export function EventTreePanel({ open, onClose, onOpenFile }: Props) {
                     <div className="nf-et-zoom-text">{zoom.node.draft}</div>
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 口令锁（全部重构 / 清空）：逐字输入口令才解锁执行 */}
+        {lockModal && (
+          <div className="nf-et-lock-overlay" onClick={() => setLockModal(null)}>
+            <div className="nf-et-lock" onClick={(e) => e.stopPropagation()}>
+              <div className="nf-et-lock-head">🔒 {lockTitle}</div>
+              <p className="nf-et-lock-warn">{lockWarning}</p>
+              <p className="nf-et-lock-hint">
+                {t('eventTree.lockPrompt', { phrase: lockPhrase })}
+              </p>
+              <input className="nf-et-lock-input" value={lockInput} autoFocus
+                placeholder={lockPhrase} spellCheck={false}
+                onChange={(e) => setLockInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && lockUnlocked) confirmLock();
+                }} />
+              <div className="nf-et-lock-btns">
+                <button className="nf-et-btn" onClick={() => setLockModal(null)}>
+                  {t('eventTree.lockCancel')}
+                </button>
+                <button className="nf-et-btn nf-et-btn-danger-solid"
+                  disabled={!lockUnlocked || busy !== null}
+                  onClick={confirmLock}>
+                  {t('eventTree.lockConfirm')}
+                </button>
               </div>
             </div>
           </div>

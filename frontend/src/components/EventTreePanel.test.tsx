@@ -869,4 +869,141 @@ describe('EventTreePanel', () => {
     await waitFor(() => expect(document.body.querySelector('.nf-et-zoom')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  // ── 左侧文字导航 ──
+
+  it('puts the primary actions in the header-left group', async () => {
+    mockFetch();
+    await renderPanel();
+    await screen.findByText('事件甲');
+
+    const left = document.body.querySelector('.nf-et-header-left');
+    expect(left).not.toBeNull();
+    // 编织/重构/清空都在左侧组里
+    expect(left!.textContent).toContain('编织新章节');
+    expect(left!.textContent).toContain('♻️ 全部重构');
+    expect(left!.textContent).toContain('🗑 清空');
+    // 视图开关（☰/🖥/🗂）留在右侧 actions
+    const actions = document.body.querySelector('.nf-et-actions')!;
+    expect(actions.textContent).toContain('🖥');
+    expect(actions.textContent).not.toContain('编织');
+  });
+
+  it('toggles the chapter navigator and lists chapters', async () => {
+    mockFetch();
+    await renderPanel();
+    await screen.findByText('事件甲');
+    expect(document.body.querySelector('.nf-et-nav')).toBeNull();
+
+    // ☰ 打开导航
+    await act(async () => {
+      fireEvent.click(document.body.querySelector('button[title="章节导航"]')!);
+    });
+    const nav = document.body.querySelector('.nf-et-nav');
+    expect(nav).not.toBeNull();
+    expect(nav!.textContent).toContain('第 1 章');
+    expect(nav!.textContent).toContain('00001_开端.md');
+    expect(nav!.textContent).toContain('2 个事件');
+
+    // 再点关闭
+    await act(async () => {
+      fireEvent.click(document.body.querySelector('button[title="章节导航"]')!);
+    });
+    expect(document.body.querySelector('.nf-et-nav')).toBeNull();
+  });
+
+  it('jumps to a chapter from the navigator and unfolds it if folded', async () => {
+    mockFetch();
+    await renderPanel();
+    await screen.findByText('事件甲');
+
+    // 先折叠第 1 章（章节卡的折叠 chip）
+    const foldBtn = () =>
+      document.body.querySelector('.nf-et-chapter-card .nf-et-chip-btn') as HTMLElement;
+    await act(async () => { fireEvent.click(foldBtn()); });
+    await waitFor(() => expect(screen.queryByText('事件甲')).toBeNull());
+
+    const worldBefore = (document.body.querySelector('.nf-et-world') as HTMLElement).style.transform;
+
+    // 开导航 → 点第 1 章（带 ▸ 折叠徽标）→ 自动展开 + 视口变化
+    await act(async () => {
+      fireEvent.click(document.body.querySelector('button[title="章节导航"]')!);
+    });
+    const navItem = document.body.querySelector('.nf-et-nav-item') as HTMLElement;
+    expect(navItem.textContent).toContain('▸');
+    await act(async () => { fireEvent.click(navItem); });
+
+    await waitFor(() => expect(screen.getByText('事件甲')).not.toBeNull()); // 已展开
+    const worldAfter = (document.body.querySelector('.nf-et-world') as HTMLElement).style.transform;
+    expect(worldAfter).not.toBe(worldBefore);
+  });
+
+  // ── 口令锁（全部重构 / 清空）──
+
+  it('opens the passphrase lock for rebuild and executes only on exact phrase', async () => {
+    const calls = mockFetch(undefined, { weave: WEAVE_FRAMES });
+    await renderPanel();
+    await screen.findByText('事件甲');
+
+    await act(async () => { fireEvent.click(screen.getByText('♻️ 全部重构')); });
+    expect(document.body.querySelector('.nf-et-lock')).not.toBeNull();
+
+    // 确认按钮初始禁用；错误口令不解锁
+    const confirm = () => screen.getByText('确认执行') as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText('全部重构'), { target: { value: '全部重购' } });
+    });
+    expect(confirm().disabled).toBe(true);
+
+    // 正确口令（首尾空格容忍）→ 解锁执行
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText('全部重构'), { target: { value: ' 全部重构 ' } });
+    });
+    expect(confirm().disabled).toBe(false);
+    await act(async () => { fireEvent.click(confirm()); });
+
+    await waitFor(() => {
+      const weave = calls.find((c) => c.url.includes('/weave/stream'));
+      expect(weave!.body).toMatchObject({ mode: 'full' });
+    });
+    expect(document.body.querySelector('.nf-et-lock')).toBeNull();
+  });
+
+  it('locks reset behind its own phrase and supports Enter to confirm', async () => {
+    const calls = mockFetch();
+    await renderPanel();
+    await screen.findByText('事件甲');
+
+    await act(async () => { fireEvent.click(screen.getByText('🗑 清空')); });
+    expect(document.body.querySelector('.nf-et-lock')).not.toBeNull();
+    expect(document.body.querySelector('.nf-et-lock')!.textContent).toContain('不可恢复');
+
+    const input = screen.getByPlaceholderText('清空事件树') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { value: '清空事件树' } }); });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+
+    await waitFor(() => {
+      const reset = calls.find((c) => c.url.includes('/api/event-tree') && c.method === 'DELETE');
+      expect(reset).toBeTruthy();
+    });
+    expect(document.body.querySelector('.nf-et-lock')).toBeNull();
+  });
+
+  it('Esc and overlay click close the lock without closing the panel', async () => {
+    mockFetch();
+    const { onClose } = await renderPanel();
+    await screen.findByText('事件甲');
+
+    await act(async () => { fireEvent.click(screen.getByText('♻️ 全部重构')); });
+    expect(document.body.querySelector('.nf-et-lock')).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.body.querySelector('.nf-et-lock')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => { fireEvent.click(screen.getByText('🗑 清空')); });
+    await act(async () => { fireEvent.click(document.body.querySelector('.nf-et-lock-overlay')!); });
+    await waitFor(() => expect(document.body.querySelector('.nf-et-lock')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

@@ -1,9 +1,10 @@
 /**
  * Event tree layout — computes node positions and edges for the canvas.
  *
- * Model: the written main axis flows straight down column 0 (chapter chain
- * must read as one continuous line), with a chapter collection card heading
- * each chapter section. Fictional speculation fans out HORIZONTALLY: every
+ * Model: chapter collection cards flow down column 0 (章节列) and the
+ * written main axis down column 1 — chapters and events live in SEPARATE
+ * columns, and the axis chain reads as one continuous line (cards never
+ * consume axis space). Fictional speculation fans out HORIZONTALLY: every
  * fictional child sits one column right of its parent ON THE PARENT'S ROW,
  * so a speculation chain reads left-to-right and the plane space is used.
  * Sibling branches (same origin, forks) share the column and are pushed to
@@ -21,8 +22,8 @@ export const NODE_W = 224;
 export const NODE_H = 72;
 export const GAP_X = 272;
 export const GAP_Y = 104;
-/** Chapter collection card: occupies column 0 above the chapter's first
- * event, so the axis reads as chapter sections. */
+/** Chapter collection card: lives in column 0 (章节列), beside the axis
+ * column, aligned with the chapter's first visible event. */
 export const CHAPTER_H = 92;
 export const CHAPTER_GAP = 18;
 
@@ -54,7 +55,7 @@ export interface EventTreeLayoutOptions {
 
 export interface EventTreeLayout {
   positions: Record<string, LayoutPoint>;
-  /** Chapter collection cards, in axis order (column 0 section headers). */
+  /** Chapter collection cards, in axis order (章节列, column 0). */
   chapterCards: ChapterCardLayout[];
   edges: LayoutEdge[];
   width: number;
@@ -140,14 +141,18 @@ export function layoutEventTree(
     }
   }
 
-  // Pass 1 — main axis: every root chain flows down column 0, with a
-  // chapter collection card heading each new chapter section (cards stay
-  // even when the chapter is folded). A healing edge bridges the gap left
-  // by folded events.
+  // Pass 1 — chapter cards flow down column 0 (章节列), the written main
+  // axis down column 1: chapters and events live in SEPARATE columns and
+  // the axis reads as one continuous line (cards no longer consume axis
+  // space). Each card aligns with its chapter's first visible event; a
+  // separate cardBottom high-water mark stacks the cards of consecutive
+  // folded chapters (whose events cannot advance the axis). A healing edge
+  // bridges the gap left by folded events.
   const roots = nodes
     .filter((n) => !n.parent_id && n.kind === 'written')
     .sort((a, b) => nodeNumber(a) - nodeNumber(b));
   let axisY = 0;
+  let cardBottom = 0;
   let lastChapter: number | null | undefined = undefined; // undefined = before any node
   let lastPlacedWritten: EventTreeNode | null = null;
   for (const root of roots) {
@@ -155,9 +160,13 @@ export function layoutEventTree(
     while (current) {
       const ci = current.chapter_index ?? null;
       if (ci !== null && ci !== lastChapter) {
-        chapterCards.push({ chapterIndex: ci, x: 0, y: axisY });
-        axisY += CHAPTER_H + CHAPTER_GAP;
-        columnBottom.set(0, axisY);
+        const cardY = Math.max(axisY, cardBottom);
+        chapterCards.push({ chapterIndex: ci, x: 0, y: cardY });
+        cardBottom = cardY + CHAPTER_H + CHAPTER_GAP;
+        // The chapter's first event aligns with its card: folded
+        // predecessors push the card down via cardBottom, so the axis must
+        // follow — otherwise events reset to the top above their chapter.
+        axisY = Math.max(axisY, cardY);
         lastChapter = ci;
       }
       if (!hidden.has(current.id)) {
@@ -167,8 +176,8 @@ export function layoutEventTree(
             fictional: false, synthetic: true,
           });
         }
-        positions[current.id] = { x: 0, y: axisY };
-        columnBottom.set(0, axisY + NODE_H + GAP_Y);
+        positions[current.id] = { x: GAP_X, y: axisY };
+        columnBottom.set(1, axisY + NODE_H + GAP_Y);
         lastPlacedWritten = current;
         axisY += NODE_H + GAP_Y;
       }
@@ -194,10 +203,11 @@ export function layoutEventTree(
   }
 
   // Pass 3 — defensive sweep: anything still unplaced (a broken written
-  // chain, a hand-edited document) becomes visible below everything else.
+  // chain, a hand-edited document) becomes visible below everything else
+  // in the axis column.
   for (const n of [...nodes].sort((a, b) => nodeNumber(a) - nodeNumber(b))) {
     if (!hidden.has(n.id) && !positions[n.id]) {
-      placeSubtree(n, 0, columnBottom.get(0) ?? axisY);
+      placeSubtree(n, 1, columnBottom.get(1) ?? axisY);
     }
   }
 
