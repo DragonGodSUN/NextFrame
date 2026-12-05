@@ -11,7 +11,7 @@
   -webkit-user-select: none;
   background: transparent;
   border-left: 1px solid var(--nf-border);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--nf-dur-fast) var(--nf-ease), border-color var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-hint-dock-divider:hover,
 .nf-hint-dock-divider:active {

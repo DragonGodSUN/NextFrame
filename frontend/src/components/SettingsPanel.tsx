@@ -634,7 +634,7 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
                   </label>
                   <div style={{
                     marginTop: 8, padding: '8px 10px',
-                    background: 'var(--nf-bg)', borderRadius: 4,
+                    background: 'var(--nf-bg)', borderRadius: 8,
                     borderLeft: '3px solid var(--nf-accent)',
                     fontSize: 11, lineHeight: 1.6, color: 'var(--nf-text-faint)'
                   }}>
@@ -799,19 +799,14 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
                 <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
                   {t('settings.attachBallRenderer')}
                 </span>
-                <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                  {(['auto', 'tk'] as const).map((mode, i) => (
+                <div className="nf-seg" style={{ marginTop: 4 }}>
+                  {(['auto', 'tk'] as const).map((mode) => (
                     <button
                       key={mode}
-                      className={`nf-mode-btn ${attach.attach_ball_renderer === mode ? 'active' : ''}`}
+                      className={attach.attach_ball_renderer === mode ? 'active' : ''}
                       onClick={(e) => {
                         e.preventDefault();
                         updateAttach({ attach_ball_renderer: mode });
-                      }}
-                      style={{
-                        flex: 1, textAlign: 'center', fontSize: 12,
-                        borderLeft: i > 0 ? 'none' : undefined,
-                        borderRadius: i === 0 ? '4px 0 0 4px' : '0 4px 4px 0',
                       }}
                     >
                       {t(`settings.attachBallRenderer_${mode}`)}
@@ -849,19 +844,12 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
                     <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10 }}>
                       {t('settings.attachBallPack')}
                     </span>
-                    <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
-                      {packs.map((pack, i) => (
+                    <div className="nf-seg" style={{ marginTop: 4 }}>
+                      {packs.map((pack) => (
                         <button
                           key={pack.id}
-                          className={`nf-mode-btn ${attach.attach_ball_pack === pack.id ? 'active' : ''}`}
+                          className={attach.attach_ball_pack === pack.id ? 'active' : ''}
                           onClick={(e) => { e.preventDefault(); updateAttach({ attach_ball_pack: pack.id }); }}
-                          style={{
-                            flex: 1, textAlign: 'center', fontSize: 12,
-                            borderLeft: i > 0 ? 'none' : undefined,
-                            borderRadius:
-                              i === 0 ? '4px 0 0 4px'
-                                : i === packs.length - 1 ? '0 4px 4px 0' : 0,
-                          }}
                         >
                           {i18n.language.startsWith('en') ? pack.label_en : pack.label}
                         </button>
@@ -892,25 +880,22 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
 
                 <div style={{ marginTop: 8 }}>
                   <span className="nf-setting-desc">{t('settings.attachContext')}</span>
-                  <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                  <div className="nf-seg" style={{ marginTop: 4 }}>
                     <button
-                      className={`nf-mode-btn ${attach.attach_context === 'selection' ? 'active' : ''}`}
+                      className={attach.attach_context === 'selection' ? 'active' : ''}
                       onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'selection' }); }}
-                      style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
                     >
                       {t('settings.attachContextSelection')}
                     </button>
                     <button
-                      className={`nf-mode-btn ${attach.attach_context === 'cursor' ? 'active' : ''}`}
+                      className={attach.attach_context === 'cursor' ? 'active' : ''}
                       onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'cursor' }); }}
-                      style={{ flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                     >
                       {t('settings.attachContextCursor')}
                     </button>
                     <button
-                      className={`nf-mode-btn ${attach.attach_context === 'document' ? 'active' : ''}`}
+                      className={attach.attach_context === 'document' ? 'active' : ''}
                       onClick={(e) => { e.preventDefault(); updateAttach({ attach_context: 'document' }); }}
-                      style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                     >
                       {t('settings.attachContextDocument')}
                     </button>
@@ -920,18 +905,16 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
 
                 <div style={{ marginTop: 8 }}>
                   <span className="nf-setting-desc">{t('settings.attachMode')}</span>
-                  <div style={{ display: 'flex', gap: 0, marginTop: 4 }}>
+                  <div className="nf-seg" style={{ marginTop: 4 }}>
                     <button
-                      className={`nf-mode-btn ${attach.attach_mode === 'hint' ? 'active' : ''}`}
+                      className={attach.attach_mode === 'hint' ? 'active' : ''}
                       onClick={(e) => { e.preventDefault(); updateAttach({ attach_mode: 'hint' }); }}
-                      style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
                     >
                       {t('settings.attachModeHint')}
                     </button>
                     <button
-                      className={`nf-mode-btn ${attach.attach_mode === 'guide' ? 'active' : ''}`}
+                      className={attach.attach_mode === 'guide' ? 'active' : ''}
                       onClick={(e) => { e.preventDefault(); updateAttach({ attach_mode: 'guide' }); }}
-                      style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                     >
                       {t('settings.attachModeGuide')}
                     </button>
@@ -1141,18 +1124,16 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
               </label>
               <div style={{ marginTop: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--nf-text-secondary)', marginBottom: 4, display: 'block' }}>{t('quickParams.memoryContextLabel')}</span>
-                <div style={{ display: 'flex', gap: 0 }}>
+                <div className="nf-seg">
                   <button
-                    className={`nf-mode-btn ${local.memoryContextMode === 'end' ? 'active' : ''}`}
+                    className={local.memoryContextMode === 'end' ? 'active' : ''}
                     onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'end' }); }}
-                    style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
                   >
                     📄 {t('quickParams.memoryContextEnd')}
                   </button>
                   <button
-                    className={`nf-mode-btn ${local.memoryContextMode === 'cursor' ? 'active' : ''}`}
+                    className={local.memoryContextMode === 'cursor' ? 'active' : ''}
                     onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'cursor' }); }}
-                    style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                   >
                     📍 {t('quickParams.memoryContextCursor')}
                   </button>

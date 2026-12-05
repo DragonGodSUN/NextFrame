@@ -4,7 +4,7 @@
   flex-direction: column;
   height: 100vh;
   width: 100vw;
-  background: var(--nf-bg-gradient);
+  background: var(--nf-app-bg);
   color: var(--nf-text);
 }
 
@@ -41,10 +41,10 @@
   display: inline-block;
   background: var(--nf-kbd-bg);
   border: 1px solid var(--nf-kbd-border);
-  border-radius: 3px;
+  border-radius: var(--nf-radius-xs);
   padding: 1px 6px;
   font-size: 10px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--nf-font-mono);
   color: var(--nf-kbd-text);
   letter-spacing: 0;
 }
@@ -72,7 +72,7 @@
   display: flex;
   background: var(--nf-surface-alt);
   border: 1px solid var(--nf-border);
-  border-radius: 6px;
+  border-radius: var(--nf-radius-sm);
   overflow: hidden;
 }
 .nf-mode-btn {
@@ -82,7 +82,7 @@
   font-size: 11px;
   cursor: pointer;
   color: var(--nf-text-faint);
-  transition: all 0.2s ease;
+  transition: all var(--nf-dur-fast) var(--nf-ease);
   white-space: nowrap;
 }
 .nf-mode-btn:hover {
@@ -90,15 +90,15 @@
   background: var(--nf-surface-hover);
 }
 .nf-mode-btn.active {
-  background: var(--nf-accent);
+  background: var(--nf-gradient-accent);
   color: white;
   font-weight: 600;
-  box-shadow: 0 0 12px var(--nf-accent-glow);
+  box-shadow: var(--nf-glow-accent);
 }
 .nf-history-btn, .nf-params-btn {
   padding: 3px 7px !important;
   font-size: 13px !important;
-  border-radius: 5px;
+  border-radius: var(--nf-radius-xs);
 }
 .nf-history-btn:hover, .nf-params-btn:hover {
   background: var(--nf-surface-hover);
@@ -140,7 +140,7 @@
   padding: 20px 28px;
   background: var(--nf-warn-bg);
   border: 1px solid var(--nf-warn-border);
-  border-radius: 12px;
+  border-radius: var(--nf-radius-md);
   color: var(--nf-accent-red);
   font-size: 13px;
   max-width: 400px;
@@ -171,19 +171,23 @@
 .nf-editor-tool-btn {
   background: none;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--nf-radius-sm);
   color: var(--nf-text-muted);
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   padding: 3px 7px;
-  transition: all 0.15s;
-  font-family: 'JetBrains Mono', monospace;
+  transition: all var(--nf-dur-fast) var(--nf-ease);
+  font-family: var(--nf-font-mono);
 }
 .nf-editor-tool-btn:hover {
   background: var(--nf-surface-hover);
   border-color: var(--nf-border);
   color: var(--nf-text);
+  transform: translateY(-1px);
+}
+.nf-editor-tool-btn:active {
+  transform: translateY(0) scale(0.96);
 }
 /* 落子无悔 active: accent outline marks the guard as armed. */
 .nf-editor-tool-btn-on {
@@ -214,7 +218,7 @@
   border: none;
   outline: none;
   resize: none;
-  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'Charter', Georgia, serif;
+  font-family: var(--nf-font-serif);
   font-size: 16px;
   line-height: 2;
   color: var(--nf-text);
@@ -231,5 +235,5 @@
   opacity: 0.25;
 }
 .nf-editor-textarea::selection {
-  background: var(--nf-accent-glow);
+  background: var(--nf-selection);
 }

@@ -1,27 +1,17 @@
-/* ── Overlay ── */
+/* ── Overlay / Panel ──
+ * Shared chrome lives in index.css; only stacking level + layout specifics here. */
 .nf-settings-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--nf-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  backdrop-filter: blur(2px);
+  z-index: var(--nf-z-settings);
 }
 
-/* ── Panel ── */
 .nf-settings {
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-border);
-  border-radius: 14px;
+  border-radius: var(--nf-radius-xl);
   padding: 0;
   max-width: 640px;
   width: 92vw;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--nf-modal-shadow);
   color: var(--nf-text);
   font-size: 14px;
 }
@@ -41,9 +31,15 @@
   color: var(--nf-text-faint);
   cursor: pointer;
   font-size: 18px;
-  padding: 4px;
+  padding: 4px 8px;
+  border-radius: var(--nf-radius-sm);
+  transition: all var(--nf-dur-fast) var(--nf-ease);
 }
-.nf-settings-close:hover { color: var(--nf-text); }
+.nf-settings-close:hover {
+  color: var(--nf-text);
+  background: var(--nf-surface-hover);
+  transform: rotate(90deg);
+}
 
 .nf-settings-body {
   padding: 16px 24px;
@@ -95,15 +91,17 @@
 .nf-setting-input {
   background: var(--nf-input-bg);
   border: 1px solid var(--nf-border);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   padding: 8px 12px;
   color: var(--nf-text);
   font-size: 13px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--nf-font-mono);
+  transition: border-color var(--nf-dur-fast) var(--nf-ease), box-shadow var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-setting-input:focus {
   outline: none;
   border-color: var(--nf-accent);
+  box-shadow: 0 0 0 2px var(--nf-accent-glow);
 }
 .nf-setting-desc {
   font-size: 11px;
@@ -113,7 +111,7 @@
 .nf-setting-warning {
   background: var(--nf-warn-bg);
   border: 1px solid var(--nf-warn-border);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.6;
@@ -131,14 +129,16 @@
 .nf-setting-input-btn {
   background: var(--nf-surface-hover);
   border: 1px solid var(--nf-border);
-  border-radius: 6px;
+  border-radius: var(--nf-radius-sm);
   padding: 6px 8px;
   cursor: pointer;
   font-size: 14px;
   flex-shrink: 0;
+  transition: all var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-setting-input-btn:hover {
   background: var(--nf-border-hover);
+  transform: translateY(-1px);
 }
 .nf-setting-label input[type="range"] {
   accent-color: var(--nf-accent);
@@ -184,22 +184,25 @@
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: var(--nf-radius-sm);
   cursor: pointer;
-  transition: background 0.1s;
+  transition:
+    background var(--nf-dur-fast) var(--nf-ease),
+    box-shadow var(--nf-dur-fast) var(--nf-ease);
   margin: 2px 0;
 }
 .nf-recent-item:hover {
   background: var(--nf-surface-hover);
 }
 .nf-recent-item.active {
-  background: var(--nf-accent);
-  color: var(--nf-bg);
+  background: var(--nf-gradient-accent);
+  color: #fff;
+  box-shadow: var(--nf-glow-accent);
 }
 .nf-recent-item.active .nf-recent-meta,
 .nf-recent-item.active .nf-setting-desc {
-  color: var(--nf-bg);
-  opacity: 0.7;
+  color: #fff;
+  opacity: 0.75;
 }
 .nf-recent-path {
   flex: 1;
@@ -221,9 +224,9 @@
   cursor: pointer;
   font-size: 10px;
   padding: 2px 4px;
-  border-radius: 3px;
+  border-radius: var(--nf-radius-xs);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-recent-item:hover .nf-recent-remove { opacity: 1; }
 .nf-recent-remove:hover {

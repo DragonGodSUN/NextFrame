@@ -17,27 +17,30 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
         <div style={{
           height: '100vh', display: 'flex', flexDirection: 'column',
           alignItems: 'center', justifyContent: 'center',
-          background: '#0d0d1a', color: '#e0dff0', fontFamily: 'monospace',
+          background: 'var(--nf-bg)', color: 'var(--nf-text)',
+          fontFamily: 'var(--nf-font-mono)',
           padding: 40, gap: 16,
         }}>
           <div style={{ fontSize: 48 }}>⚠️</div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>应用错误</div>
           <div style={{
-            fontSize: 13, color: '#f07080', maxWidth: 600, textAlign: 'center',
+            fontSize: 13, color: 'var(--nf-accent-red)', maxWidth: 600, textAlign: 'center',
             whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-            background: '#181830', padding: '16px 20px', borderRadius: 8,
+            background: 'var(--nf-surface)', padding: '16px 20px', borderRadius: 12,
+            border: '1px solid var(--nf-border)',
           }}>
             {this.state.error.message}
           </div>
-          <div style={{ fontSize: 11, color: '#606080', marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--nf-text-faint)', marginTop: 8 }}>
             请打开浏览器控制台查看完整堆栈
           </div>
           <button
             onClick={() => this.setState({ error: null })}
             style={{
               marginTop: 12, padding: '8px 24px', border: 'none',
-              borderRadius: 6, background: '#7c9ff5', color: 'white',
+              borderRadius: 10, background: 'var(--nf-gradient-accent)', color: 'white',
               cursor: 'pointer', fontSize: 13, fontWeight: 600,
+              boxShadow: 'var(--nf-glow-accent)',
             }}
           >
             重试

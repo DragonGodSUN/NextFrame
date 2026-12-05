@@ -1,23 +1,14 @@
+/* Overlay / shell shared chrome lives in index.css. */
 .nf-draft-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--nf-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2600;
-  backdrop-filter: blur(2px);
+  z-index: var(--nf-z-workspace);
 }
 .nf-draft {
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-border);
-  border-radius: 14px;
+  border-radius: var(--nf-radius-xl);
   max-width: 600px;
   width: 90vw;
   max-height: 80vh;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--nf-modal-shadow);
   color: var(--nf-text);
 }
 .nf-draft-header {
@@ -49,7 +40,7 @@
   padding: 14px 20px;
   cursor: pointer;
   border-bottom: 1px solid var(--nf-border);
-  transition: background 0.1s;
+  transition: background var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-draft-item:hover { background: var(--nf-surface-hover); }
 .nf-draft-item-name {
@@ -97,7 +88,7 @@
   margin-bottom: 12px;
 }
 .nf-draft-detail-text {
-  font-family: 'Noto Serif SC', Georgia, serif;
+  font-family: var(--nf-font-serif);
   font-size: 14px;
   line-height: 1.8;
   color: var(--nf-text);

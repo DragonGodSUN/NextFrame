@@ -22,9 +22,9 @@
 .nf-status-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--nf-radius-full);
   flex-shrink: 0;
-  transition: background 0.3s;
+  transition: background var(--nf-dur-slow) var(--nf-ease);
 }
 .nf-status-checking { background: var(--nf-accent-yellow); box-shadow: 0 0 6px var(--nf-accent-yellow); }
 .nf-status-ok { background: var(--nf-accent-green); box-shadow: 0 0 6px var(--nf-accent-green); }
@@ -52,8 +52,8 @@
   cursor: pointer;
   font-size: 14px;
   padding: 2px 5px;
-  border-radius: 4px;
-  transition: all 0.15s;
+  border-radius: var(--nf-radius-sm);
+  transition: all var(--nf-dur-fast) var(--nf-ease);
 }
 .nf-status-btn:hover {
   color: var(--nf-text);
@@ -70,7 +70,7 @@
 .nf-status-version {
   color: var(--nf-border);
   font-size: 10px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--nf-font-mono);
 }
 
 /* Quit: a stray click must not kill the server, so the first click only arms
@@ -78,17 +78,18 @@
 .nf-status-quit:hover { color: var(--nf-accent-red); }
 .nf-status-quit.armed {
   color: #fff;
-  background: var(--nf-accent-red);
+  background: var(--nf-gradient-red);
   font-size: 10px;
   font-weight: 700;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--nf-radius-sm);
+  box-shadow: var(--nf-glow-red);
 }
 
 .nf-quit-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: var(--nf-z-top);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,13 +1,12 @@
+/* Overlay / shell shared chrome lives in index.css. */
 .nf-monitor-overlay {
-  position: fixed; inset: 0; background: var(--nf-overlay);
-  display: flex; align-items: center; justify-content: center;
-  z-index: 2700; backdrop-filter: blur(4px);
+  z-index: var(--nf-z-monitor);
 }
 .nf-monitor {
-  background: var(--nf-surface); border: 1px solid var(--nf-glass-border);
-  border-radius: 12px; max-width: 600px; width: 90vw; max-height: 80vh;
+  border-radius: var(--nf-radius-lg);
+  max-width: 600px; width: 90vw; max-height: 80vh;
   display: flex; flex-direction: column;
-  box-shadow: var(--nf-modal-shadow); color: var(--nf-text);
+  color: var(--nf-text);
 }
 .nf-monitor-header {
   display: flex; justify-content: space-between; align-items: center;
@@ -17,22 +16,24 @@
 .nf-monitor-close {
   background: none; border: none; font-size: 16px; cursor: pointer;
   color: var(--nf-text-faint); padding: 2px 6px;
+  border-radius: var(--nf-radius-sm);
+  transition: all var(--nf-dur-fast) var(--nf-ease);
 }
-.nf-monitor-close:hover { color: var(--nf-text); }
+.nf-monitor-close:hover { color: var(--nf-text); background: var(--nf-surface-hover); }
 .nf-monitor-body {
   padding: 12px 16px; overflow-y: auto; flex: 1;
 }
 .nf-monitor-status {
   font-size: 12px; color: var(--nf-accent); margin-bottom: 10px;
 }
-.nf-monitor-status.done { color: #4caf50; }
+.nf-monitor-status.done { color: var(--nf-accent-green); }
 .nf-monitor-section { margin-bottom: 12px; }
 .nf-monitor-section-title {
   font-size: 11px; font-weight: 600; color: var(--nf-text-secondary);
   margin-bottom: 4px;
 }
 .nf-monitor-reasoning {
-  padding: 8px 10px; background: var(--nf-bg); border-radius: 4px;
+  padding: 8px 10px; background: var(--nf-bg); border-radius: var(--nf-radius-xs);
   border-left: 3px solid var(--nf-accent);
   font-size: 11px; line-height: 1.5; color: var(--nf-text-faint);
   max-height: 200px; overflow-y: auto; white-space: pre-wrap;
@@ -40,7 +41,7 @@
 .nf-monitor-reasoning p { margin: 0 0 4px; }
 .nf-monitor-reasoning p:last-child { margin-bottom: 0; }
 .nf-monitor-text {
-  padding: 8px 10px; background: var(--nf-bg); border-radius: 4px;
+  padding: 8px 10px; background: var(--nf-bg); border-radius: var(--nf-radius-xs);
   font-size: 13px; line-height: 1.7; white-space: pre-wrap;
   max-height: 300px; overflow-y: auto;
 }
@@ -50,7 +51,8 @@
 }
 .nf-monitor-stop {
   margin-top: 8px; background: none; border: 1px solid var(--nf-border);
-  border-radius: 4px; padding: 4px 12px; font-size: 11px;
+  border-radius: var(--nf-radius-xs); padding: 4px 12px; font-size: 11px;
   cursor: pointer; color: var(--nf-text-secondary);
+  transition: all var(--nf-dur-fast) var(--nf-ease);
 }
-.nf-monitor-stop:hover { background: var(--nf-bg); color: #e74c3c; }
+.nf-monitor-stop:hover { background: var(--nf-bg); color: var(--nf-accent-red); border-color: var(--nf-accent-red); }

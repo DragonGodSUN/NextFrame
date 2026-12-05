@@ -81,18 +81,16 @@ export function QuickParams({ open, onClose, mode }: Props) {
             </div>
             <label className="nf-params-label">
               <span style={{ marginBottom: 4, display: 'block' }}>{t('quickParams.memoryContextLabel')}</span>
-              <div className="nf-params-row" style={{ gap: 0 }}>
+              <div className="nf-seg">
                 <button
-                  className={`nf-mode-btn ${settings.memoryContextMode === 'end' ? 'active' : ''}`}
+                  className={settings.memoryContextMode === 'end' ? 'active' : ''}
                   onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'end' } as any); }}
-                  style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
                 >
                   📄 {t('quickParams.memoryContextEnd')}
                 </button>
                 <button
-                  className={`nf-mode-btn ${settings.memoryContextMode === 'cursor' ? 'active' : ''}`}
+                  className={settings.memoryContextMode === 'cursor' ? 'active' : ''}
                   onClick={(e) => { e.preventDefault(); update({ memoryContextMode: 'cursor' } as any); }}
-                  style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                 >
                   📍 {t('quickParams.memoryContextCursor')}
                 </button>
@@ -118,18 +116,16 @@ export function QuickParams({ open, onClose, mode }: Props) {
             </label>
             <div className="nf-params-label">
               <span style={{ marginBottom: 4, display: 'block' }}>{t('quickParams.guideContextLabel')}</span>
-              <div className="nf-params-row" style={{ gap: 0 }}>
+              <div className="nf-seg">
                 <button
-                  className={`nf-mode-btn ${settings.guideContextMode === 'cursor' ? 'active' : ''}`}
+                  className={settings.guideContextMode === 'cursor' ? 'active' : ''}
                   onClick={(e) => { e.preventDefault(); update({ guideContextMode: 'cursor' } as any); }}
-                  style={{ borderRadius: '4px 0 0 4px', flex: 1, textAlign: 'center', fontSize: 12 }}
                 >
                   📍 {t('quickParams.guideContextCursor')}
                 </button>
                 <button
-                  className={`nf-mode-btn ${settings.guideContextMode === 'memory' ? 'active' : ''}`}
+                  className={settings.guideContextMode === 'memory' ? 'active' : ''}
                   onClick={(e) => { e.preventDefault(); update({ guideContextMode: 'memory' } as any); }}
-                  style={{ borderRadius: '0 4px 4px 0', flex: 1, textAlign: 'center', fontSize: 12, borderLeft: 'none' }}
                 >
                   📚 {t('quickParams.guideContextMemory')}
                 </button>

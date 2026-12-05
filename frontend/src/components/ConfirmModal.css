@@ -1,38 +1,21 @@
-/* ── Overlay ── */
+/* ── Overlay ──
+ * Shared chrome (position / dim / blur / centering / fade-in) lives in index.css.
+ * Only the stacking level is component-specific. */
 .nf-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--nf-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  backdrop-filter: blur(4px);
-  animation: nf-fade-in 0.2s ease;
-}
-@keyframes nf-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  z-index: var(--nf-z-modal);
 }
 
-/* ── Modal ── */
+/* ── Modal ──
+ * Shared shell (surface / border / radius / shadow / scale-in) lives in index.css. */
 .nf-modal {
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-glass-border);
-  border-radius: 16px;
   padding: 28px 32px 24px;
   max-width: 520px;
   width: 90vw;
   max-height: 85vh;
   overflow-y: auto;
-  box-shadow: var(--nf-modal-shadow);
+  border-radius: var(--nf-radius-xl);
   color: var(--nf-text);
   font-size: 13px;
-  animation: nf-scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes nf-scale-in {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 /* ── Header ── */
@@ -49,7 +32,7 @@
 .nf-privacy-notice {
   background: var(--nf-warn-bg);
   border: 1px solid var(--nf-warn-border);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   padding: 8px 14px;
   font-size: 12px;
   color: var(--nf-accent-red);
@@ -74,7 +57,7 @@
   font-size: 13px;
 }
 .nf-info-row.nf-path {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--nf-font-mono);
   font-size: 12px;
   color: var(--nf-text-muted);
   word-break: break-all;
@@ -86,56 +69,19 @@
   padding: 8px 14px;
   background: var(--nf-info-bg);
   border: 1px solid var(--nf-info-border);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   font-size: 12px;
   color: var(--nf-accent-yellow);
 }
 
-/* ── Buttons ── */
+/* ── Buttons ──
+ * .nf-btn family (cancel / confirm / primary / danger) lives in index.css. */
 .nf-btn-row {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
 }
-.nf-btn {
-  border: none;
-  border-radius: 8px;
-  padding: 8px 20px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  transition: all 0.2s ease;
-  letter-spacing: -0.2px;
-}
-.nf-btn-cancel {
-  background: var(--nf-surface-alt);
-  color: var(--nf-text-muted);
-}
-.nf-btn-cancel:hover {
-  background: var(--nf-surface-hover);
-  color: var(--nf-text);
-}
-.nf-btn-confirm {
-  background: var(--nf-accent-green);
-  color: var(--nf-bg);
-  box-shadow: 0 2px 8px rgba(107, 217, 142, 0.25);
-}
-.nf-btn-confirm:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(107, 217, 142, 0.35);
-}
-.nf-btn-confirm:active { transform: translateY(0); }
-.nf-btn-primary {
-  background: var(--nf-accent);
-  color: white;
-  box-shadow: 0 2px 8px var(--nf-accent-glow);
-}
-.nf-btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px var(--nf-accent-glow);
-}
-.nf-btn-primary:active { transform: translateY(0); }
 
 /* ── Generating ── */
 .nf-generating { text-align: center; padding: 20px 0; }
@@ -155,8 +101,8 @@
   padding: 10px 14px;
   background: var(--nf-surface-alt);
   border: 1px solid var(--nf-border);
-  border-radius: 8px;
-  font-family: 'Noto Serif SC', Georgia, serif;
+  border-radius: var(--nf-radius-sm);
+  font-family: var(--nf-font-serif);
   font-size: 13px;
   line-height: 1.7;
   color: var(--nf-text-muted);
@@ -179,7 +125,7 @@
 .nf-error-detail {
   padding: 10px 14px;
   background: var(--nf-surface-alt);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   font-size: 12px;
   color: var(--nf-text-muted);
   word-break: break-word;
@@ -194,7 +140,7 @@
   padding: 16px;
   background: var(--nf-warn-bg);
   border: 1px solid var(--nf-warn-border);
-  border-radius: 8px;
+  border-radius: var(--nf-radius-sm);
   font-weight: 700;
   color: var(--nf-accent-red);
   line-height: 1.6;
@@ -211,7 +157,7 @@
   margin: 8px 0;
   padding: 8px 10px;
   background: var(--nf-bg);
-  border-radius: 4px;
+  border-radius: var(--nf-radius-xs);
   border-left: 3px solid var(--nf-accent);
   max-height: 150px;
   overflow-y: auto;

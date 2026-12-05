@@ -7,14 +7,42 @@
   padding: 0;
 }
 
-html, body, #root {
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC',
+/* ── Design tokens (theme-independent) ── */
+:root {
+  /* radius scale */
+  --nf-radius-xs: 6px;
+  --nf-radius-sm: 8px;
+  --nf-radius-md: 12px;
+  --nf-radius-lg: 16px;
+  --nf-radius-xl: 20px;
+  --nf-radius-full: 999px;
+  /* motion */
+  --nf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --nf-dur-fast: 0.15s;
+  --nf-dur: 0.25s;
+  --nf-dur-slow: 0.4s;
+  /* fonts */
+  --nf-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC',
     'PingFang SC', 'Microsoft YaHei', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --nf-font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'Charter', Georgia, serif;
+  --nf-font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  /* type scale */
+  --nf-fs-xs: 10px;
+  --nf-fs-sm: 11px;
+  --nf-fs-base: 12px;
+  --nf-fs-md: 13px;
+  --nf-fs-lg: 14px;
+  --nf-fs-xl: 16px;
+  /* z ladder */
+  --nf-z-hint: 900;
+  --nf-z-modal: 1000;
+  --nf-z-float: 1500;
+  --nf-z-settings: 2000;
+  --nf-z-setup: 2100;
+  --nf-z-workspace: 2600;
+  --nf-z-monitor: 2700;
+  --nf-z-toast: 3000;
+  --nf-z-top: 9999;
 }
 
 /* ── Theme: Dark ── */
@@ -28,6 +56,8 @@ html, body, #root {
   --nf-border: #252550;
   --nf-border-hover: #353570;
   --nf-text: #e0dff0;
+  --nf-text-primary: #f2f1fc;
+  --nf-text-secondary: #b6b6d6;
   --nf-text-muted: #9898b8;
   --nf-text-faint: #606080;
   --nf-text-heading: #f0e0e8;
@@ -37,7 +67,7 @@ html, body, #root {
   --nf-accent-red: #f07080;
   --nf-accent-yellow: #f0c060;
   --nf-overlay: rgba(0, 0, 0, 0.55);
-  --nf-modal-shadow: 0 0 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.03);
+  --nf-modal-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --nf-input-bg: #141428;
   --nf-glass: rgba(24, 24, 48, 0.85);
   --nf-glass-border: rgba(255, 255, 255, 0.06);
@@ -49,6 +79,26 @@ html, body, #root {
   --nf-warn-border: rgba(240, 112, 128, 0.15);
   --nf-info-bg: rgba(124, 159, 245, 0.06);
   --nf-info-border: rgba(124, 159, 245, 0.12);
+  /* elevation */
+  --nf-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --nf-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --nf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  /* colored glows (hover/active accents) */
+  --nf-glow-accent: 0 4px 16px rgba(124, 159, 245, 0.35), 0 0 0 1px rgba(124, 159, 245, 0.18);
+  --nf-glow-green: 0 4px 14px rgba(107, 217, 142, 0.35);
+  --nf-glow-red: 0 4px 14px rgba(240, 112, 128, 0.35);
+  --nf-glow-yellow: 0 4px 14px rgba(240, 192, 96, 0.3);
+  /* gradients */
+  --nf-gradient-accent: linear-gradient(135deg, #8fb0f8 0%, #6a8fee 55%, #5e82e8 100%);
+  --nf-gradient-green: linear-gradient(135deg, #7ce09c 0%, #55c97c 100%);
+  --nf-gradient-red: linear-gradient(135deg, #f28490 0%, #e05e6e 100%);
+  /* ambience */
+  --nf-bg-glow: rgba(124, 159, 245, 0.07);
+  --nf-app-bg:
+    radial-gradient(1200px 800px at 15% -10%, var(--nf-bg-glow), transparent 60%),
+    radial-gradient(1000px 700px at 110% 110%, var(--nf-bg-glow), transparent 60%),
+    var(--nf-bg-gradient);
+  --nf-selection: rgba(124, 159, 245, 0.32);
 }
 
 /* ── Theme: Light ── */
@@ -61,6 +111,8 @@ html, body, #root {
   --nf-border: #d8d8e8;
   --nf-border-hover: #c0c0d8;
   --nf-text: #383850;
+  --nf-text-primary: #22223c;
+  --nf-text-secondary: #5a5a78;
   --nf-text-muted: #686888;
   --nf-text-faint: #9898b0;
   --nf-text-heading: #b03050;
@@ -70,7 +122,7 @@ html, body, #root {
   --nf-accent-red: #d03048;
   --nf-accent-yellow: #c08020;
   --nf-overlay: rgba(0, 0, 0, 0.2);
-  --nf-modal-shadow: 0 0 60px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);
+  --nf-modal-shadow: 0 20px 60px rgba(40, 40, 80, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.04);
   --nf-input-bg: #f0f0f6;
   --nf-glass: rgba(255, 255, 255, 0.9);
   --nf-glass-border: rgba(0, 0, 0, 0.06);
@@ -82,31 +134,187 @@ html, body, #root {
   --nf-warn-border: rgba(208, 48, 72, 0.12);
   --nf-info-bg: rgba(64, 104, 224, 0.05);
   --nf-info-border: rgba(64, 104, 224, 0.1);
+  /* elevation */
+  --nf-shadow-sm: 0 1px 3px rgba(40, 40, 80, 0.1), 0 1px 2px rgba(40, 40, 80, 0.06);
+  --nf-shadow-md: 0 6px 20px rgba(40, 40, 80, 0.12), 0 2px 6px rgba(40, 40, 80, 0.08);
+  --nf-shadow-lg: 0 16px 48px rgba(40, 40, 80, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  /* colored glows (hover/active accents) */
+  --nf-glow-accent: 0 4px 16px rgba(64, 104, 224, 0.28), 0 0 0 1px rgba(64, 104, 224, 0.12);
+  --nf-glow-green: 0 4px 14px rgba(48, 160, 80, 0.28);
+  --nf-glow-red: 0 4px 14px rgba(208, 48, 72, 0.25);
+  --nf-glow-yellow: 0 4px 14px rgba(192, 128, 32, 0.22);
+  /* gradients */
+  --nf-gradient-accent: linear-gradient(135deg, #5278ea 0%, #3d5fd4 100%);
+  --nf-gradient-green: linear-gradient(135deg, #3aae62 0%, #2c9450 100%);
+  --nf-gradient-red: linear-gradient(135deg, #d84258 0%, #c02e46 100%);
+  /* ambience */
+  --nf-bg-glow: rgba(64, 104, 224, 0.06);
+  --nf-app-bg:
+    radial-gradient(1200px 800px at 15% -10%, var(--nf-bg-glow), transparent 60%),
+    radial-gradient(1000px 700px at 110% 110%, var(--nf-bg-glow), transparent 60%),
+    var(--nf-bg-gradient);
+  --nf-selection: rgba(64, 104, 224, 0.2);
 }
 
 /* ── Apply theme ── */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nf-border-hover) transparent;
+}
 body {
   background: var(--nf-bg);
   color: var(--nf-text);
+  font-family: var(--nf-font-ui);
 }
 
 /* ── Scrollbar ── */
-::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--nf-border-hover); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--nf-text-faint); }
+::-webkit-scrollbar-thumb {
+  background-color: var(--nf-border-hover);
+  border-radius: var(--nf-radius-full);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--nf-text-faint); }
 
-/* ── Focus ── */
+/* ── Selection & focus ── */
+::selection { background: var(--nf-selection); }
 :focus-visible {
   outline: 2px solid var(--nf-accent);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /* ── Base button ── */
 button {
   font-family: inherit;
   cursor: pointer;
+}
+
+/* ── Shared modal chrome ──
+ * Full-screen overlay shells + panel shells. z-index stays per-component;
+ * padding / width / layout specifics stay per-component too. */
+.nf-modal-overlay,
+.nf-settings-overlay,
+.nf-setup-overlay,
+.nf-setup-confirm-overlay,
+.nf-hist-overlay,
+.nf-draft-overlay,
+.nf-monitor-overlay,
+.nf-et-overlay,
+.nf-et-zoom-overlay,
+.nf-et-lock-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--nf-overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: nf-fade-in var(--nf-dur) ease both;
+}
+.nf-modal,
+.nf-settings,
+.nf-setup-panel,
+.nf-hist,
+.nf-draft,
+.nf-monitor,
+.nf-et,
+.nf-et-zoom,
+.nf-et-lock,
+.nf-aq,
+.nf-params {
+  background: var(--nf-surface);
+  border: 1px solid var(--nf-border);
+  border-radius: var(--nf-radius-lg);
+  box-shadow: var(--nf-shadow-lg);
+  animation: nf-scale-in var(--nf-dur) var(--nf-ease) both;
+}
+@keyframes nf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nf-scale-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ── Shared button system ── */
+.nf-btn {
+  border: 1px solid transparent;
+  border-radius: var(--nf-radius-sm);
+  padding: 8px 20px;
+  cursor: pointer;
+  font-size: var(--nf-fs-md);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  transition:
+    transform var(--nf-dur-fast) var(--nf-ease),
+    box-shadow var(--nf-dur-fast) var(--nf-ease),
+    background var(--nf-dur-fast) var(--nf-ease),
+    color var(--nf-dur-fast) var(--nf-ease),
+    opacity var(--nf-dur-fast) var(--nf-ease);
+}
+.nf-btn:hover { transform: translateY(-1px); }
+.nf-btn:active { transform: translateY(0) scale(0.98); }
+.nf-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.nf-btn-cancel {
+  background: var(--nf-surface-alt);
+  border-color: var(--nf-border);
+  color: var(--nf-text-muted);
+}
+.nf-btn-cancel:hover {
+  background: var(--nf-surface-hover);
+  color: var(--nf-text);
+  box-shadow: var(--nf-shadow-sm);
+}
+.nf-btn-confirm {
+  background: var(--nf-gradient-green);
+  color: var(--nf-bg);
+}
+.nf-btn-confirm:hover { box-shadow: var(--nf-glow-green); }
+.nf-btn-primary {
+  background: var(--nf-gradient-accent);
+  color: #fff;
+}
+.nf-btn-primary:hover { box-shadow: var(--nf-glow-accent); }
+.nf-btn-danger {
+  background: var(--nf-gradient-red);
+  color: #fff;
+}
+.nf-btn-danger:hover { box-shadow: var(--nf-glow-red); }
+
+/* ── Shared segmented control ── */
+.nf-seg {
+  display: flex;
+  border: 1px solid var(--nf-border);
+  border-radius: var(--nf-radius-sm);
+  overflow: hidden;
+  background: var(--nf-input-bg);
+}
+.nf-seg > button {
+  flex: 1;
+  padding: 5px 8px;
+  border: none;
+  background: transparent;
+  color: var(--nf-text-muted);
+  font-size: var(--nf-fs-base);
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--nf-dur-fast) var(--nf-ease),
+    color var(--nf-dur-fast) var(--nf-ease);
+}
+.nf-seg > button:hover {
+  background: var(--nf-surface-hover);
+  color: var(--nf-text);
+}
+.nf-seg > button.active {
+  background: var(--nf-gradient-accent);
+  color: #fff;
+  font-weight: 600;
 }
 
 /* ── Shared transitions ── */
