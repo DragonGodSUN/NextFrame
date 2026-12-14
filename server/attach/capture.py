@@ -3,7 +3,8 @@
 The one way that works in every editor — Word, Notepad, Typora, a browser
 form, anything — is to ask the application to copy: park a sentinel value on
 the clipboard, simulate Ctrl+C, and read back whatever replaced it. The
-original clipboard text is restored afterwards.
+original clipboard text is restored afterwards (retried briefly in case
+another app holds the clipboard open for a moment right after the copy).
 
 Only text is captured and only text is restored; clipboard images or file
 lists are lost for the duration of the round-trip.
@@ -138,6 +139,28 @@ class PyperclipBackend(CaptureBackend):
 CAPTURE_MODES = ("selection", "document", "cursor")
 
 
+# Restoring the user's clipboard can fail transiently: right after our copy,
+# another app may still hold the clipboard open and pyperclip raises
+# (PyperclipWindowsException). A few short retries put the original text back
+# instead of silently leaving our sentinel or the captured text behind.
+RESTORE_ATTEMPTS = 3
+RESTORE_RETRY_DELAY = 0.05
+
+
+def _restore_clipboard(backend: CaptureBackend, original: str) -> None:
+    """Best-effort restore of the original clipboard, with a bounded retry.
+
+    Never raises: a clipboard that stays locked must not fail the run.
+    """
+    for attempt in range(RESTORE_ATTEMPTS):
+        try:
+            backend.write(original)
+            return
+        except Exception:  # noqa: BLE001 — restoring is best-effort
+            if attempt + 1 < RESTORE_ATTEMPTS:
+                time.sleep(RESTORE_RETRY_DELAY)
+
+
 def capture_selection(
     copy_delay: float = 0.25,
     backend: CaptureBackend | None = None,
@@ -157,8 +180,9 @@ def capture_selection(
     captured as if it were context.
 
     Whenever a select-combo (Ctrl+A / Ctrl+Shift+Home) was sent and the
-    capture then failed, the selection is still folded so the user's next
-    keystroke can never replace a swath of text.
+    capture then failed, or the collapse-diff itself cannot run, the selection
+    is still folded so the user's next keystroke can never replace a swath of
+    text.
     """
     backend = backend or PyperclipBackend()
 
@@ -195,10 +219,7 @@ def capture_selection(
     except Exception:  # noqa: BLE001
         selected = ""
     finally:
-        try:
-            backend.write(original)
-        except Exception:  # noqa: BLE001 — restoring is best-effort
-            pass
+        _restore_clipboard(backend, original)
         # Failure paths skip the collapse-diff below — fold the combo's
         # selection here so a stray keystroke cannot wipe text.
         if select_combo_sent and not selected.strip():
@@ -218,10 +239,12 @@ def capture_selection(
     # undone immediately with the Left key.
     again: str | None = ""
     junk = False
+    collapsed = False
     try:
         for _ in range(2):
             backend.write("")
             backend.send_collapse_selection()
+            collapsed = True
             time.sleep(max(copy_delay, 0.3))
             backend.send_copy()
             time.sleep(min(copy_delay, 0.2))
@@ -235,11 +258,16 @@ def capture_selection(
         junk = again == selected
     except Exception:  # noqa: BLE001 — verification is best-effort
         junk = False
+        if not collapsed:
+            # The loop aborted before the fold went out (the sentinel write or
+            # the collapse itself failed): the selection may still be live, so
+            # fold it now — otherwise the next keystroke replaces it.
+            try:
+                backend.send_collapse_selection()
+            except Exception:  # noqa: BLE001
+                pass
     finally:
-        try:
-            backend.write(original)
-        except Exception:  # noqa: BLE001
-            pass
+        _restore_clipboard(backend, original)
 
     if junk:
         return None
@@ -275,10 +303,7 @@ def _plain_copy(copy_delay: float, backend: CaptureBackend) -> str | None:
     except Exception:  # noqa: BLE001
         found = ""
     finally:
-        try:
-            backend.write(original)
-        except Exception:  # noqa: BLE001 — restoring is best-effort
-            pass
+        _restore_clipboard(backend, original)
     return found if found.strip() else None
 
 

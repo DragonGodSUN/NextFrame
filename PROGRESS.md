@@ -1,23 +1,18 @@
 # 下一帧 · 开发进度
 
-**版本**: beta-0.3.15 | **更新日期**: 2026-12-05
+**版本**: beta-0.3.16 | **更新日期**: 2026-12-14
 
 ## 🤝 交接说明（新接手先看这里）
 
-### 当前状态（beta-0.3.15）
+### 当前状态（beta-0.3.16）
 
 | 项目 | 状态 |
 |------|------|
-| 版本 | `0.3.15-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / 本文档已同步） |
-| 测试 | 后端 539 例、前端 231 例，全绿；`tsc -b` 0 错误（beta-0.3.14 发版时为 539/223） |
-| 发行版 | `release/NextFrame-0.3.13-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-14（快捷面板补齐/设置面板 PATCH 化/🪝 聚焦刷新/exe 图标，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.13-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.13` 标记与 `saveTargetOn` 资源；PyInstaller 日志确认 `Copying icon to EXE`）。`release/` 已清理至只留 0.3.12 与 0.3.13 两版 |
-| 发行版 | `release/NextFrame-0.3.12-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-07（含落子无悔/小悔不是悔/告诫语全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.12-beta`、`frozen=true`、隔离 `NEXTFRAME_HOME` 干净退出；前端 dist 含 `beta-0.3.12` 标记与 `admonish`/`noRegretQuota` 资源） |
-| 发行版 | `release/NextFrame-0.3.11-beta-win64/` + 同名 zip（30.1 MB，目录 ≈60 MB），构建于 2026-11-06（含其一/其二/其三全部改动，`build:release` 全量）；已冒烟（`/api/health` 报 `0.3.11-beta`、`frozen=true`，隔离 `NEXTFRAME_HOME` 干净退出；包内 worker 已引用 `attach_context_chars` 且无 `MAX_CONTEXT_CHARS` 残留，前端 dist 含 `beta-0.3.11` 标记）。**`release/` 里还留着 0.3.9/0.3.10-beta 旧产物，发传注意别拿错** |
-| 本轮改动 | **快捷面板补齐 + 全局配置写入统一 PATCH**（详见 beta-0.3.13 节）：① 快捷面板新增预测字数滑杆（20–500，一次手势一次 PATCH）与保存目标提示行（指定项目显示项目名 / 未指定提示落废纸篓）；② 「完整设置 →」带 `attach` 锚点，设置面板滚到挂载区并闪烁 2s；③ 设置面板保存 PUT → PATCH（merge 语义，不再覆盖面板开着期间别处的改动）；④ 状态栏 attach 状态 15s 轮询改为窗口聚焦/可见时刷新（健康检查保留慢轮询）；⑤ exe 图标接入 `nextframe.spec`（Fairy ICO）。工程卫生：`release/` 清掉 0.3.0–0.3.11 旧产物（970 MB → 93 MB），`tmp/` 与 `world_settings/` 进 `.gitignore` |
-| ~~进行中~~ ✅ 已随 beta-0.3.14 发版 | **事件树模块**（三轮，详见下方专节）：编织/推演/监控台/运行记录全链路 + 手动增删 / 分支改名换色 / 节点拖拽 / 推演方向 / 推演草稿 / 草稿落草稿箱 / 节点放大 / 草稿查看跳转；**预测栏右侧停靠**（详见专节）。详见「beta-0.3.14」小节 |
-| ~~进行中~~ ✅ 已随 beta-0.3.15 发版 | **事件树画布四轮**（2026-11-29 开发）：章节卡独立成列（主轴连续不断档）+ ☰ 左侧文字导航（点击跳转、折叠章自动展开）+ 🔒 口令锁，详见专节「布局四轮」；**💄 UI 设计 token 体系翻新**（2026-12-05）：圆角/阴影/光晕/动效全站 token 化 + 弹窗基座收编 + 渐变按钮/分段控件，详见「UI 设计 token 体系翻新」专节 |
-| 发行版 | `release/NextFrame-0.3.15-beta-win64/` + 同名 zip（31 MB，目录 ≈63 MB），构建于 2026-12-05（`build:release` 全量；内容 = 🌳 事件树画布四轮 + 💄 UI 设计 token 体系翻新）；已冒烟（health 报 `0.3.15-beta`/`frozen=true`、隔离 `NEXTFRAME_HOME`（走 `NEXTFRAME_PORT=8150` 避开本机 dev 后端占用的 8001）播种与干净退出、dist 含 beta-0.3.15 标记与 `nf-seg`/`--nf-radius-xl` 资源、PyInstaller 日志确认 `Copying icon to EXE`）；详见「beta-0.3.15」小节 |
-| 发行版 | `release/NextFrame-0.3.14-beta-win64/` + 同名 zip（30.2 MB，目录 ≈60 MB），构建于 2026-11-29（`build:release` 全量；内容 = 🌳 事件树整模块 + 📐 预测栏右侧停靠 + 🔒 LLM 出站 SSL 信任链修复）；已冒烟（health 报 `0.3.14-beta`/`frozen=true`、隔离 `NEXTFRAME_HOME` 播种与干净退出、dist 含 beta-0.3.14 标记）；详见「beta-0.3.14」小节 |
+| 版本 | `0.3.16-beta`（`package.json` / `package-lock.json` 顶层与 `packages[""]` 两处 / `server/main.py` / 状态栏 / 本文档已同步） |
+| 测试 | 后端 704 例、前端 262 例，全绿；`tsc -b` 0 错误（0.3.15 发版时为 539/231） |
+| 发行版 | `release/NextFrame-0.3.16-beta-win64/`（60.2 MB）+ 同名 zip（30.2 MB），2026-12-14 全量构建 `build:release`；已冒烟（隔离 `NEXTFRAME_HOME` + `NEXTFRAME_PORT=8160`，health 报 `0.3.16-beta` / `frozen=true`，下播种 `logs`/`projects`/`.env`，真实 HTTP 下伪造 Host → 403、回环 Origin 回显、恶意外部 Origin 无 ACAO，备份 create/list/restore 全通（恢复后正文回到备份内容、安全备份存在、`../evil.zip` → 400），`/` 200，kill 后端口释放、隔离目录清理） |
+| 上一版 | `release/NextFrame-0.3.15-beta-win64/` + 同名 zip（31 MB，2026-12-05：事件树画布四轮 + UI 设计 token 翻新） |
+| 本轮改动 | **稳定与止损轮**（详见「beta-0.3.16」节）：① 本地 API 安全收紧（CORS 仅回环 Origin + Host 头校验，`NEXTFRAME_ALLOWED_HOSTS` 可显式放行非回环 Host）；② 备份加固（原子写入 + 微秒唯一名 + 列表/恢复 API + 设置面板备份列表与恢复确认，恢复前自动安全备份）；③ 挂载运行三处健壮性修复（剪贴板恢复重试、验证失败也折叠选区、取消后不再抓取/弹失败提示）；④ CI（Windows：后端 pytest + 前端 tsc/vitest）；⑤ 文档与版本号同步、新增 `ROADMAP.md` |
 
 ### 常用命令
 
@@ -47,7 +42,7 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 9. **接口契约**：`POST /api/attach/trigger`（`force=True`，显式触发）、`POST /api/attach/cancel`、`GET /api/attach/packs`、`GET /api/attach/status`（含 `enabled`/`icon`/`busy`）、`PATCH /api/config`（逐字段）、`PUT /api/config`（整份，仅设置面板用）。
 10. **发行包里的 `.bat` 必须纯 ASCII + CRLF**：cmd 按字节偏移解析批处理，UTF-8 中文会错行并吞命令。
 11. **构建前先退出正在运行的 NextFrame**：`build-release.ps1` 检测到运行中实例会直接中止。
-12. **工作区遗留**：`world_settings/`（用户设定素材）与 `tmp/`（调试截图）已进 `.gitignore`，不再挂在 git status；`release/` 目前存有 0.3.12–0.3.15 四版产物（≈245 MB），要瘦身就删更早版本、保留上一版 + 当前版。
+12. **工作区遗留**：`world_settings/`（用户设定素材）与 `tmp/`（调试截图）已进 `.gitignore`，不再挂在 git status；`release/` 目前存有 0.3.12–0.3.16 五版产物，要瘦身就删更早版本、保留上一版 + 当前版。
 13. **Fairy 图标资产是粉丝向原创**：`assets/fairy/` 下的 SVG/PNG/ICO 是按公开视觉特征重绘的，没有使用官方素材；版权归 miHoYo，仅用于非商业个人项目。渲染脚本 `render-icon.ps1`（.NET System.Drawing，无第三方依赖）+ `build-ico.py`（PNG 条目打包 ICO）可随时重新生成；应用内的「Fairy 妖精」是同一造型的 tkinter Canvas 版本（`server/attach/packs/fairy.py`），两者比例/配色需一起改。
 14. **长周期动画用 `PackContext.clock`，不要用 `phase`**：`phase` 只有 0..2π、约 2.9 秒就回绕，15 秒一圈的睫毛旋转、4 秒脉冲、4.6 秒故障调度一旦用 `phase` 会在回绕处跳帧。`clock` 是悬浮球自己用 `time.monotonic()` 累计的连续秒数（`overlay._Ball._anim_clock`），新增慢周期动画一律读它；`phase` 继续供只做快周期（≤2.9s）的老模组使用。
 15. **Tk 色键窗口没有 alpha，且本机 Tk 实测忽略 stipple**：`-stipple` / `-outlinestipple` 画出来仍是实心（`fairy-eye` 开发时在 32–256px 实机验证）。要「半透明」只能用预混合色 + `dash` 虚线（空隙才是真正的透明像素），或整帧调亮调色；不要指望 stipple。
@@ -86,8 +81,20 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
     `border-radius: '4px 0 0 4px'` 手搓分段。全屏遮罩/面板壳直接复用 index.css 的共享基座
     （10 类 overlay + 11 类 shell 选择器，新弹窗把类名加进列表即可获得 blur+scale-in），分段控件用
     `.nf-seg`，按钮用 `.nf-btn-*` 族。深浅主题只需维护变量块，组件引用 `var(--nf-*)` 自动适配。
+29. **本地 API 安全边界**：`main.py` 的 `HostValidationMiddleware`（最外层，`/api` 与静态托管都覆盖）
+    只放行回环 Host（`localhost` / `127.0.0.1` / `::1`）与 `testserver`（TestClient），伪造 Host 一律 403；
+    `CORSMiddleware` 用回环 Origin 正则（`localhost` / `127.0.0.1` / `[::1]` + 可选端口），不再有通配符。
+    刻意用 `NEXTFRAME_HOST` 监听非回环地址时，必须把浏览器访问的主机名写进 `NEXTFRAME_ALLOWED_HOSTS`
+    （逗号分隔、精确匹配、不支持通配符），否则连健康探针都会 403。回归 `test_security.py`。
+30. **备份/恢复语义**：备份名 `backup_YYYYMMDD_HHMMSS_ffffff.zip`（冲突加 `_N`），zip 先写 `.tmp_backup_*`
+    再 `os.replace`；恢复先完整校验（名称/路径穿越/保留目录/zip 完整/目标冲突）再动项目，默认先建安全备份，
+    逐文件原子覆盖；**不删除归档里没有的文件**、不碰 `_续写草稿`/`_提示记录`/`_backups`。接口契约：
+    `GET /api/backup/list?folder_path=`、`POST /api/backup/restore {folder_path, backup_name}`；回归
+    `test_backup_service.py` / `test_backup_router.py`。
 
 ### 下一步（建议优先级）
+
+> **0.3.16 稳定轮已收口**；后续路线见 [ROADMAP.md](ROADMAP.md)：0.4 核心循环打磨（「换一句」多版本 / 上下文编排器 / 分模式模型 / 提示词外置）→ 0.5 长篇一致性（事件树成为上下文记忆层）。
 
 1. ~~快捷面板补上预测字数、保存目标提示，并让「完整设置 →」定位到挂载区~~ **已完成（beta-0.3.13）**。
 2. ~~设置面板的保存仍是整份 `PUT`，可改为 PATCH，避免长时间开面板时覆盖别处改动~~ **已完成（beta-0.3.13）**。
@@ -97,6 +104,19 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 6. 计划中的 VS Code 扩展 / Tauri 桌面端；Obsidian 插件仍为暂存状态（核心逻辑已写，待适配 Plugin API）。
 7. ~~「Fairy 之眼」升级~~ **已完成（beta-0.3.8）**：真 alpha 分层窗口渲染上线，默认 `auto` 生效；升级准备区 `fairy-eye-upgrade/` 保留（NEXT-ROUND.md 有完整记录与验证指引）。
 8. ~~事件树打磨：节点手动增删 / 分支重命名换色 / 节点拖拽 / 推演方向 / 推演草稿~~ **已完成（2026-11-29，见专节二轮）**；余下：推演上下文纳入章节原文（质量-成本权衡待观察）、拖拽位置持久化（当前为面板会话态）。
+
+### beta-0.3.16：稳定与止损（2026-12-14）
+
+| 项 | 说明 |
+|----|------|
+| 🔐 安全收紧 | `server/main.py`：CORS 从 `allow_origins=["*"]` 改为回环 Origin 正则（`https?://(localhost|127.0.0.1|[::1])(:port)?`，不回声 `*`、不带 credentials）；新增纯 ASGI `HostValidationMiddleware`（最外层，先于 CORS/路由/`_note_web_prediction`）：只接受唯一回环 Host 与 `testserver`，缺失/重复/伪造 Host → 403 JSON；`NEXTFRAME_ALLOWED_HOSTS` 显式放行额外主机（精确匹配、不支持通配符）。防任意网页跨源读取本地 API 与 DNS rebinding。**残余**：跨站简单 POST（如 `/api/shutdown`）未做 Origin/令牌级 CSRF 防护，属后续项 |
+| 🛡 备份后端 | `backup_service.py` 重写：`create_backup` 改为临时文件 + `os.replace` 原子写、微秒级唯一命名、保留数逻辑不误删刚建的备份；新增 `list_backups`（仅 `_backups` 下普通 `backup_*.zip`，新→旧）与 `restore_backup`（先校验名称/zip 完整/成员路径/保留目录/符号链接/目标冲突，全部通过才建安全备份并逐文件原子覆盖；不删归档外文件、不碰 `_续写草稿`/`_提示记录`/`_backups`）。`backup_router.py` 新增 `GET /api/backup/list`、`POST /api/backup/restore`；`ValueError→400`、`FileNotFoundError→404`。安全备份默认开启，返回 `safety_backup` |
+| ♻️ 备份前端 | `frontend/src/api/backup.ts`（新）：typed list/restore/create + `BackupApiError`（network/http/malformed，提取 FastAPI detail）；设置面板备份区新增列表（时间/大小/名称、新→旧）、刷新、加载/空/无项目/错误态、逐项恢复（模态确认 + 遮罩/取消安全关闭，不连带关设置面板）、成功 toast 显示恢复文件数与安全备份名（无则省略）、立即备份后刷新列表；i18n 中英各 29 个 `backup*` 键；样式复用 `--nf-*` token |
+| 🪝 挂载运行健壮性 | `attach/capture.py`：剪贴板原文恢复改为有界重试（3×50ms，绝不抛）；collapse-diff 验证在折叠键发出前异常退出时补发折叠，避免 Ctrl+A/Ctrl+Shift+Home 的选区遗留被下一次按键覆盖。`attach/worker.py`：预抓取暂停与抓取期间收到取消立即返回（不再发抓取键、不再弹「未检测到选中文本」）。**未改**：流式读超时 `timeout=None` 下服务商挂起时取消无法及时观测（需动 `llm_client`，留后续）；抓取失败 vs 剪贴板失败仍共用一条提示（API 契约不破） |
+| ⚙️ CI | 新增 `.github/workflows/ci.yml`：push/PR 触发，windows-latest 两个并行 job（Python 3.12：pip install `requirements-dev.txt` + `pytest -q`；Node 22：`shared` npm ci/build → `frontend` npm ci → `tsc -b` → `vitest run`），带 pip/npm 缓存与 concurrency 取消。注意 lockfile 的 resolved 指向 npmmirror（runner 需可达） |
+| 📚 文档 | 新增 `ROADMAP.md`（0.3.16–0.6 路线）；`DESIGN.md` 顶部加状态说明（早期快照，部分已落地/过时）；`README.md` 补备份列表/恢复、API 端点、安全边界与 `NEXTFRAME_ALLOWED_HOSTS`；`.env.example` 补 `NEXTFRAME_HOST` / `NEXTFRAME_ALLOWED_HOSTS` 注释；修正过时统计 |
+| 测试 | 后端 539 → **704**（+75 `test_security.py`、+82 `test_backup_service.py`/`test_backup_router.py`、+8 挂载测试）；前端 231 → **262**（+31 `backup.test.ts`，含备份 API 与设置面板 UI 流程）；`tsc -b` 0 错误；本机全量 `pytest -q` 704 passed、`vitest run` 17 文件 262 passed |
+| 发行 | `release/NextFrame-0.3.16-beta-win64/`（60.2 MB）+ 同名 zip（30.2 MB），2026-12-14 由 `npm run build:release` 全量构建（PyInstaller 日志确认 `Copying icon to EXE`）。冒烟：隔离 `NEXTFRAME_HOME` + `NEXTFRAME_PORT=8160` 启动 exe → `/api/health` 报 `0.3.16-beta`/`frozen=true`/根目录正确；伪造 `Host: evil.example` → 403；`Origin: http://localhost:5173` 回显 ACAO、`https://evil.example` 无 ACAO；示例项目 `POST /api/backup/create` → `GET /api/backup/list` → 改动章节 → `POST /api/backup/restore`（默认安全备份）→ 正文逐字节回到备份内容、安全备份文件存在、`backup_name=../evil.zip` → 400；`GET /` 200 且 dist 含新资源；taskkill 后端口释放、隔离目录删除干净 |
 
 ### 事件树模块（🌳 事件线主轴 + 虚构分支推演）（2026-11-28 首轮 · 11-29 二/三轮随 beta-0.3.14 发版 · 四轮随 beta-0.3.15 发版）
 
@@ -956,13 +976,13 @@ npm run build:release:fast  # 只改了后端时跳过前端重建
 
 | 指标 | 数值 |
 |------|------|
-| 后端 Python 文件 | 66 个（含 18 个测试文件与 runtime.py） |
-| 前端 TypeScript/CSS 文件 | 48 个 TS/TSX + 16 个 CSS |
+| 后端 Python 文件 | 85 个（含 27 个测试文件与 runtime.py） |
+| 前端 TypeScript/CSS 文件 | 66 个 TS/TSX + 18 个 CSS |
 | 共享类型文件 | 3 个 |
-| 总源文件 | 130+ 个 |
-| API 端点 | 44 个 |
-| 前端组件 | 17 个（另含 10 个单测文件） |
-| 自定义 Hook | 8 个 |
-| 测试用例 | 580 个（后端 419 / 前端 161） |
-| 免安装发行版 | ≈46 MB（zip 约 23 MB） |
+| 总源文件 | 150+ 个 |
+| API 端点 | 63 个 |
+| 前端组件 | 21 个（另含 7 个组件单测文件；前端测试文件共 17 个） |
+| 自定义 Hook | 10 个 |
+| 测试用例 | 966 个（后端 704 / 前端 262） |
+| 免安装发行版 | 见「当前状态」发行版行（0.3.16） |
 | 编辑模式 | 4 个（💡提示 / 📚全文输入 / 🧭指导 / 📄草稿） |

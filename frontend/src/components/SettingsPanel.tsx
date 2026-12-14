@@ -1,9 +1,18 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApp, useDispatch, DEFAULT_SETTINGS, type AppSettings } from '../context/AppContext';
 import { getClient, resetClient } from '../api/client';
 import { BALL_MAX_SIZE, BALL_MIN_SIZE, BALL_SIZE_STEP, clampBallSize } from '../api/ballSize';
 import { comboFromKeydown } from '../api/hotkey';
+import {
+  BackupApiError,
+  createBackup,
+  formatBackupSize,
+  formatBackupTime,
+  listBackups,
+  restoreBackup,
+  type BackupEntry,
+} from '../api/backup';
 import {
   saveGlobalConfig,
   saveProjectConfig,
@@ -113,6 +122,14 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
   const [attachConfirmOpen, setAttachConfirmOpen] = useState(false);
   // 关闭「落子无悔」需确认（与编辑器工具条同一条规则，防止绕过摩擦）。
   const [noRegretConfirmOpen, setNoRegretConfirmOpen] = useState(false);
+  // 备份历史（面板打开时读取项目 _backups 目录，供恢复）
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupsLoading, setBackupsLoading] = useState(false);
+  const [backupsError, setBackupsError] = useState<string | null>(null);
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [restoringName, setRestoringName] = useState<string | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
+  const backupLoadSeq = useRef(0);
 
   // Load LLM config from backend when panel opens
   useEffect(() => {
@@ -192,6 +209,64 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
     }, 60); // 等面板完成首帧布局再滚，否则目标位置还没算出来
     return () => window.clearTimeout(timer);
   }, [open, focusSection]);
+
+  // 把 BackupApiError 映射成可展示的文案：后端 detail 直接展示（HTTP 错误），
+  // 网络失败/畸形响应则用本地化兜底，避免把英文技术文案漏给用户。
+  const describeBackupError = useCallback(
+    (err: unknown): string => {
+      if (err instanceof BackupApiError) {
+        if (err.kind === 'http') {
+          return err.detail ?? t('settings.backupHttpError', { status: err.status });
+        }
+        if (err.kind === 'malformed') return t('settings.backupBadResponse');
+      }
+      return t('toast.backendFailed');
+    },
+    [t],
+  );
+
+  // 读取当前项目（settings.folderPath）的备份列表；过期请求用序号丢弃，避免
+  // 面板关闭或路径切换后旧响应覆盖新状态。
+  const loadBackups = useCallback(async () => {
+    const seq = ++backupLoadSeq.current;
+    const folderPath = settings.folderPath;
+    if (!folderPath) {
+      setBackups([]);
+      setBackupsError(null);
+      setBackupsLoading(false);
+      return;
+    }
+    setBackupsLoading(true);
+    setBackupsError(null);
+    try {
+      const result = await listBackups(settings.backendUrl, folderPath);
+      if (seq !== backupLoadSeq.current) return;
+      setBackups(result.backups);
+    } catch (err) {
+      if (seq !== backupLoadSeq.current) return;
+      setBackups([]);
+      setBackupsError(describeBackupError(err));
+    } finally {
+      if (seq === backupLoadSeq.current) setBackupsLoading(false);
+    }
+  }, [settings.backendUrl, settings.folderPath, describeBackupError]);
+
+  // 面板打开且有项目路径时自动加载；关闭时作废在途请求并清掉待确认的恢复目标，
+  // 免得下次打开还弹着上次的确认框。
+  useEffect(() => {
+    if (!open) {
+      backupLoadSeq.current += 1;
+      setBackups([]);
+      setBackupsError(null);
+      setBackupsLoading(false);
+      setRestoreTarget(null);
+      return;
+    }
+    void loadBackups();
+    return () => {
+      backupLoadSeq.current += 1;
+    };
+  }, [open, loadBackups]);
 
   if (!open) return null;
 
@@ -335,6 +410,55 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
   const showToast = (message: string, ms = 5000) => {
     dispatch({ type: 'SET_TOAST', payload: message });
     setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), ms);
+  };
+
+  // i18n-key 形式的 toast：可带插值，Toast 渲染时按当前语言翻译。
+  const showToastKey = (
+    key: string,
+    values?: Record<string, string | number>,
+    ms = 5000,
+  ) => {
+    dispatch({ type: 'SET_TOAST', payload: { key, values } });
+    setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), ms);
+  };
+
+  const handleCreateBackup = async () => {
+    if (!settings.folderPath || creatingBackup || restoringName !== null) return;
+    setCreatingBackup(true);
+    try {
+      await createBackup(settings.backendUrl, settings.folderPath, local.backupCount);
+      showToastKey('settings.backupDone', undefined, 3000);
+      await loadBackups();
+    } catch (err) {
+      showToastKey('settings.backupCreateFailed', { error: describeBackupError(err) }, 6000);
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
+  const handleRestoreConfirm = async () => {
+    const target = restoreTarget;
+    if (!target || !settings.folderPath || restoringName !== null) return;
+    setRestoringName(target.name);
+    try {
+      const result = await restoreBackup(settings.backendUrl, settings.folderPath, target.name);
+      setRestoreTarget(null);
+      if (result.safety_backup) {
+        showToastKey(
+          'settings.backupRestoredSafety',
+          { count: result.restored, safety: result.safety_backup },
+          7000,
+        );
+      } else {
+        showToastKey('settings.backupRestored', { count: result.restored }, 6000);
+      }
+      await loadBackups();
+    } catch (err) {
+      setRestoreTarget(null);
+      showToastKey('settings.backupRestoreFailed', { error: describeBackupError(err) }, 7000);
+    } finally {
+      setRestoringName(null);
+    }
   };
 
   const handleAttachTest = async () => {
@@ -1169,22 +1293,66 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
                   onChange={(e) => update({ backupCount: Number(e.target.value) || 10 })}
                   min={1} max={100} style={{ marginTop: 2, width: 80 }} />
               </label>
-              <button className="nf-btn nf-btn-primary" style={{ marginTop: 6 }}
-                onClick={async () => {
-                  if (!settings.folderPath) return;
-                  try {
-                    await fetch(`${settings.backendUrl}/api/backup/create`, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ folder_path: settings.folderPath, keep_count: local.backupCount }),
-                    });
-                    dispatch({ type: 'SET_TOAST', payload: { key: 'settings.backupDone' } });
-                  } catch {
-                    dispatch({ type: 'SET_TOAST', payload: { key: 'hintCard.error' } });
-                  }
-                  setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2000);
-                }}
-              >{t('settings.backupNow')}</button>
+              {/* Backup history: newest first, restore requires confirmation. */}
+              <div className="nf-backup-head">
+                <span className="nf-backup-list-title">{t('settings.backupListTitle')}</span>
+                <button
+                  type="button"
+                  className="nf-btn nf-btn-cancel nf-backup-refresh"
+                  onClick={() => void loadBackups()}
+                  disabled={!settings.folderPath || backupsLoading || restoringName !== null}
+                  title={t('settings.backupRefreshTitle')}
+                >
+                  {backupsLoading
+                    ? `⏳ ${t('settings.backupRefreshing')}`
+                    : `🔄 ${t('settings.backupRefresh')}`}
+                </button>
+              </div>
+              {!settings.folderPath ? (
+                <span className="nf-backup-empty">{t('settings.backupNoFolder')}</span>
+              ) : backupsLoading && backups.length === 0 ? (
+                <span className="nf-backup-empty" role="status">{t('settings.backupLoading')}</span>
+              ) : backupsError ? (
+                <span className="nf-backup-error" role="alert">
+                  ⚠️ {t('settings.backupLoadFailed', { error: backupsError })}
+                </span>
+              ) : backups.length === 0 ? (
+                <span className="nf-backup-empty">{t('settings.backupEmpty')}</span>
+              ) : (
+                <ul className="nf-backup-list" aria-label={t('settings.backupListTitle')}>
+                  {backups.map((backup) => (
+                    <li key={backup.name} className="nf-backup-item">
+                      <span className="nf-backup-time" title={backup.created}>
+                        {formatBackupTime(backup.created)}
+                      </span>
+                      <span className="nf-backup-size">{formatBackupSize(backup.size_bytes)}</span>
+                      <span className="nf-backup-name" title={backup.name}>{backup.name}</span>
+                      <button
+                        type="button"
+                        className="nf-btn nf-btn-cancel nf-backup-restore"
+                        disabled={restoringName !== null || creatingBackup}
+                        title={t('settings.backupRestoreItemTitle', { name: backup.name })}
+                        onClick={() => setRestoreTarget(backup)}
+                      >
+                        {restoringName === backup.name
+                          ? `⏳ ${t('settings.backupRestoring')}`
+                          : t('settings.backupRestore')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="nf-backup-actions">
+                <button
+                  type="button"
+                  className="nf-btn nf-btn-primary"
+                  onClick={() => void handleCreateBackup()}
+                  disabled={!settings.folderPath || creatingBackup || restoringName !== null}
+                  title={settings.folderPath ? t('settings.backupNow') : t('settings.backupNeedFolder')}
+                >
+                  {creatingBackup ? `⏳ ${t('settings.backupCreating')}` : t('settings.backupNow')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1217,6 +1385,60 @@ export function SettingsPanel({ open, onClose, focusSection = null }: Props) {
                 onClick={() => { updateAttach({ attach_enabled: true }); setAttachConfirmOpen(false); }}
               >
                 ✅ {t('settings.attachEnableConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {restoreTarget && (
+        <div
+          className="nf-modal-overlay"
+          onClick={(e) => {
+            // 别让点击遮罩冒泡到设置面板的 onClose，把整个面板一起关掉。
+            e.stopPropagation();
+            if (restoringName === null) setRestoreTarget(null);
+          }}
+        >
+          <div
+            className="nf-modal"
+            style={{ maxWidth: 440 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('settings.backupRestoreTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="nf-modal-header">
+              <span className="nf-modal-icon">♻️</span>
+              <span className="nf-modal-title">{t('settings.backupRestoreTitle')}</span>
+            </div>
+            <div className="nf-setting-warning" style={{ marginTop: 0 }}>
+              ⚠️ {t('settings.backupRestoreWarning')}
+            </div>
+            <span className="nf-setting-desc" style={{ display: 'block', marginTop: 10, lineHeight: 1.6 }}>
+              {t('settings.backupRestoreTarget', { name: restoreTarget.name })}
+            </span>
+            <span className="nf-setting-desc" style={{ display: 'block', marginTop: 6, lineHeight: 1.6 }}>
+              ♻️ {t('settings.backupRestoreSafetyNote')}
+            </span>
+            <div className="nf-btn-row" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="nf-btn nf-btn-cancel"
+                onClick={() => setRestoreTarget(null)}
+                disabled={restoringName !== null}
+              >
+                {t('confirmModal.cancel')}
+              </button>
+              <button
+                type="button"
+                className="nf-btn nf-btn-confirm"
+                onClick={() => void handleRestoreConfirm()}
+                disabled={restoringName !== null}
+              >
+                {restoringName !== null
+                  ? `⏳ ${t('settings.backupRestoring')}`
+                  : `♻️ ${t('settings.backupRestoreConfirm')}`}
               </button>
             </div>
           </div>

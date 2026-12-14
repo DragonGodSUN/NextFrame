@@ -453,8 +453,16 @@ def _pipeline(cfg: ConfigData, context: str | None, force: bool = False) -> None
 
     # ── 2. Context: explicit, or captured from the foreground selection ──
     if context is None:
+        # A cancel can land during the pre-capture pause (ball click, feature
+        # turned off): never send capture keystrokes for a cancelled run.
+        if _state.cancel.is_set():
+            return
         mode = cfg.attach_context if cfg.attach_context in CAPTURE_MODES else "selection"
         context, effective = capture_for_mode(copy_delay=cfg.attach_copy_delay, mode=mode)
+        # Dismissed while the clipboard round-trip was running: a cancelled
+        # capture shows neither a failure notice nor a card.
+        if _state.cancel.is_set():
+            return
         if context is not None:
             # Obsidian puts the NOTE NAME on the clipboard for a no-selection
             # Ctrl+C — and that name is the first segment of the window

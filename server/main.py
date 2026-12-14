@@ -5,6 +5,7 @@ the prebuilt frontend on the same origin as the API, so one process and one port
 is the whole application. Run ``python main.py`` to start it directly.
 """
 
+import ipaddress
 import logging
 import os
 import sys
@@ -16,7 +17,10 @@ import runtime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 # Build the writable layout, then seed .env from the bundled .env.example, so a
 # first run has an editable config file on disk before anything reads it.
@@ -55,7 +59,133 @@ from routers.event_tree_router import router as event_tree_router
 
 import attach
 
-VERSION = "0.3.15-beta"
+VERSION = "0.3.16-beta"
+
+# ── Security: loopback-only CORS and Host validation ────────────────────────
+# Binding to 127.0.0.1 keeps other machines out, not other pages in the user's
+# browser. Two gates close that gap:
+#
+# * CORS — only loopback origins may read responses. The packaged UI is
+#   same-origin (no Origin header at all); the dev frontend runs at
+#   http://localhost:5173 or http://127.0.0.1:5173. No wildcard, no credentials.
+# * Host — only loopback Host names are served. A DNS-rebinding page can make
+#   evil.example resolve to 127.0.0.1, but the browser still sends
+#   "Host: evil.example", which is rejected before any route or side effect.
+
+# Anchored and matched in full by Starlette, so lookalikes such as
+# http://localhost.evil.example or http://127.0.0.1:5173/ are not accepted.
+_CORS_ORIGIN_REGEX = r"(?i)^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$"
+
+_LOOPBACK_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+# Starlette's TestClient sends "Host: testserver" unless overridden; keeping it
+# whitelisted lets the existing test suite (and any future TestClient test)
+# exercise the app without disabling the check.
+_DEFAULT_ALLOWED_HOSTNAMES = _LOOPBACK_HOSTNAMES | frozenset({"testserver"})
+# Comma-separated extra hostnames for deliberate non-loopback overrides, e.g.
+# NEXTFRAME_HOST=0.0.0.0 plus NEXTFRAME_ALLOWED_HOSTS=192.168.1.20,my-pc.local.
+_ALLOWED_HOSTS_ENV = "NEXTFRAME_ALLOWED_HOSTS"
+
+
+def _is_ipv6_literal(value: str) -> bool:
+    try:
+        return isinstance(ipaddress.ip_address(value), ipaddress.IPv6Address)
+    except ValueError:
+        return False
+
+
+def _split_host(value: str | None) -> tuple[str, str | None] | None:
+    """Split a Host header (or allowlist entry) into ``(hostname, port)``.
+
+    Returns ``None`` for malformed values. Handles ``host``, ``host:port``,
+    bracketed IPv6 (``[::1]``, ``[::1]:8001``) and bare IPv6 literals. The
+    hostname is lower-cased so matching is case-insensitive; a port, when
+    present, must be numeric and within 1–65535.
+    """
+    if value is None:
+        return None
+    raw = value.strip().lower()
+    if not raw or any(ch.isspace() for ch in raw):
+        return None
+
+    port: str | None = None
+    if raw.startswith("["):
+        end = raw.find("]")
+        if end < 0:
+            return None
+        hostname = raw[1:end]
+        rest = raw[end + 1 :]
+        if rest:
+            if not rest.startswith(":"):
+                return None
+            port = rest[1:]
+        if not _is_ipv6_literal(hostname):
+            return None
+    elif raw.count(":") == 0:
+        hostname = raw
+    elif raw.count(":") == 1:
+        hostname, port = raw.split(":", 1)
+        if not hostname:
+            return None
+    elif _is_ipv6_literal(raw):  # lenient: bare "::1" without brackets
+        hostname = raw
+    else:
+        return None
+
+    if port is not None:
+        if not (port.isascii() and port.isdigit() and 1 <= int(port) <= 65535):
+            return None
+    return hostname, port
+
+
+def _allowed_hostnames() -> set[str]:
+    """Hostnames accepted in the Host header, read fresh on every request.
+
+    Loopback plus ``testserver`` are always allowed. Extra entries come from
+    ``NEXTFRAME_ALLOWED_HOSTS``; ports in those entries are ignored when
+    matching, since loopback hosts accept any port and the allowlist is
+    host-scoped. Wildcards are not supported and are ignored.
+    """
+    allowed = set(_DEFAULT_ALLOWED_HOSTNAMES)
+    for entry in os.environ.get(_ALLOWED_HOSTS_ENV, "").split(","):
+        parsed = _split_host(entry)
+        if parsed is None or "*" in parsed[0]:
+            continue
+        allowed.add(parsed[0])
+    return allowed
+
+
+def _is_allowed_host(host_header: str | None) -> bool:
+    parsed = _split_host(host_header)
+    return parsed is not None and parsed[0] in _allowed_hostnames()
+
+
+class HostValidationMiddleware:
+    """Reject requests whose Host header is not loopback with a fast 403 JSON.
+
+    A pure ASGI middleware: rejection happens before routing, body parsing or
+    any other middleware side effect, and successful requests are passed
+    through untouched (important for SSE streaming). Non-HTTP scopes (lifespan)
+    pass through; the app exposes no WebSocket routes.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            # Exactly one Host header is valid; a missing or duplicated Host is
+            # malformed, and duplicates are ambiguous if a proxy picks a
+            # different occurrence than we do.
+            hosts = Headers(scope=scope).getlist("host")
+            if len(hosts) != 1 or not _is_allowed_host(hosts[0]):
+                response = JSONResponse(
+                    {"detail": "Invalid Host header"},
+                    status_code=403,
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
 
 app = FastAPI(
     title="NextFrame API",
@@ -63,10 +193,11 @@ app = FastAPI(
     version=VERSION,
 )
 
-# Allow all local origins — this service binds to 127.0.0.1 only
+# Loopback-only CORS. allow_credentials stays False and no wildcard is used, so
+# an arbitrary web page cannot read responses from the local API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=_CORS_ORIGIN_REGEX,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -133,6 +264,12 @@ async def _note_web_prediction(request, call_next):
 
     response.body_iterator = _tracked_body()
     return response
+
+
+# Registered last so it is the outermost user middleware: a forged Host is
+# rejected before _note_web_prediction (or CORS) runs, and the same check
+# covers /api/* and the static frontend mount alike.
+app.add_middleware(HostValidationMiddleware)
 
 
 @app.on_event("startup")

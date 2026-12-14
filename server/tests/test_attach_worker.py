@@ -925,6 +925,42 @@ class TestCancel:
         assert captured["calls"] == 0
         assert overlay.events == []
 
+    def test_cancel_during_the_pre_capture_pause_skips_the_capture(
+        self, overlay, llm, captured, cfg, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A cancel landing between the initial check and the capture (ball
+        click / feature turned off) must not send capture keystrokes."""
+
+        def cancel_then_stand_aside() -> bool:
+            worker._state.cancel.set()
+            return False
+
+        monkeypatch.setattr(worker, "should_yield", cancel_then_stand_aside)
+
+        worker._pipeline(cfg, None)
+
+        assert captured["calls"] == 0
+        assert overlay.events == []
+
+    def test_cancel_during_capture_suppresses_the_failure_notice(
+        self, overlay, llm, cfg, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The ball click that stops a busy run can land while the clipboard
+        round-trip is running. If the capture then comes back empty, the
+        cancelled run must not pop a "nothing selected" notice."""
+
+        def cancel_during_capture(copy_delay=0.25, backend=None, mode="selection"):
+            worker._state.cancel.set()
+            return None, mode
+
+        monkeypatch.setattr(worker, "capture_for_mode", cancel_during_capture)
+
+        worker._pipeline(cfg, None)
+
+        assert overlay.events == []
+        assert llm.calls == []
+        assert worker._state.cancel.is_set() is True
+
     def test_cancel_mid_stream_stops_reading_and_persists_nothing(
         self, overlay, llm, captured, cfg, monkeypatch: pytest.MonkeyPatch
     ) -> None:

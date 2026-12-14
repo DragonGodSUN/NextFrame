@@ -100,12 +100,12 @@ npm run build:release:fast
 
 ```
 release/
-├── NextFrame-0.3.13-beta-win64/
+├── NextFrame-0.3.16-beta-win64/
 │   ├── NextFrame.exe      ← 双击这个（无窗口，Fairy 图标）
 │   ├── 控制台启动.bat      ← 带 cmd 窗口启动，关窗口即退出
 │   ├── _internal/         内置 Python 运行时 + 依赖 + 预构建界面
 │   └── 使用说明.txt
-└── NextFrame-0.3.13-beta-win64.zip     约 30 MB（0.3.8 起含 Pillow）
+└── NextFrame-0.3.16-beta-win64.zip     约 31 MB（0.3.8 起含 Pillow）
 ```
 
 构建需要 Node 与 Python venv（**仅构建时**）；产物运行时两者都不需要。
@@ -124,6 +124,7 @@ release/
 | 控制台模式 | `控制台启动.bat` 或 `NextFrame.exe --console`，日志实时可见 |
 | 日志 | 无控制台窗口时输出写入 `logs/nextframe.log` |
 | 端口 / 数据目录 | 环境变量 `NEXTFRAME_PORT`、`NEXTFRAME_HOME` 可覆盖 |
+| 安全边界 | 默认只监听 `127.0.0.1`；API 只接受回环 `Host` 与回环 `Origin`（防网页跨源读取 / DNS rebinding）。若刻意用 `NEXTFRAME_HOST` 监听非回环地址，需用 `NEXTFRAME_ALLOWED_HOSTS` 显式列出浏览器访问的主机名（逗号分隔，不支持通配符） |
 
 ### 实现要点
 
@@ -220,7 +221,7 @@ release/
 │           │  │                         [关闭]   │    │
 │           │  └──────────────────────────────────┘    │
 ├───────────┴──────────────────────────────────────────┤
-│ 🟢 后端已连接        ⏳  🔄  ☀️  ⚙️  beta-0.3.13           │  ← 状态栏 28px
+│ 🟢 后端已连接        ⏳  🔄  ☀️  ⚙️  beta-0.3.16           │  ← 状态栏 28px
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -312,6 +313,7 @@ release/
 - [x] 配置随项目持久化
 - [x] 默认亮色主题（持久化）
 - [x] 草稿箱可直接打开系统文件夹
+- [x] 自动 / 手动项目备份（zip，可在设置面板查看备份列表并一键恢复；恢复前自动再存一份安全备份）
 
 ### LLM
 
@@ -330,6 +332,7 @@ release/
 - [x] 后端重启（🔄 按钮）
 - [x] 错误边界（不白屏）
 - [x] 健康检查 + 状态指示灯
+- [x] 本地 API 收紧：CORS 仅允许回环来源 + Host 头校验（防网页跨源读取与 DNS rebinding）
 
 ---
 
@@ -381,6 +384,9 @@ release/
 | | DELETE | `/api/hints/clear` | 清空提示记录 |
 | 项目 | POST | `/api/projects/create` | 新建项目文件夹 |
 | | GET | `/api/projects/default-path` | 获取默认存放路径 |
+| 备份 | POST | `/api/backup/create` | 立即创建项目 zip 备份 |
+| | GET | `/api/backup/list` | 列出项目备份（新→旧） |
+| | POST | `/api/backup/restore` | 恢复指定备份（恢复前自动建安全备份） |
 | 工具 | POST | `/api/llm/test` | LLM 连通性检测 |
 | | POST | `/api/system/open-folder` | 系统资源管理器打开文件夹 |
 | 挂载 | GET | `/api/attach/status` | 挂载运行监听状态 |
@@ -418,18 +424,18 @@ NextFrame/
 │   ├── restart.py              开发态后端重启辅助脚本
 │   ├── requirements.txt        pip 依赖
 │   ├── models/                 Pydantic 数据模型 (4)
-│   ├── routers/                API 路由 (14)
-│   ├── services/               业务逻辑 (11)
-│   └── tests/                  pytest 用例 (12 文件 / 188 例)
+│   ├── routers/                API 路由 (16)
+│   ├── services/               业务逻辑 (16)
+│   └── tests/                  pytest 用例 (27 个 test_*.py / 704 例)
 │
 ├── frontend/                   React 前端 (TypeScript)
 │   └── src/
 │       ├── main.tsx            入口 & ErrorBoundary & ThemeSync
-│       ├── App.tsx             主应用 (布局编排，219 行)
+│       ├── App.tsx             主应用 (布局编排，约 320 行)
 │       ├── api/                客户端 & 存储 & 后端地址解析
-│       ├── components/         UI 组件 (16)
+│       ├── components/         UI 组件 (21)
 │       ├── context/            全局状态 (useReducer)
-│       └── hooks/              自定义 Hook (8)
+│       └── hooks/              自定义 Hook (10)
 │
 ├── shared/                     共享层 (TypeScript)
 │   └── src/
@@ -448,18 +454,22 @@ NextFrame/
 ├── assets/fairy-eye/           Fairy 之眼模组的真实渲染预览 + 复刻说明（Apache-2.0 参考）
 │
 ├── projects/                   默认项目存放目录
+├── .github/workflows/ci.yml    CI：Windows 上后端 pytest + 前端 tsc/vitest
 ├── build-release.ps1           构建免安装发行版
 ├── build-release.bat           同上（可双击）
 ├── start-all.bat               一键启动开发环境 (Windows)
 ├── start-all.ps1               一键启动开发环境 (PowerShell)
 ├── package.json                根级 npm scripts
 ├── README.md                   项目展示
+├── ROADMAP.md                  路线图（0.4 核心循环 → 0.5 长篇一致性 → 0.6 分发）
 └── PROGRESS.md                 开发进度
 ```
 
 ---
 
 ## 未来计划
+
+后续路线见 [ROADMAP.md](ROADMAP.md)：0.4 核心循环打磨（「换一句」多版本 / 上下文编排器 / 分模式模型 / 提示词外置）→ 0.5 长篇一致性 → 0.6 分发与生态。
 
 | 平台 | 状态 | 说明 |
 |------|:--:|------|
@@ -474,10 +484,10 @@ NextFrame/
 
 | 指标 | 数值 |
 |------|------|
-| API 端点 | 44 |
-| 前端组件 | 17 |
-| 自定义 Hook | 8 |
-| 测试用例 | 580（后端 419 / 前端 161） |
-| 发行版体积 | ≈ 46 MB（zip 约 23 MB，tkinter 随包） |
+| API 端点 | 63 |
+| 前端组件 | 21 |
+| 自定义 Hook | 10 |
+| 测试用例 | 966（后端 704 / 前端 262） |
+| 发行版体积 | 发行目录 ≈ 60 MB（zip 约 30 MB，tkinter 随包） |
 | 支持的操作系统 | Windows / macOS / Linux（免安装发行版目前仅 Windows） |
 | LLM 兼容 | OpenAI / DeepSeek V4 / Ollama / Groq 等 |

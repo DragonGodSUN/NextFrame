@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same branch / pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Python 3.12)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            server/requirements.txt
+            server/requirements-dev.txt
+
+      # requirements-dev.txt does `-r requirements.txt` (relative), so both
+      # installs must run with server/ as the working directory.
+      - name: Install backend dependencies
+        working-directory: server
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run backend tests
+        working-directory: server
+        run: python -m pytest -q
+
+  frontend:
+    name: Frontend (Node 22)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Vite 8 requires Node ^20.19 || >=22.12, jsdom 29 requires
+      # >=22.13, and vitest 4 supports ^20 || ^22 || >=24. Node 22 LTS
+      # satisfies all of them.
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            shared/package-lock.json
+            frontend/package-lock.json
+
+      # frontend imports "@nextframe/shared" from file:../shared, whose
+      # package entry points at dist/ (gitignored), so build it first.
+      - name: Install shared dependencies
+        working-directory: shared
+        run: npm ci
+
+      - name: Build shared package
+        working-directory: shared
+        run: npm run build
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npx tsc -b
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npx vitest run

@@ -19,6 +19,11 @@ class FakeBackend(CaptureBackend):
     while ``copied`` keeps describing the bare probe copy. Line-copy apps
     (Obsidian) use ``copied`` for the line at the caret and
     ``copied_when_selected`` for the doc-start selection.
+
+    ``restore_failures`` simulates a clipboard another app keeps locked for a
+    moment: the first N attempts to write the original text back (after a
+    copy) raise, then the restore succeeds. ``collapse_failures`` makes the
+    first N collapse keystrokes raise.
     """
 
     def __init__(
@@ -32,6 +37,8 @@ class FakeBackend(CaptureBackend):
         read_script: list[str] | None = None,
         after_collapse: str = "",
         copied_when_selected: str | None = None,
+        restore_failures: int = 0,
+        collapse_failures: int = 0,
     ) -> None:
         self.original = original
         self.copied = copied
@@ -42,6 +49,8 @@ class FakeBackend(CaptureBackend):
         self.read_script = list(read_script) if read_script else None
         self.after_collapse = after_collapse
         self.copied_when_selected = copied_when_selected
+        self.restore_failures = restore_failures
+        self.collapse_failures = collapse_failures
         self.clipboard = original
         self._copied = False
         self._collapsed = False
@@ -59,8 +68,14 @@ class FakeBackend(CaptureBackend):
     def write(self, text: str) -> None:
         # The final restore is the only write allowed to fail in fail_restore
         # mode (the sentinel write must succeed for the round-trip to run).
-        if self.fail_restore and self._copied:
-            raise OSError("clipboard locked")
+        # restore_failures fails only the first N restore writes, simulating
+        # a clipboard that is briefly held by another app.
+        if self._copied:
+            if self.fail_restore:
+                raise OSError("clipboard locked")
+            if text == self.original and self.restore_failures > 0:
+                self.restore_failures -= 1
+                raise OSError("clipboard locked")
         self.events.append(f"write:{text!r}")
         self.clipboard = text
 
@@ -89,6 +104,9 @@ class FakeBackend(CaptureBackend):
         self._selected = True
 
     def send_collapse_selection(self) -> None:
+        if self.collapse_failures > 0:
+            self.collapse_failures -= 1
+            raise OSError("simulated keys rejected")
         self.events.append("collapse")
         self._collapsed = True
 
@@ -152,6 +170,36 @@ def test_failed_restore_does_not_raise():
     assert capture_selection(backend=backend) == "text"
 
 
+def test_transient_restore_failure_is_retried(monkeypatch: pytest.MonkeyPatch):
+    """Another app can hold the clipboard briefly right after our copy; the
+    restore must retry instead of silently leaving the sentinel behind."""
+    import attach.capture as cap
+
+    monkeypatch.setattr(cap, "RESTORE_RETRY_DELAY", 0)
+    backend = FakeBackend(
+        original="old clipboard", copied="选中的文字", restore_failures=2
+    )
+
+    result = capture_selection(backend=backend)
+
+    assert result == "选中的文字"
+    assert backend.restore_failures == 0  # both failures were retried away
+    assert backend.clipboard == "old clipboard"
+
+
+def test_plain_copy_restore_is_retried_too(monkeypatch: pytest.MonkeyPatch):
+    """Cursor mode's probe copy has its own round-trip; its restore gets the
+    same transient-failure retry."""
+    import attach.capture as cap
+
+    monkeypatch.setattr(cap, "RESTORE_RETRY_DELAY", 0)
+    backend = FakeBackend(original="old clipboard", copied="当前行", restore_failures=2)
+
+    assert cap._plain_copy(copy_delay=0.01, backend=backend) == "当前行"
+    assert backend.restore_failures == 0
+    assert backend.clipboard == "old clipboard"
+
+
 def test_slow_editor_gets_a_retry_read():
     """A big document can still be mid-copy when the first read happens —
     the capture must look once more before reporting failure."""
@@ -206,6 +254,43 @@ class TestCollapseDiff:
         result = capture_selection(backend=backend)
 
         assert result == "选中的文字"
+
+
+class TestCollapseOnVerificationFailure:
+    """The collapse-diff's sentinel write or collapse keystroke can fail while
+    the clipboard is still locked. The captured selection must still be
+    folded, or the user's next keystroke replaces it."""
+
+    @pytest.fixture(autouse=True)
+    def _no_retry_wait(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import attach.capture as cap
+
+        monkeypatch.setattr(cap, "RESTORE_RETRY_DELAY", 0)
+
+    @pytest.mark.parametrize("mode", ["selection", "document", "cursor"])
+    def test_selection_still_collapsed_when_the_verification_cannot_run(
+        self, mode: str
+    ):
+        """Ctrl+A / Ctrl+Shift+Home went out and the copy succeeded, but the
+        clipboard stays locked into the collapse-diff: the sentinel write
+        raises and the fold never runs in the loop."""
+        backend = FakeBackend(original="old", copied="选中的文字", fail_restore=True)
+
+        result = capture_selection(backend=backend, mode=mode)
+
+        assert result == "选中的文字"
+        assert backend.events.count("collapse") == 1
+        assert backend.events[-1] == "collapse"
+
+    def test_failed_collapse_in_the_verification_is_retried(self):
+        backend = FakeBackend(
+            original="old", copied="整篇文档的内容", collapse_failures=1
+        )
+
+        result = capture_selection(backend=backend, mode="document")
+
+        assert result == "整篇文档的内容"
+        assert backend.events.count("collapse") == 1
 
 
 def test_default_backend_is_pyperclip():
